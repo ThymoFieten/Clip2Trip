@@ -1,0 +1,230 @@
+/**
+ * The setup's "AI model" step (scripts/setup.ts): pick who reads the reels, test it with one tiny image call, and
+ * write the LLM_* lines of .env. Questions and output go through `io`, so tests can answer them (test/llm-setup.test.ts).
+ */
+import { openUrl } from '../local/open-url.js';
+import type { SetupIo } from '../local/prompt.js';
+import { chatgptModels, type PlanModel } from './chatgpt.js';
+import { signedIn, signIn, USAGE_URL } from './chatgpt-auth.js';
+import { createProvider, probe, type ProbeResult } from './index.js';
+import { guessVision, isLocalUrl, type LlmConfig, PROVIDERS, readLlmConfig } from './config.js';
+import { getJson, trimSlash } from './http.js';
+import { ollamaModels } from './ollama.js';
+import type { ProviderId } from './types.js';
+import { errText } from '../local/util.js';
+
+export interface AiSetupIo extends SetupIo {
+  env: NodeJS.ProcessEnv;
+  fetch?: typeof fetch;
+  /** Opens the ChatGPT sign-in page (default: the system browser). */
+  open?: (url: string) => void;
+}
+
+interface AiStepResult {
+  /** false = not finished (TODO printed). */
+  done: boolean;
+  provider: ProviderId;
+}
+
+const CHOICES: { id: ProviderId; text: string }[] = [
+  { id: 'claude', text: 'Claude in claude.ai: your own Claude plan, through the Claude desktop app (no key, no extra cost)' },
+  { id: 'ollama', text: 'Ollama: free, runs on this computer, nothing leaves it (needs a few GB and a decent computer)' },
+  { id: 'openai', text: 'OpenAI-compatible endpoint: OpenAI, OpenRouter, Groq, Together, LM Studio, vLLM, …' },
+  { id: 'gemini', text: 'Google Gemini (a free AI Studio key works)' },
+  { id: 'anthropic', text: 'Anthropic API: Claude, paid per use, without claude.ai' },
+  { id: 'chatgpt', text: 'ChatGPT: your own ChatGPT plan, signed in through your browser (no key; experimental; needs a paid plan: Go works, a free account was refused)' },
+];
+
+/** Vision models worth suggesting for Ollama, smallest first (the first one pulled is the default). */
+const OLLAMA_SUGGEST = ['qwen2.5vl:3b', 'qwen3-vl:4b', 'gemma3:4b', 'qwen2.5vl:7b', 'qwen3-vl:8b', 'llava:7b', 'granite3.2-vision', 'llama3.2-vision'];
+
+export function probeLine(r: ProbeResult): string {
+  return `${r.model} answered in ${r.seconds} s: ${r.vision ? 'reads images' : 'text only (caption, note and voiceover; no frames)'}, ${r.json ? 'JSON ok' : 'JSON not clean (the map reads it anyway)'}`;
+}
+
+/**
+ * The image test for the model that reads each reel first (quick) and, when it is another one, for the bigger model
+ * (retries and the planner). A free tier may allow only the small one, so each gets its own answer.
+ */
+async function testModels(c: LlmConfig, vision: boolean, f?: typeof fetch): Promise<{ first: ProbeResult; big: ProbeResult | null }> {
+  const p = createProvider(c, f)!;
+  const first = await probe(p, { vision, tier: 'quick' });
+  const big = c.models.quick === c.models.default || (!first.ok && first.code !== 'quota_exhausted' && first.code !== 'provider_config') ? null : await probe(p, { vision, tier: 'default' });
+  return { first, big };
+}
+
+/** Where each provider hands out keys, shown before the key question. */
+const KEY_HELP: Partial<Record<ProviderId, string[]>> = {
+  gemini: [
+    'Get a key at https://aistudio.google.com/apikey (sign in with Google, Create API key; the free tier needs no card).',
+    'What leaves this computer per reel: frames, caption, note, voiceover text. Google\'s terms: docs/ai-providers.md.',
+  ],
+  anthropic: ['Get a key at https://console.anthropic.com (paid per use).'],
+};
+
+/** The account's first model, and a small one for the first read of each reel (it uses less of the plan). */
+export function pickPlanModels(models: PlanModel[]): { model: string; quick: string } {
+  const model = models[0]?.id ?? '';
+  return { model, quick: models.find((m) => /luna|mini|nano/i.test(m.id))?.id ?? model };
+}
+
+/** ChatGPT: sign in (or keep the saved sign-in) and list the account's models. null = not finished (TODO printed). */
+async function chatgptAccount(io: AiSetupIo): Promise<PlanModel[] | null> {
+  const auth = { fetch: io.fetch };
+  try {
+    const have = signedIn(auth);
+    if (!have || !(await io.yes(`        Signed in to ChatGPT as ${have.email}. Keep it?`, true))) {
+      io.say('Clip2Trip will use your own ChatGPT plan for reading reels and planning. What leaves this computer per reel: frames, caption, note, voiceover text.');
+      await io.ask('        Press Enter to continue with ChatGPT in your browser: ');
+      const who = await signIn({
+        ...auth,
+        other: !!have,
+        onRetry: (why) => io.say(`${why}. OpenAI registered Clip2Trip but did not accept the first code, so your browser opens once more: sign in again there. If that page only offers an upgrade, choose Cancel: this plan cannot be used.`),
+        open: (url, shown) => {
+          io.say(`If the browser does not open by itself, open this address:\n${shown}`);
+          (io.open ?? openUrl)(url);
+        },
+      });
+      io.ok(`signed in as ${who.email}; you're using your ChatGPT plan`);
+    }
+    io.say(`See and limit what Clip2Trip uses: ${USAGE_URL}`);
+    const models = await chatgptModels(auth);
+    if (!models.length) io.todo('this ChatGPT account has no models for use in other apps; choose another AI model');
+    return models.length ? models : null;
+  } catch (e) {
+    io.todo(`ChatGPT: ${errText(e)}`);
+    return null;
+  }
+}
+
+/** `only`: that provider with its default models; asks nothing but the key (the test instance, scripts/try.ts). */
+export async function aiStep(io: AiSetupIo, only?: ProviderId): Promise<AiStepResult> {
+  let cfg;
+  try {
+    cfg = readLlmConfig(io.env);
+  } catch (e) {
+    if (io.check) return (io.todo(errText(e)), { done: false, provider: 'claude' });
+    cfg = null;
+  }
+  const set = !!io.env.LLM_PROVIDER?.trim();
+
+  // Already chosen: test it (a check too) and offer to keep it.
+  if (!only && cfg && (set || io.check)) {
+    if (cfg.provider === 'claude') {
+      io.ok('Claude in claude.ai reads the reels (LLM_PROVIDER=claude)');
+      if (io.check || (await io.yes('        Keep it?', true))) return { done: true, provider: 'claude' };
+    } else {
+      const { first: r, big } = await testModels(cfg, cfg.vision !== 'no', io.fetch);
+      if (r.ok) io.ok(`${PROVIDERS[cfg.provider].label}: ${probeLine(r)}`);
+      else io.todo(`${PROVIDERS[cfg.provider].label} (${cfg.models.quick}) does not answer: ${r.error}`);
+      if (big && !big.ok) io.say(`The bigger model ${cfg.models.default} does not answer: ${big.error}`);
+      if (io.check) return { done: r.ok, provider: cfg.provider };
+      if (r.ok && (await io.yes('        Keep it?', true))) return { done: true, provider: cfg.provider };
+    }
+  }
+  if (io.check) return { done: false, provider: 'claude' };
+
+  let choice = CHOICES.find((c) => c.id === only);
+  if (!choice) {
+    io.say('Who reads the reels and plans the days?');
+    CHOICES.forEach((c, i) => io.say(`  ${i + 1}. ${c.text}`));
+    choice = CHOICES[Number((await io.ask('        Choose 1-${CHOICES.length} (Enter = 1): ')) || '1') - 1];
+  }
+  if (!choice) return (io.todo('no such choice; run npm run setup again'), { done: false, provider: 'claude' });
+  if (choice.id === 'claude') {
+    io.save({ LLM_PROVIDER: 'claude' });
+    io.ok('Claude in claude.ai reads the reels');
+    return { done: true, provider: 'claude' };
+  }
+
+  const preset = PROVIDERS[choice.id];
+  const values: Record<string, string> = { LLM_PROVIDER: choice.id };
+  let base = preset.baseUrl;
+  if (choice.id === 'openai' || choice.id === 'ollama') {
+    if (choice.id === 'openai') io.say('Examples: https://api.openai.com/v1 · https://openrouter.ai/api/v1 · https://api.groq.com/openai/v1 · http://localhost:1234/v1 (LM Studio)');
+    base = trimSlash((await io.ask(`        Address (Enter = ${preset.baseUrl}): `)) || preset.baseUrl);
+    values.LLM_BASE_URL = base === preset.baseUrl ? '' : base;
+  } else values.LLM_BASE_URL = '';
+
+  let key = '';
+  const local = isLocalUrl(base);
+  if (preset.key && !(choice.id === 'openai' && local)) {
+    for (const l of KEY_HELP[choice.id] ?? []) io.say(l);
+    io.say('The key is saved in .env on this computer only. It never reaches the map page or the log.');
+    key = await io.askSecret('        API key (hidden: paste it and press Enter): ');
+    if (!key) {
+      if (only) io.say('No key: the map opens, but reads no reels. Add one later with npm run try key.');
+      else io.todo('no key given; run npm run setup again when you have one');
+      return { done: false, provider: choice.id };
+    }
+  } else if (choice.id === 'openai') key = await io.askSecret('        API key (hidden; Enter = none, fine for a local server): ');
+  values.LLM_API_KEY = key;
+
+  // The models there, to pick from (a short list; any name works).
+  let suggest = preset.model, quick = preset.quick;
+  if (choice.id === 'chatgpt') {
+    const models = await chatgptAccount(io);
+    if (!models) return { done: false, provider: choice.id };
+    io.say(`Your models: ${models.map((m) => m.id).join(', ')}`);
+    const pick = pickPlanModels(models);
+    suggest = pick.model;
+    quick = pick.quick === pick.model ? undefined : pick.quick;
+  }
+  const preferred = choice.id === 'chatgpt' ? suggest : preset.model; // the one the quick model belongs to
+  try {
+    if (choice.id === 'ollama') {
+      const have = await ollamaModels(base, io.fetch);
+      const vision = OLLAMA_SUGGEST.find((m) => have.includes(m) || have.includes(m + ':latest'));
+      if (have.length) io.say(`Ollama has: ${have.slice(0, 12).join(', ')}${have.length > 12 ? ', …' : ''}`);
+      else io.say('Ollama has no models yet.');
+      suggest = vision ?? have[0] ?? preset.model;
+      if (!vision) io.say(`A small model that reads images: ollama pull ${OLLAMA_SUGGEST[0]}   (about 3 GB; qwen2.5vl:7b is better and needs ~6 GB)`);
+    } else if (choice.id === 'openai') {
+      const j = await getJson(trimSlash(base) + '/models', { headers: key ? { authorization: `Bearer ${key}` } : {}, timeoutMs: 10_000, fetch: io.fetch });
+      const ids = (Array.isArray(j?.data) ? j.data : []).map((m: any) => String(m.id)).filter(Boolean);
+      // Some lists say what a model takes (Groq: input_modalities, OpenRouter: architecture.input_modalities), else its name.
+      const sees = new Set<string>((Array.isArray(j?.data) ? j.data : []).filter((m: any) => {
+        const takes = m.input_modalities ?? m.architecture?.input_modalities;
+        return Array.isArray(takes) ? takes.includes('image') : guessVision(String(m.id));
+      }).map((m: any) => String(m.id)));
+      const seeing = ids.filter((id: string) => sees.has(id));
+      if (seeing.length) io.say(`Models there that read images: ${seeing.slice(0, 10).join(', ')}${seeing.length > 10 ? ', …' : ''}`);
+      else if (ids.length) io.say(`Models there (none seems to read images): ${ids.slice(0, 10).join(', ')}${ids.length > 10 ? ', …' : ''}`);
+      // The preset is OpenAI's own model: anywhere else suggest one that is there, a free one first.
+      if (ids.length && !ids.includes(suggest)) suggest = seeing.find((id: string) => id.endsWith(':free')) ?? seeing[0] ?? ids[0];
+    }
+  } catch (e) {
+    if (choice.id === 'ollama') io.say(`Ollama does not answer at ${base}. Install it from ollama.com and start it, then pull a model (ollama pull ${OLLAMA_SUGGEST[0]}).`);
+  }
+  values.LLM_MODEL = (only ? '' : await io.ask(`        Model (Enter = ${suggest}${quick ? `, with ${quick} for the first read of each reel` : ''}): `)) || suggest;
+  values.LLM_MODEL_QUICK = quick && values.LLM_MODEL === preferred ? quick : '';
+
+  io.say('Testing with a tiny image…');
+  const test = readLlmConfig({ ...io.env, ...values, LLM_VISION: 'auto' });
+  const { first, big } = await testModels(test, true, io.fetch);
+  let r = first;
+  if (big) {
+    if (big.ok) io.ok(probeLine(big));
+    if (first.ok && !big.ok) {
+      io.say(`${test.models.default} does not answer (${big.error}). Using ${test.models.quick} for everything.`);
+      values.LLM_MODEL = test.models.quick;
+      values.LLM_MODEL_QUICK = '';
+    } else if (big.ok && !first.ok) {
+      io.say(`${test.models.quick} does not answer (${first.error}). Using ${test.models.default} for everything.`);
+      values.LLM_MODEL_QUICK = '';
+      r = big;
+    }
+  }
+  if (!r.ok) {
+    io.todo(`no answer: ${r.error}`);
+    if (r.code === 'provider_auth' && choice.id !== 'chatgpt') io.say('A new key can take a minute to start working. If you just made it, save it and start the map in a minute.');
+    if (r.code === 'rate_limited' || r.code === 'quota_exhausted') io.say(choice.id === 'chatgpt' ? 'The sign-in works, but the plan\'s limit is reached for now. Save it and try again later.' : 'The key works, but its limit is reached for now. Save it and try again later.');
+    // A brand-new key is often refused for a minute: the test copy then keeps it unless told otherwise.
+    const keep = !!only && ['provider_auth', 'rate_limited', 'quota_exhausted'].includes(r.code ?? '');
+    if (!(await io.yes('        Save these settings anyway?', keep))) return { done: false, provider: choice.id };
+  } else io.ok(probeLine(r));
+  values.LLM_VISION = r.ok ? (r.vision ? 'yes' : 'no') : '';
+  io.save(values);
+  io.ok(`saved to .env (LLM_PROVIDER=${choice.id}, LLM_MODEL=${values.LLM_MODEL})`);
+  return { done: r.ok, provider: choice.id };
+}

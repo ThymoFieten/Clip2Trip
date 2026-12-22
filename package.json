@@ -1,0 +1,44 @@
+{
+  "name": "clip2trip",
+  "version": "0.10.0",
+  "description": "Turn Instagram reels DMed to a bot account into pins on a trip map, read and placed by Claude or a model of your choice.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ThymoFieten/clip2trip.git"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build-page": "node artifact/tools/build-page.mjs",
+    "test": "node --import tsx --test test/*.test.ts",
+    "test:e2e": "node --import tsx --test --test-force-exit test/e2e/*.test.ts",
+    "ig-login": "node --disable-warning=ExperimentalWarning --import tsx scripts/ig-login.ts",
+    "chatgpt-login": "node --disable-warning=ExperimentalWarning --import tsx scripts/chatgpt-login.ts",
+    "reels": "node --disable-warning=ExperimentalWarning --import tsx scripts/reels.ts",
+    "setup": "node --disable-warning=ExperimentalWarning --import tsx scripts/setup.ts",
+    "mcp": "node --disable-warning=ExperimentalWarning --import tsx scripts/mcp.ts",
+    "start": "node --disable-warning=ExperimentalWarning --import tsx scripts/web.ts",
+    "try": "node --disable-warning=ExperimentalWarning --import tsx scripts/try.ts",
+    "build-mcpb": "node --disable-warning=ExperimentalWarning --import tsx scripts/build-mcpb.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "ffmpeg-static": "^5.3.0",
+    "qrcode-generator": "^2.0.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@anthropic-ai/mcpb": "^2.1.2",
+    "@types/node": "^26.6.3",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

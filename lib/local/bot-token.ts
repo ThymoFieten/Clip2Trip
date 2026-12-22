@@ -1,0 +1,58 @@
+/** The Instagram bot's 60-day token: read from .env, refreshed when due, and the warnings about it. */
+import { readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
+import { tokenDaysLeft as daysLeft } from './diag.js';
+import { needsRefresh, refreshToken, saveToken } from './token.js';
+import { setting } from './legacy.js';
+import { errMsg } from './util.js';
+
+/**
+ * The token lines as they are in .env now: the desktop app runs several servers, and another one (or
+ * `npm run ig-login`) may have refreshed or replaced the token since this process loaded .env. The other channels'
+ * settings are read again too, so a bot added with `npm run setup` works without restarting the app.
+ */
+export function reloadToken(file = '.env'): void {
+  try {
+    const env = parseEnv(readFileSync(file, 'utf8'));
+    for (const k of ['IG_ACCESS_TOKEN', 'IG_TOKEN_EXPIRES', 'TELEGRAM_BOT_TOKEN', 'CLIP2TRIP_CHANNELS', 'REELSBOT_CHANNELS'] as const) if (env[k]) process.env[k] = env[k];
+  } catch {
+    /* no .env: keep what is in process.env */
+  }
+}
+
+/** Whole days until the token in .env runs out, null when its expiry is unknown. */
+export const tokenDaysLeft = (now = Date.now()): number | null => daysLeft(process.env.IG_TOKEN_EXPIRES, now);
+
+/** Warn this many days before the token runs out (when refreshing it keeps failing). */
+const TOKEN_WARN_DAYS = 14;
+
+export const TOKEN_DEAD =
+  "The bot's Instagram login has run out. In the Clip2Trip folder run `npm run ig-login` (log in as the bot), then press Update again.";
+
+/** The bot token, refreshed (and saved to .env) when it has under 50 days left. */
+export async function botToken(log: (l: string) => void = console.error): Promise<string> {
+  reloadToken();
+  const t = process.env.IG_ACCESS_TOKEN?.trim();
+  if (!t) throw new Error(setting('NO_LOGIN') || 'No bot token yet. Run `npm run ig-login` in the Clip2Trip folder once.');
+  if (!needsRefresh(process.env.IG_TOKEN_EXPIRES)) return t;
+  const left = tokenDaysLeft();
+  if (left !== null && left < 0) throw new Error(TOKEN_DEAD);
+  try {
+    const fresh = await refreshToken(t);
+    saveToken(fresh);
+    process.env.IG_ACCESS_TOKEN = fresh.token;
+    process.env.IG_TOKEN_EXPIRES = fresh.expiresAt.toISOString();
+    log(`[token] refreshed, valid until ${fresh.expiresAt.toISOString().slice(0, 10)}`);
+    return fresh.token;
+  } catch (e) {
+    log(`[token] refresh failed (${errMsg(e)}); using the current token`);
+    return t;
+  }
+}
+
+/** A warning for the map when the token runs out soon (refreshing failed), else null. */
+export function tokenWarning(now = Date.now()): string | null {
+  const left = tokenDaysLeft(now);
+  if (left === null || left >= TOKEN_WARN_DAYS) return null;
+  return `The bot's Instagram login runs out in ${Math.max(0, left)} day${left === 1 ? '' : 's'} and could not be renewed. Run \`npm run ig-login\` in the Clip2Trip folder.`;
+}
