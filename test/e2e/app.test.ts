@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test as nodeTest } from 'node:test';
+import { writeFileSync } from 'node:fs';
 import type { Page } from 'playwright-core';
 import { loadMap } from '../../lib/local/map-api.js';
 import { TOKEN } from '../helpers/fake-telegram.js';
@@ -79,7 +80,7 @@ test('a new map: how to send the first reel, a sample link, and out of the way w
     await p.locator('#empty').getByRole('heading', { name: 'Connect your bot' }).waitFor();
     await p.locator('#empty').getByText(/npm run setup/).waitFor();
     if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/connect-bot.png` });
-    process.env.TELEGRAM_BOT_TOKEN = token;
+    writeFileSync('.env', `TELEGRAM_BOT_TOKEN=${token}\n`); // what setup does, in its own process
     await btn(p, 'Check again', '#empty').click();
     await p.locator('#empty').getByRole('heading', { name: 'Send your first reel' }).waitFor();
     if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/first-reel.png` });

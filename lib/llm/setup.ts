@@ -102,7 +102,7 @@ async function chatgptAccount(io: AiSetupIo): Promise<PlanModel[] | null> {
   const auth = { fetch: io.fetch };
   try {
     const have = signedIn(auth);
-    if (!have || !(await io.yes(`        Signed in to ChatGPT as ${have.email}. Keep it?`, true))) {
+    if (!have || !(await io.yes(`        Signed in to ChatGPT as ${have.email}. Keep it?`, true, true))) {
       io.say('Clip2Trip will use your own ChatGPT plan for reading reels and planning. What leaves this computer per reel: frames, caption, note, voiceover text.');
       await io.ask('        Press Enter to continue with ChatGPT in your browser: ');
       const who = await signIn({
@@ -141,14 +141,14 @@ export async function aiStep(io: AiSetupIo, only?: ProviderId): Promise<AiStepRe
   if (!only && cfg && (set || io.check)) {
     if (cfg.provider === 'claude') {
       io.ok('Claude in claude.ai reads the reels (LLM_PROVIDER=claude)');
-      if (io.check || (await io.yes('        Keep it?', true))) return { done: true, provider: 'claude' };
+      if (io.check || (await io.yes('        Keep it?', true, true))) return { done: true, provider: 'claude' };
     } else {
       const { first: r, big } = await testModels(cfg, cfg.vision !== 'no', io.fetch);
       if (r.ok) io.ok(`${PROVIDERS[cfg.provider].label}: ${probeLine(r)}`);
       else io.todo(`${PROVIDERS[cfg.provider].label} (${cfg.models.quick}) does not answer: ${r.error}`);
       if (big && !big.ok) io.say(`The bigger model ${cfg.models.default} does not answer: ${big.error}`);
       if (io.check) return { done: r.ok, provider: cfg.provider };
-      if (r.ok && (await io.yes('        Keep it?', true))) return { done: true, provider: cfg.provider };
+      if (r.ok && (await io.yes('        Keep it?', true, true))) return { done: true, provider: cfg.provider };
     }
   }
   if (io.check) return { done: false, provider: 'claude' };

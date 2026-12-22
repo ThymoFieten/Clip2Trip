@@ -27,7 +27,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { describeLlm } from '../llm/config.js';
 import { dbDir, pull, PullRounds } from './app.js';
-import { botToken } from './bot-token.js';
+import { botToken, reloadToken } from './bot-token.js';
 import { backupIfDue, sizeText } from './backup.js';
 import { botLinks, botReady, enabledChannels, startCollecting, tellPinned } from './channels/index.js';
 import { type LogRing, redact, tokenDaysLeft } from './diag.js';
@@ -120,7 +120,10 @@ export function createClip2Trip(o: Clip2TripOptions): Clip2Trip {
       inputSchema: LOAD_ARGS.shape,
       annotations: { readOnlyHint: true },
     },
-    answer(({ plan }) => shared.use<unknown>((s) => (plan ? loadPlanCopy(s, plan) : Promise.all([loadMap(s), botLinks(s)]).then(([m, bots]) => ({ ...m, bots, bot_ready: botReady() }))), { read: true })),
+    answer(({ plan }) => {
+      reloadToken(); // setup may have connected a bot since this server started
+      return shared.use<unknown>((s) => (plan ? loadPlanCopy(s, plan) : Promise.all([loadMap(s), botLinks(s)]).then(([m, bots]) => ({ ...m, bots, bot_ready: botReady() }))), { read: true });
+    }),
   );
 
   server.registerTool(

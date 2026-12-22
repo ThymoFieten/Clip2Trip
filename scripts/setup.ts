@@ -22,7 +22,7 @@ import { dbDir, ROOT, useRepoRoot } from '../lib/local/app.js';
 import { autostartFile, autostartOn, turnOnAutostart } from '../lib/local/autostart.js';
 import { tokenDaysLeft } from '../lib/local/bot-token.js';
 import { chooseChannels, enabledChannels } from '../lib/local/channels/index.js';
-import { claudeRunning, findConfig } from '../lib/local/claude-app.js';
+import { claudeRunning, extensionFolder, findConfig } from '../lib/local/claude-app.js';
 import { GraphClient } from '../lib/local/instagram.js';
 import { openStoreWaiting } from '../lib/local/store.js';
 import { createPrompter, type SetupIo } from '../lib/local/prompt.js';
@@ -45,7 +45,7 @@ const say = (t: string) => console.log(`        ${t}`);
 const rl = CHECK ? null : createPrompter();
 const ask = async (q: string): Promise<string> => (rl ? rl.ask(q) : '');
 const askSecret = async (q: string): Promise<string> => (rl ? rl.askSecret(q) : '');
-const yes = async (q: string, def = true): Promise<boolean> => (rl ? rl.yes(q, def) : def);
+const yes = async (q: string, def = true, ended = false): Promise<boolean> => (rl ? rl.yes(q, def, ended) : def);
 const step = (n: number, title: string) => console.log(`\n${n}/5  ${title}`);
 /** A part of a step: the bot step has one or more per channel. */
 const part = (title: string) => console.log(`\n     ${title}`);
@@ -273,6 +273,12 @@ async function register(): Promise<boolean> {
   const want = serverEntry();
   const have = config.mcpServers?.[SERVER];
   const old = hasOldServer(config);
+  // Installed as an extension: an entry here too would have the app run two servers.
+  const ext = extensionFolder(dirname(path));
+  if (ext && !have && !old) {
+    if (ext.folder && resolve(ext.folder) !== resolve(process.cwd())) say(`Careful: the Clip2Trip extension uses another folder, ${ext.folder}`);
+    return (ok('the Claude app has the Clip2Trip extension'), true);
+  }
   if (!old && JSON.stringify(have) === JSON.stringify(want)) return (ok('the Claude app knows the Clip2Trip server'), true);
   if (CHECK) return (todo('the Claude app does not know the Clip2Trip server yet'), false);
 
@@ -297,7 +303,7 @@ async function restartClaude(): Promise<void> {
     const running = await claudeRunning();
     if (running === false) return ok('the Claude app is closed. Open it again now: it starts the server');
     if (running === null) return say(`${quit}. Then open it again.`);
-    say(i ? 'It is still running.' : `${quit}.`);
+    say(i ? 'It is still running. Quit it, and leave it closed until setup says so.' : `${quit}. Don't open it again yet.`);
     if (/^s/i.test(await ask('        Press Enter when you have done that (or type skip): '))) break;
   }
   say('The map works only after the Claude app was quit and opened again.');

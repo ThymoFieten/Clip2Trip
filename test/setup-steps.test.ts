@@ -2,12 +2,16 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
+import { aiStep } from '../lib/llm/setup.js';
 import { ROOT } from '../lib/local/app.js';
 import { autostartFile, autostartScript, turnOnAutostart } from '../lib/local/autostart.js';
-import { findConfig, isDesktopApp } from '../lib/local/claude-app.js';
+import { extensionFolder, findConfig, isDesktopApp } from '../lib/local/claude-app.js';
 import { artifactLink, copyText, publishPrompt, writePublishPage } from '../lib/local/publish.js';
+import { createPrompter } from '../lib/local/prompt.js';
 import { ensureYtdlp } from '../lib/local/ytdlp-setup.js';
+import { chatAnswer } from './helpers/fake-llm.js';
 import { manifest } from '../scripts/build-mcpb.js';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'c2t-setup-'));
@@ -95,4 +99,31 @@ test('yt-dlp is required: downloaded when missing, one downloaded before is used
     if (before === undefined) delete process.env.YTDLP_PATH; else process.env.YTDLP_PATH = before;
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('the server installed as an extension is seen, switched off is not', () => {
+  const dir = tmp(), id = 'local.mcpb.clip2trip.clip2trip';
+  try {
+    assert.equal(extensionFolder(dir), null);
+    mkdirSync(join(dir, 'Claude Extensions', id), { recursive: true });
+    mkdirSync(join(dir, 'Claude Extensions Settings'));
+    const save = (v: object) => writeFileSync(join(dir, 'Claude Extensions Settings', `${id}.json`), JSON.stringify(v));
+    save({ isEnabled: true, userConfig: { clip2trip_folder: '/x' } });
+    assert.deepEqual(extensionFolder(dir), { folder: '/x' });
+    save({ isEnabled: false });
+    assert.equal(extensionFolder(dir), null);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('nobody at the keyboard: setup keeps the AI model that works', async () => {
+  const input = new PassThrough(), saved: object[] = [];
+  const p = createPrompter(input, new PassThrough(), false);
+  input.end();
+  await new Promise((r) => setTimeout(r, 20));
+  const r = await aiStep({
+    ask: p.ask, askSecret: p.askSecret, yes: p.yes, ok: () => {}, todo: () => {}, say: () => {}, save: (v) => saved.push(v), check: false,
+    env: { LLM_PROVIDER: 'gemini', LLM_API_KEY: 'k', LLM_MODEL: 'm' },
+    fetch: (async () => Response.json(chatAnswer('{"colour":"red"}'))) as unknown as typeof fetch,
+  });
+  assert.deepEqual([r, saved], [{ done: true, provider: 'gemini' }, []]);
 });

@@ -33,5 +33,6 @@ for (const tty of [true, false]) {
     p.close();
     assert.equal(await p.ask('After the end: '), '', 'a closed input answers empty');
     assert.equal(await p.yes('Write this?', true), false, 'and agrees to nothing');
+    assert.equal(await p.yes('Keep it?', true, true), true, 'but leaves what is there');
   });
 }

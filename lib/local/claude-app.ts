@@ -1,6 +1,6 @@
 /** The Claude desktop app on this computer, for setup: where its config is, whether it is installed, whether it runs. */
 import { execFile } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -29,6 +29,18 @@ export function configCandidates(env = process.env, platform = process.platform,
  */
 export function findConfig(candidates = configCandidates()): string | null {
   return candidates.find((p) => existsSync(p)) ?? candidates.find((p) => existsSync(dirname(p))) ?? null;
+}
+
+/** The clip2trip extension (npm run build-mcpb), switched on in the app whose settings are in `configDir`; null = not there. */
+export function extensionFolder(configDir: string): { folder: string | null } | null {
+  const id = 'local.mcpb.clip2trip.clip2trip';
+  if (!existsSync(join(configDir, 'Claude Extensions', id))) return null;
+  try {
+    const s = JSON.parse(readFileSync(join(configDir, 'Claude Extensions Settings', `${id}.json`), 'utf8'));
+    return s.isEnabled === false ? null : { folder: s.userConfig?.clip2trip_folder ?? null };
+  } catch {
+    return { folder: null };
+  }
 }
 
 /** Pure: is one of these program paths the desktop app? Claude Code's program is also called claude. */

@@ -10,8 +10,8 @@ interface Questions {
   ask(q: string): Promise<string>;
   /** For keys: what is typed or pasted is not shown. */
   askSecret(q: string): Promise<string>;
-  /** Enter = `def`. An input that has ended says no: nothing is written, and nothing asked again, without someone there. */
-  yes(q: string, def?: boolean): Promise<boolean>;
+  /** Enter = `def`. When the input has ended (nobody there) the answer is `ended`: no, unless yes means "leave it as it is". */
+  yes(q: string, def?: boolean, ended?: boolean): Promise<boolean>;
 }
 interface Prompter extends Questions {
   close(): void;
@@ -72,9 +72,9 @@ export function createPrompter(
   return {
     ask,
     askSecret: (q) => read(q, true),
-    async yes(q, def = true) {
+    async yes(q, def = true, atEnd = false) {
       const a = (await ask(`${q} ${def ? '[Y/n]' : '[y/N]'} `)).toLowerCase();
-      return a ? a === 'y' || a === 'yes' : def && !ended;
+      return a ? a === 'y' || a === 'yes' : ended ? atEnd : def;
     },
     close: () => rl.close(),
   };

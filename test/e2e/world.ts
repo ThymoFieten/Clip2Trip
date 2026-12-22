@@ -70,7 +70,8 @@ async function launch(): Promise<Browser> {
 
 export async function startWorld(): Promise<World> {
   const tmp = mkdtempSync(join(tmpdir(), 'clip2trip-e2e-'));
-  const env = { ...process.env }, realFetch = globalThis.fetch;
+  const env = { ...process.env }, realFetch = globalThis.fetch, cwd = process.cwd();
+  process.chdir(tmp); // the server reads .env again as it runs: never the one of this checkout
   for (const k of Object.keys(process.env)) if (/^(IG|LLM|GROQ|TELEGRAM|CLIP2TRIP|REELS)_/.test(k)) delete process.env[k];
   Object.assign(process.env, {
     CLIP2TRIP_DB: join(tmp, 'pglite'), CLIP2TRIP_MAP_CACHE: join(tmp, 'map'), CLIP2TRIP_BACKUPS: join(tmp, 'backups'),
@@ -207,6 +208,7 @@ export async function startWorld(): Promise<World> {
       globalThis.fetch = realFetch;
       for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k];
       Object.assign(process.env, env);
+      process.chdir(cwd);
       rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
     },
   };
