@@ -298,8 +298,7 @@ export async function setupTelegram(io: SetupIo, make = (token: string) => new T
       await api.call('deleteWebhook');
     }
     io.ok(`Telegram bot ${name}. Friends open https://t.me/${me.username ?? ''} and press Start.`);
-    io.say('Telegram keeps messages for 24 hours only. Open the Claude app at least once a day while people are sending,');
-    io.say('or what they send in the meantime is lost. (Instagram keeps them.)');
+    io.say('Telegram keeps messages for 24 hours only. This computer has to pick them up at least once a day.');
     return true;
   };
   const saved = process.env.TELEGRAM_BOT_TOKEN?.trim();
@@ -314,16 +313,22 @@ export async function setupTelegram(io: SetupIo, make = (token: string) => new T
   }
   if (io.check) return (io.todo('no Telegram bot yet (run npm run setup without --check)'), false);
   for (const l of STEPS) io.say(l);
-  const token = (await io.askSecret('        The token from BotFather: ')).trim();
-  if (!token) return (io.todo('no token given; run npm run setup again when you have it'), false);
-  try {
-    if (!(await works(token))) return false;
-  } catch (e) {
-    return (io.todo(errMsg(e)), false);
+  for (let tries = 0; tries < 5; tries++) {
+    const token = (await io.askSecret('        The token from BotFather: ')).trim();
+    if (!token) return (io.todo('no token given; run npm run setup again when you have it'), false);
+    try {
+      if (!(await works(token))) return false;
+    } catch (e) {
+      const refused = !TOKEN_RE.test(token) || (e instanceof TelegramError && [401, 404].includes(e.code));
+      if (!refused) return (io.todo(errMsg(e)), false); // Telegram did not answer: the token may be fine
+      io.say('Telegram does not accept that token. Copy the whole line from BotFather and paste it again (only Enter = stop).');
+      continue;
+    }
+    io.save({ TELEGRAM_BOT_TOKEN: token });
+    io.ok('token saved to .env');
+    return true;
   }
-  io.save({ TELEGRAM_BOT_TOKEN: token });
-  io.ok('token saved to .env');
-  return true;
+  return (io.todo('no working token; run npm run setup again when you have it'), false);
 }
 
 /**

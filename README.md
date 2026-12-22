@@ -2,6 +2,8 @@
 
 ![Clip2Trip: send a reel, get a pin, plan the trip](docs/brand/banner.png)
 
+![The map: places from reels in New Zealand, with the card of one of them](docs/images/map.png)
+
 Send travel reels and TikToks to a bot on Instagram or Telegram, and they turn into pins on a world map you can plan a
 trip from.
 
@@ -44,31 +46,59 @@ Map artifact ──Update──▶ local MCP server `clip2trip` (scripts/mcp.ts,
   anywhere with Tailscale ([how](docs/ai-providers.md#the-map-on-your-phone)).
 - Optional voiceover transcripts through the [Groq](https://groq.com) free tier (Whisper).
 
-## Requirements
-
-- One of: the **Claude desktop app** with a Claude plan (the map runs there and talks to a local server), **or** an
-  API key for another model, **or** a local model (Ollama, LM Studio). See [docs/ai-providers.md](docs/ai-providers.md).
-- **Node.js 22** or newer. **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** too: `npm run setup` downloads it if you
-  don't have it.
-- A bot, one of these or both:
-  - **Telegram**: a bot from @BotFather, free, a few minutes ([docs/telegram-setup.md](docs/telegram-setup.md)).
-  - **Instagram**: a **Meta developer app** and a **professional Instagram account** to act as the bot. Both are free
-    ([docs/meta-setup.md](docs/meta-setup.md)).
-
 ## Getting started
 
-1. Make the bot: [on Telegram](docs/telegram-setup.md), [on Instagram](docs/meta-setup.md), or both.
-2. Install, connect the bot, add people and register the server: [docs/local-app.md](docs/local-app.md).
-3. Pick the model (setup step 5). With Claude, publish the map from a Claude chat:
-   [docs/publish-artifact.md](docs/publish-artifact.md). With any other model, run `npm start` and open the address it prints.
-   `npm run try` starts a separate copy with sample reels, to test a model first.
+You need [Node.js](https://nodejs.org) 22 or newer. Get the code with git, or with **Code → Download ZIP** on GitHub, and put it
+in a folder you will keep (not in OneDrive, Dropbox or iCloud).
+
+```
+git clone https://github.com/ThymoFieten/Clip2Trip.git
+cd Clip2Trip
+npm install
+```
+
+**Windows says "running scripts is disabled on this system"?** That is PowerShell's default setting, and it stops npm in every project.
+Use the Command Prompt (cmd) instead, or type `npm.cmd` where it says `npm`.
+
+### Look around first
+
+```
+npm run try
+```
+
+This opens a separate map with ten public sample reels, for which you need no bot. It asks for a free
+[Gemini key](https://aistudio.google.com/apikey) (no card needed); then press **Process** in the inbox and watch the places appear.
+
+### Set up your own
+
+```
+npm run setup
+```
+
+Setup takes you through it, tests each answer and goes on where you stopped when you run it again:
+
+1. **Tools.** It downloads [yt-dlp](https://github.com/yt-dlp/yt-dlp), which reads the reels.
+2. **The bot** your friends send reels to:
+
+   | | What you need | Time | Good to know |
+   |---|---|---|---|
+   | **Instagram** | an extra Instagram account and a free Meta developer app ([guide](docs/meta-setup.md)) | about 20 min | friends share a reel like they do with anyone; messages wait for you |
+   | **Telegram** | a bot from @BotFather ([guide](docs/telegram-setup.md)) | a few minutes | friends need Telegram; unread messages are gone after 24 hours |
+
+   You can use both, or add the other one later.
+3. **You**, as the first person on the map.
+4. **The AI model**: Claude (your Claude plan), Gemini (a free key), or [another one](docs/ai-providers.md).
+5. **The map.** With Claude it is a page in the Claude desktop app, which you
+   [publish once](docs/publish-artifact.md) with a prompt that setup gives you. With any other model it opens in your browser with `npm start`.
+
+Then send the bot a reel and press **Update**. How to use the map, let friends in and plan a trip: [docs/local-app.md](docs/local-app.md).
 
 ## Limitations
 
 Telegram:
 
-- **Messages wait 24 hours at most.** Telegram deletes what the bot hasn't picked up by then, so open the Claude app at
-  least once a day while people are sending.
+- **Messages wait 24 hours at most.** Telegram deletes what the bot hasn't picked up by then, so open the Claude app (or
+  run `npm start`) at least once a day while people are sending.
 - **Private chats only**, no groups.
 
 Instagram:

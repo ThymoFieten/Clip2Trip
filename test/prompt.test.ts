@@ -32,5 +32,6 @@ for (const tty of [true, false]) {
     assert.ok(!s.text().includes(KEY) && !s.text().includes(KEY.slice(0, 10)), s.text());
     p.close();
     assert.equal(await p.ask('After the end: '), '', 'a closed input answers empty');
+    assert.equal(await p.yes('Write this?', true), false, 'and agrees to nothing');
   });
 }

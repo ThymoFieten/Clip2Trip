@@ -10,6 +10,7 @@ interface Questions {
   ask(q: string): Promise<string>;
   /** For keys: what is typed or pasted is not shown. */
   askSecret(q: string): Promise<string>;
+  /** Enter = `def`. An input that has ended says no: nothing is written, and nothing asked again, without someone there. */
   yes(q: string, def?: boolean): Promise<boolean>;
 }
 interface Prompter extends Questions {
@@ -42,10 +43,11 @@ export function createPrompter(
   const lines: string[] = [];
   const waiting: ((l: string) => void)[] = [];
   let closed = false;
+  let ended = false; // the last answer was no answer: the input is over
   rl.on('line', (l) => (waiting.length ? waiting.shift()!(l) : lines.push(l)));
   rl.on('close', () => {
     closed = true;
-    while (waiting.length) waiting.shift()!('');
+    while (waiting.length) { ended = true; waiting.shift()!(''); }
   });
 
   async function read(q: string, secret: boolean): Promise<string> {
@@ -55,6 +57,7 @@ export function createPrompter(
       rl.prompt();
     }
     muted = secret;
+    ended = closed && !lines.length;
     try {
       const l = lines.length ? lines.shift()! : closed ? '' : await new Promise<string>((r) => waiting.push(r));
       // A terminal shows typing itself (readline), except the end of a hidden line; piped answers are written out here.
@@ -71,7 +74,7 @@ export function createPrompter(
     askSecret: (q) => read(q, true),
     async yes(q, def = true) {
       const a = (await ask(`${q} ${def ? '[Y/n]' : '[y/N]'} `)).toLowerCase();
-      return a ? a === 'y' || a === 'yes' : def;
+      return a ? a === 'y' || a === 'yes' : def && !ended;
     },
     close: () => rl.close(),
   };

@@ -398,6 +398,10 @@ test('setup: pick a channel, check the token, never print it, offer to disconnec
     const bad = fakeIo(['999999:AAFakeFakeFakeFakeFakeFakeFakeFake_-0']);
     assert.equal(await setupTelegram(bad.io), false);
     assert.deepEqual(bad.saved, {});
+    const twice = fakeIo(['not a token', '999999:AAFakeFakeFakeFakeFakeFakeFakeFake_-0', TOKEN]);
+    assert.equal(await setupTelegram(twice.io), true, 'a refused token is asked again');
+    assert.deepEqual(twice.saved, { TELEGRAM_BOT_TOKEN: TOKEN });
+    delete process.env.TELEGRAM_BOT_TOKEN;
     tg.webhook = 'https://example.com/hook';
     assert.equal(await setupTelegram(fakeIo([TOKEN, 'n']).io), false);
     assert.equal(tg.webhook, 'https://example.com/hook');

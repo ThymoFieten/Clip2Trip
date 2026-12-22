@@ -49,7 +49,7 @@ async function main(): Promise<number> {
     return 1;
   }
   console.log(`It works. ${probeLine(r)}`);
-  if (process.env.LLM_PROVIDER?.trim() !== 'chatgpt') console.log('\nTo use it: npm run setup (step 5) for your map, or npm run try provider for the test copy. Choose "ChatGPT".');
+  if (process.env.LLM_PROVIDER?.trim() !== 'chatgpt') console.log('\nTo use it: npm run setup for your map, or npm run try provider for the test copy. Choose "ChatGPT".');
   return 0;
 }
 

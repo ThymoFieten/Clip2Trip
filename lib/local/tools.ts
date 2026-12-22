@@ -29,7 +29,7 @@ import { describeLlm } from '../llm/config.js';
 import { dbDir, pull, PullRounds } from './app.js';
 import { botToken } from './bot-token.js';
 import { backupIfDue, sizeText } from './backup.js';
-import { botLinks, enabledChannels, startCollecting, tellPinned } from './channels/index.js';
+import { botLinks, botReady, enabledChannels, startCollecting, tellPinned } from './channels/index.js';
 import { type LogRing, redact, tokenDaysLeft } from './diag.js';
 import { geocode, suggestPlaces } from './geocode.js';
 import { API, CHANGES, FRAMES_ARGS, LOAD_ARGS, loadMap, loadPlanCopy, PLAN, reelFrames, saveChanges } from './map-api.js';
@@ -120,7 +120,7 @@ export function createClip2Trip(o: Clip2TripOptions): Clip2Trip {
       inputSchema: LOAD_ARGS.shape,
       annotations: { readOnlyHint: true },
     },
-    answer(({ plan }) => shared.use<unknown>((s) => (plan ? loadPlanCopy(s, plan) : Promise.all([loadMap(s), botLinks(s)]).then(([m, bots]) => ({ ...m, bots }))), { read: true })),
+    answer(({ plan }) => shared.use<unknown>((s) => (plan ? loadPlanCopy(s, plan) : Promise.all([loadMap(s), botLinks(s)]).then(([m, bots]) => ({ ...m, bots, bot_ready: botReady() }))), { read: true })),
   );
 
   server.registerTool(

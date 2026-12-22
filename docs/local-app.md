@@ -1,56 +1,18 @@
-# Run Clip2Trip on your own computer
+# Using Clip2Trip
 
-**Coming from ReelsBot** (the old name): your data, `.env` and backups are used as they are, and the old setting names
-and folders keep working. Only the server has a new name, `clip2trip`: install the new extension and remove the
-`reelsbot` one (or run `npm run setup`, which replaces the config entry), then use a map published after the rename.
+How the app works once it runs: every day, people, backups, planning. Not installed yet? Start with
+[Getting started](../README.md#getting-started).
 
-No server, no Vercel, no Supabase. Everything lives in `data/pglite/` (a small Postgres database
-in a folder, git-ignored). The map's **Update** button asks Instagram and/or Telegram for the bot's new
-messages when you press it. (They are also picked up every 15 minutes while the Claude app is open, so the bot
-answers people in time; the reels themselves are downloaded and read when you press Update.) The map only works in the **Claude desktop
-app** (it talks to a small local server the app starts for you).
+Everything lives on your own computer, in a small Postgres database in a folder (`data/pglite/`, git-ignored). The map's
+**Update** button asks Instagram and/or Telegram for the bot's new messages when you press it. They are also picked up every 15 minutes
+while the app runs, so the bot answers people in time; the reels themselves are downloaded and read when you press Update.
 
-## Once
-
-1. Install [Node.js 22](https://nodejs.org). yt-dlp (required) can come from setup: when it is missing,
-   `npm run setup` offers to download the official build (checked against the release's checksums) into the app
-   folder, where it updates itself weekly. Or install it yourself (`winget install yt-dlp`, `brew install yt-dlp`,
-   `pip install yt-dlp`); setup saves its full path in `.env` so the Claude app finds it.
-2. In the Clip2Trip folder: `npm install`
-3. `npm run setup` and follow it. It walks through five steps and checks each one; run it again any time,
-   steps that are done are skipped (`npm run setup -- --check` only checks):
-   1. tools (Node, packages, yt-dlp) and the data folder: when the Clip2Trip folder is in OneDrive, Dropbox or
-      iCloud, a new install keeps its database in the app folder (`%LOCALAPPDATA%\Clip2Trip`, `~/Library/Application
-      Support/Clip2Trip`, `~/.local/share/clip2trip`) instead; an existing one gets the steps to move it;
-   2. how people send places: Instagram, Telegram or both (`npm run setup -- --channels` asks again later).
-      For Telegram it asks for the bot's token ([telegram-setup.md](telegram-setup.md)) and skips the two
-      Instagram parts below if you don't use Instagram.
-      Instagram, the Meta app: short instructions ([meta-setup.md](meta-setup.md) has the details), then it asks for the
-      app ID, secret and redirect address and writes them to `.env`;
-   3. Instagram, logging in as the bot: open the link, log in as the **bot**, press Allow, paste the address you land on.
-      A 60-day token goes into `.env`; every Update renews it;
-   4. you: your name and your own Instagram username (person 1 on the map), and for Telegram a one-time link
-      that connects your own account;
-   5. the Claude desktop app: it shows the `mcpServers.clip2trip` entry it wants to add and asks first (the old
-      config is kept as `.bak`). Then quit the Claude app fully (tray icon → Quit) and open it again.
-
-   Run it from the folder you will keep (the entry points at this folder's files).
-
-   **Or: the server as a desktop extension** (instead of step 5). `npm run build-mcpb` makes
-   `dist/clip2trip.mcpb` (for this computer's system; ~40 MB, with its own packages; its version is the latest release on
-   `main`, or `-- --version x.y.z`). Remove the `clip2trip`
-   entry (or the old `reelsbot` one, and the old `reelsbot` extension) from the app first; setup keeps a `.bak` of
-   `claude_desktop_config.json`. Otherwise the app runs two servers. Install it from Claude app → Settings → Extensions → Advanced settings → Install Extension (Windows
-   may not open `.mcpb` files with Claude on a double-click), pick the Clip2Trip folder (where `.env` and `data/`
-   are), quit Claude from the tray, reopen it and open the map. It runs on the app's own Node, so no separate
-   `node.exe` shows up. If the map says the server is not connected, uninstall the extension and run
-   `npm run setup` again.
-
+**The app runs** means: the **Claude desktop app** is open (with Claude as the AI model), or **`npm start`** runs in a window (with any other
+model). Below, "the Claude app" is about the first; with `npm start` the same things happen while that window is open.
 
 ## Every day
 
-Open the map in the Claude desktop app (publish it once first: [publish-artifact.md](publish-artifact.md)) and
-press **Update**. It pulls new DMs and their video frames (the server keeps downloading in the background and the map checks in every ~40 s until all are in),
+Open the map (in the Claude desktop app under Artifacts, or at the address `npm start` prints) and press **Update**. It pulls new DMs and their video frames (the server keeps downloading in the background and the map checks in every ~40 s until all are in),
 then **Process N new reels** lets Claude place them. Claude does not rate its own certainty: for every place
 it says where the name comes from (the 📍 tag, the caption, the sender's note, the voiceover, text on screen,
 or "recognised from the images") and quotes the words. The map checks each quote against the reel's text.
@@ -174,3 +136,29 @@ messages (who sent it, when, which links and words), send a reply, and say which
 `CHANNELS` in `index.ts`. The rules that are the same everywhere (people, join requests, notes, dedupe, asking for a
 link, "Pinned N places") live in `runChannel` and need no changes. Sender ids start with the channel's name
 (`telegram:123`); only Instagram's are plain numbers.
+
+## Setup, in detail
+
+`npm run setup` skips what is done, so run it again any time. `npm run setup -- --check` only looks and lists everything that is
+missing; `npm run setup -- --channels` asks again whether people use Instagram, Telegram or both.
+
+- **Which folder.** Run it from the folder you will keep: the Claude app starts the server from there.
+- **yt-dlp** is required. Setup downloads the official build into the app folder (`%LOCALAPPDATA%\Clip2Trip`, `~/Library/Application
+  Support/Clip2Trip`, `~/.local/share/clip2trip`), checks it against the release's checksums, and it updates itself weekly. One you
+  installed yourself is used as it is. Its full path goes into `.env`, so the Claude app finds it.
+- **Synced folders.** When the Clip2Trip folder is in OneDrive, Dropbox or iCloud, a new install keeps its database in the app folder instead;
+  an existing one gets the steps to move it.
+- **The Claude app** gets one entry, `mcpServers.clip2trip`, in its settings file `claude_desktop_config.json` (the old version is kept as
+  `.bak`). It reads that file only when it starts, so setup has you quit it fully and open it again.
+- **Your map's link** is kept in `.env` as `CLIP2TRIP_MAP_URL`, so setup knows the map is published.
+- **Start with Windows** (`npm start` only): setup can put `Clip2Trip.cmd` in your Startup folder. Delete that file to stop it.
+
+**The server as a desktop extension**, instead of the entry in the settings file: `npm run build-mcpb` makes `dist/clip2trip.mcpb` (for this
+computer's system; ~40 MB, with its own packages; `-- --version x.y.z` sets its version). Remove the `clip2trip` entry from
+`claude_desktop_config.json` first, or the app runs two servers. Install it from Claude app → Settings → Extensions → Advanced settings →
+Install Extension, pick the Clip2Trip folder (where `.env` and `data/` are), quit Claude fully, and open the map again. If the map says the
+server is not connected, uninstall the extension and run `npm run setup`.
+
+**Coming from ReelsBot** (the old name): your data, `.env` and backups are used as they are, and the old setting names and folders keep
+working. Only the server has a new name: run `npm run setup`, which replaces the old entry (or install the new extension and remove the
+`reelsbot` one), then use a map published after the rename.

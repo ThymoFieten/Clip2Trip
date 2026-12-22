@@ -14,15 +14,11 @@ Use a bot of its own: only one program at a time can read a Telegram bot.
 
 ## 2. Tell Clip2Trip
 
-In the Clip2Trip folder:
-
-```
-npm run setup -- --channels
-```
+Run `npm run setup` in the Clip2Trip folder. (Adding Telegram later? `npm run setup -- --channels`.)
 
 1. Pick **Telegram**, or **Instagram + Telegram**. With Telegram only, setup skips the Meta app and the Instagram
    login.
-2. Paste the token. Setup checks it with Telegram and writes it to `.env` (`TELEGRAM_BOT_TOKEN`; your choice is in
+2. Paste the token. Setup checks it with Telegram, asks again when it is wrong, and writes it to `.env` (`TELEGRAM_BOT_TOKEN`; your choice is in
    `CLIP2TRIP_CHANNELS`). It shows up nowhere else: not in the logs, the map or the problem report.
 3. Open the link setup shows and press **Start**. That link carries a one-time code, so setup knows which Telegram
    account is yours and connects it to your list. The button only works where Telegram is installed. Otherwise open the
@@ -63,8 +59,8 @@ Only private chats with the bot are read, not groups.
 **Telegram keeps unread bot messages for 24 hours and then deletes them.** A bot can't look back in a chat, so they
 are gone for good. The messages stay visible in your friend's own chat, so they can send them again.
 
-Clip2Trip picks up Telegram messages when the Claude app starts, every 15 minutes while it is open, and on every
-Update. So: open the Claude app at least once a day while people are sending. If there was a gap of more than 24
+Clip2Trip picks up Telegram messages when it starts, every 15 minutes while it runs, and on every Update. So: open the Claude app at
+least once a day while people are sending. With another AI model than Claude, keep `npm start` running (setup can start it with Windows). If there was a gap of more than 24
 hours, the next Update says so, with the dates, and the map's Settings → Map status lists it too.
 
 Instagram is more forgiving here: messages stay readable, however long the computer was off (Meta promises only the

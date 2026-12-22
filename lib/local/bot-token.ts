@@ -33,7 +33,7 @@ export const TOKEN_DEAD =
 export async function botToken(log: (l: string) => void = console.error): Promise<string> {
   reloadToken();
   const t = process.env.IG_ACCESS_TOKEN?.trim();
-  if (!t) throw new Error(setting('NO_LOGIN') || 'No bot token yet. Run `npm run ig-login` in the Clip2Trip folder once.');
+  if (!t) throw new Error(setting('NO_LOGIN') || 'No bot token yet. Run `npm run setup` in the Clip2Trip folder: it connects the bot.');
   if (!needsRefresh(process.env.IG_TOKEN_EXPIRES)) return t;
   const left = tokenDaysLeft();
   if (left !== null && left < 0) throw new Error(TOKEN_DEAD);

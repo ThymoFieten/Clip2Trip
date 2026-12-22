@@ -67,7 +67,7 @@ interface AiInfo {
   problem?: string;
 }
 
-export const KEY_HINT = 'Run npm run setup (step 5) to enter it, then start npm start again.';
+export const KEY_HINT = 'Run npm run setup to enter it, then start npm start again.';
 
 interface WebOptions {
   server: McpServer;

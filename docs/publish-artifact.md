@@ -1,19 +1,23 @@
 # Publishing the map (Claude artifact)
 
-The map is `artifact/map.html`: one self-contained page that you publish once as a Claude artifact. It reads
-and writes your data through the local `clip2trip` server, so it works only in the **Claude desktop app**, on a
-computer where `npm run setup` has registered that server (see [local-app.md](local-app.md)).
+Only with Claude as the AI model; with any other, `npm start` shows the map and there is nothing to publish.
 
-1. In the Claude desktop app, open a chat and attach `artifact/map.html`.
-2. Ask Claude to publish it as an artifact with these capabilities:
-   - `sample` with images, declared as `{images: true}`: Claude reads the reels. Without `images` it gets only the text and
-     misses every place that is only shown on screen. It runs only when you press a button in the map, and it is billed
-     to the viewer's Claude plan.
-   - `mcp`, server `host:clip2trip`, tools `load_map`, `reel_frames`, `save_changes`, `pull`, `geocode`, `travel_time`, `route_line`, `suggest_places`, `map_files` and `server_info`.
-   - `db` and `user`: trips and plans, and the copy of the places for your phone, live in the page's own storage. Declare
-     `db` with these rules, so Editors change trips and nothing else:
-     `{rules: [{path: "", read: "view", write: "owner"}, {path: "trips", write: "admin"}, {path: "locks", write: "admin"}]}`
-3. Open the artifact link in the desktop app and press **Update**.
+The map is one self-contained page that you publish once on your own claude.ai account. It reads and writes your data through the
+`clip2trip` server on your computer, so new reels and pins need the **Claude desktop app** there.
+
+1. Run `npm run setup`. Its last step writes the page to `dist/map/index.html` and puts a ready prompt on your clipboard.
+2. In the Claude desktop app, open **Code**, start a new session and choose the Clip2Trip folder. (A normal chat can't publish a file from
+   your disk.) Paste the prompt and send it. Claude looks through the page first, which is long, so this can take a while and uses some
+   of your plan.
+3. Claude answers with a link. Paste it into setup, then open the map in the desktop app under **Artifacts** and press **Update**.
+
+What the page may use is in [artifact/capabilities.json](../artifact/capabilities.json), and Claude declares exactly that:
+
+- `sample` with images: Claude reads the reels. Without `images` it gets only the text and misses every place that is only shown on screen.
+  It runs only when you press a button in the map, and it is billed to the viewer's Claude plan.
+- `mcp`: the tools of the server `host:clip2trip`.
+- `db` and `user`: trips and plans, and the copy of the places for your phone, live in the page's own storage. The rules let Editors
+  change trips and nothing else.
 
 The desktop app asks you to confirm each call to a tool that can write (`save_changes`, `pull`). Reads
 (`load_map`, `reel_frames`, `geocode`, `travel_time`, `route_line`, `suggest_places`, `map_files`, `server_info`) run without asking.
@@ -36,5 +40,7 @@ Editor also lets someone publish a new version of the page itself, so give it on
 the whole page: there is no way to share one trip and hide another. AI drafts run on the Claude plan of whoever presses
 the button, and travel times stay estimates until you open that trip at your computer.
 
-After you change `map.html`, publish it again as a new version of the same artifact, so the link stays the same.
+**A new version of the map** (after an update of Clip2Trip, or your own change to `map.html`): ask Claude, in a session in the same way, to
+publish `dist/map/index.html` as a new version of your map's link, so the link stays the same. `npm run setup` writes that file when no
+link is saved yet; `npm run setup -- --page` always does.
 

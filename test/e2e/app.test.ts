@@ -64,6 +64,29 @@ test('desktop app, nothing set up yet: the map says what to do', async () => {
   await p.close();
 });
 
+test('a new map: how to send the first reel, a sample link, and out of the way when asked', async () => {
+  const card = desk.locator('#empty');
+  await card.getByRole('heading', { name: 'Send your first reel' }).waitFor();
+  assert.match(await card.locator('input').inputValue(), /^https:\/\/www\.tiktok\.com\/@[^/]+\/video\/\d+$/);
+  await desk.locator('#updateBtn').click({ trial: true }); // the card does not cover it
+  await fits(desk, 'the first screen');
+  await btn(desk, 'Not now', '#empty').click();
+  await card.waitFor({ state: 'hidden' });
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  delete process.env.TELEGRAM_BOT_TOKEN;
+  try {
+    const p = await w.open();
+    await p.locator('#empty').getByRole('heading', { name: 'Connect your bot' }).waitFor();
+    await p.locator('#empty').getByText(/npm run setup/).waitFor();
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/connect-bot.png` });
+    process.env.TELEGRAM_BOT_TOKEN = token;
+    await btn(p, 'Check again', '#empty').click();
+    await p.locator('#empty').getByRole('heading', { name: 'Send your first reel' }).waitFor();
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/first-reel.png` });
+    await p.close();
+  } finally { process.env.TELEGRAM_BOT_TOKEN = token; }
+});
+
 test('Update: shared reels come in, the model reads them, OpenStreetMap places them', async () => {
   w.share(ROBIN, 'TwoBeaches1', 'Two beaches: Cathedral Cove and Hot Water Beach');
   w.share(KIM, 'CoveAtDawn1', 'Cathedral Cove at dawn');

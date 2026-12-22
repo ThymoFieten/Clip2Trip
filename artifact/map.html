@@ -386,6 +386,8 @@ details .body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4
 .logo { display: block; aspect-ratio: 458 / 106; color: var(--fg); }
 .maplogo { position: absolute; left: var(--s4); bottom: calc(46px + env(safe-area-inset-bottom, 0px)); z-index: 2; height: 24px; pointer-events: none;
   filter: drop-shadow(0 0 1.5px var(--halo)) drop-shadow(0 0 1.5px var(--halo)); }
+.empty ol { margin: 0 0 14px; padding-left: 20px; line-height: 1.6; } .empty p.tight { margin: 0 0 6px; }
+.empty .linkrow { display: flex; gap: 8px; margin: 0 0 12px; } .empty .linkrow input { flex: 1; min-width: 0; font: inherit; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: var(--r-xs); background: var(--surface-2); color: var(--fg); } .empty .lnk { color: var(--accent); } .empty .lnk .ic { width: 13px; height: 13px; vertical-align: -2px; margin-left: 2px; }
 .empty .logo { height: 40px; margin: 0 0 var(--s4); }
 /* Plan tab: route on the map, stepper, day list, day card */
 /* Place fields with suggestions: no drop-down arrow (the list still opens while typing). */
@@ -972,7 +974,7 @@ const state = {
   mode: "pending", // pending | mock | sql | cloud | none
   host: null, // the computer's server: null = not tried yet, "up", "late" (no answer yet, asked again), "none" (a phone)
   mcp: null, sample: null, sampleLimits: null, imagesOff: false, capsResolved: false,
-  reels: [], pins: [], frames: new Map(), users: [], trips: [], requests: [], bots: [], settings: {}, // requests: people who DMed the bot and want to join; bots: where to find it
+  reels: [], pins: [], frames: new Map(), users: [], trips: [], requests: [], bots: [], botReady: null, settings: {}, // requests: people who DMed the bot and want to join; bots: where to find it
   person: lsGet(LS_PERSON) === EVERYONE ? null : lsGet(LS_PERSON), trip: lsGet(LS_TRIP), // one person's list (null = everyone), or one trip (then person is ignored)
   country: null, fitted: false, // the country the map is zoomed to (null = whole world)
   filt: { cats: new Set() },
@@ -1060,7 +1062,7 @@ function normPin(p) {
 // What went wrong since this page opened (Settings → Map status), newest last; the same problem in a row counts up.
 // Copy report puts these together with the server's own log (server_info) for an issue or a chat.
 const API = 3; // the server this page was made for (lib/local/map-api.ts API)
-const PAGE_BUILD = "2026-12-22.7"; // bump when publishing, so a report says which page it came from
+const PAGE_BUILD = "2026-12-22.8"; // bump when publishing, so a report says which page it came from
 // Kept in this browser for a day, so a report made after the page reloaded still has what went wrong in the run.
 const LS_PROBLEMS = "clip2trip.problems";
 const problems = (window.__clip2tripProblems = (() => {
@@ -1157,7 +1159,7 @@ async function write(changes, opts = {}) {
 async function loadRows() {
   const j = await call("load_map", {}, true);
   if (!Array.isArray(j.reels) || !Array.isArray(j.pins)) throw { code: "tool_error", message: "Unexpected answer from load_map" };
-  return { reels: j.reels, pins: j.pins, meta: { users: j.users || [], trips: j.trips || [] }, reqs: j.requests || [], bots: normBots(j.bots), settings: j.settings || {}, api: Number(j.api) || 1, plans: Array.isArray(j.plans) ? j.plans : [] };
+  return { reels: j.reels, pins: j.pins, meta: { users: j.users || [], trips: j.trips || [] }, reqs: j.requests || [], bots: normBots(j.bots), botReady: typeof j.bot_ready === "boolean" ? j.bot_ready : null, settings: j.settings || {}, api: Number(j.api) || 1, plans: Array.isArray(j.plans) ? j.plans : [] };
 }
 // Page and server are updated apart from each other: say once when they don't fit, and leave out what the server can't do.
 function checkApi(api) {
@@ -1206,9 +1208,9 @@ async function loadData() {
   useDb(state.realDb);
   state.loading = true; renderAll();
   try {
-    const { reels, pins, meta: j, reqs, bots, settings, api, plans } = await loadRows();
+    const { reels, pins, meta: j, reqs, bots, botReady, settings, api, plans } = await loadRows();
     checkApi(api); state.planCopies = plans;
-    state.settings = settings; state.bots = bots;
+    state.settings = settings; state.bots = bots; state.botReady = botReady;
     state.requests = reqs.filter((r) => r && typeof r === "object").map(normReq).filter((r) => IGSID_RE.test(r.igsid));
     state.users = (j.users || []).map(normUser).filter((u) => u.id && UUID_RE.test(u.id));
     state.reels = reels.filter((r) => r && typeof r === "object").map(normReel).filter((r) => r.id && UUID_RE.test(r.id));
@@ -3129,8 +3131,37 @@ function renderEmpty() {
     el.append(h("h2", { text: state.host === "late" ? "Your computer isn't connected" : "No places here yet" }),
       h("p", { text: state.host === "late" ? mcpCopy({ code: "server_not_connected" }) : state.guest ? "They appear once the owner opens the map on their computer." : "Open the map once on your computer: it copies your places here." }));
     if (state.host === "late") el.append(h("div", { class: "actions" }, h("button", { class: "btn primary", type: "button", onclick: tryHost }, "Try again")));
-  } else show = false;
+  } else if (firstRun()) renderFirstRun(el);
+  else show = false;
   el.hidden = !show;
+}
+// Nothing came in yet, at the owner's computer: what to do first. A public TikTok with one clear place, to try the bot with.
+const SAMPLE_REEL = "https://www.tiktok.com/@beautifuldestinations/video/7387775106874952992";
+const firstRun = () => state.mode === "sql" && state.host === "up" && !state.loading && !state.guest && !state.firstRunOff
+  && !state.reels.length && !state.pins.length && !state.requests.length && !state.trips.length;
+function renderFirstRun(el) {
+  const later = h("button", { class: "btn ghost", type: "button", onclick: () => { state.firstRunOff = true; renderEmpty(); } }, "Not now");
+  if (state.botReady === false) {
+    el.append(logo(), h("h2", { text: "Connect your bot" }),
+      h("p", { text: "Friends send reels to a bot of yours, and the places in them show up here. Run npm run setup in the Clip2Trip folder: it takes you through it." }),
+      h("p", { text: "Just looking? npm run try opens a separate map with ten sample reels." }),
+      h("div", { class: "actions" }, h("button", { class: "btn primary", type: "button", onclick: () => loadData() }, "Check again"), later));
+    return;
+  }
+  const out = (href, text, cls) => h("a", { class: cls, href, target: "_blank", rel: "noopener noreferrer" }, text, icon("external"));
+  const field = h("input", { type: "text", readonly: true, value: SAMPLE_REEL, "aria-label": "Link of the sample reel", onfocus: (ev) => ev.currentTarget.select() });
+  const copy = h("button", { class: "btn small", type: "button", onclick: async () => {
+    try { await navigator.clipboard.writeText(SAMPLE_REEL); toast("Link copied. Paste it in the chat with your bot."); }
+    catch { field.focus(); field.select(); toast("Copying isn't allowed here: copy the selected link yourself."); }
+  } }, "Copy link");
+  const many = state.bots.length > 1;
+  el.append(logo(), h("h2", { text: "Send your first reel" }),
+    h("ol", {},
+      h("li", { text: state.bots.length ? "Share a travel reel with " + state.bots.map((b) => "@" + b.username).join(" or ") + ", from your own account." : "Share a travel reel with your bot, from your own account." }),
+      h("li", { text: "Press Update at the top of this map." })),
+    h("p", { class: "tight", text: "No reel at hand? Send the bot this link:" }), h("div", { class: "linkrow" }, field, copy),
+    h("p", { class: "tight" }, "Or find one: ", out("https://www.instagram.com/explore/tags/hiddengems/", "Instagram", "lnk"), " · ", out("https://www.tiktok.com/tag/hiddengems", "TikTok", "lnk")),
+    h("div", { class: "actions" }, state.bots.map((b, i) => out(b.link, many ? "Open " + b.channel : "Open the chat", "btn" + (i ? "" : " primary"))), later));
 }
 function renderBanner() {
   const b = $("banner"); b.replaceChildren();

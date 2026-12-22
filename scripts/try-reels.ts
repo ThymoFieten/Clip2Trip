@@ -47,7 +47,8 @@ const fileOf = (dir: string, url: string) => join(dir, `${createHash('sha256').u
 
 /**
  * Downloads each reel once and keeps what Claude or another model would get to see (frames, caption) in `dir`, so
- * every comparison and every fresh start reads exactly the same. A reel that fails is skipped and tried again next time.
+ * every comparison and every fresh start reads exactly the same. A reel that fails is skipped and tried again next time;
+ * so is one that gave only its cover picture (yt-dlp was missing or refused), which is used until the video comes in.
  */
 export async function loadSeeds(
   dir: string,
@@ -59,19 +60,25 @@ export async function loadSeeds(
   const out: SavedReel[] = [];
   for (const [i, s] of seeds.entries()) {
     const file = fileOf(dir, s.url);
-    if (existsSync(file)) {
-      out.push({ ...(JSON.parse(readFileSync(file, 'utf8')) as SavedReel), tests: s.tests, expect: s.expect });
+    const saved = existsSync(file) ? { ...(JSON.parse(readFileSync(file, 'utf8')) as SavedReel), tests: s.tests, expect: s.expect } : null;
+    if (saved && (saved.via === 'yt-dlp' || saved.frames.length > 1)) {
+      out.push(saved);
       continue;
     }
     try {
       const m = await fetchMedia(s.url);
       if (!m.frames.length && !m.caption) throw new Error(m.warnings.join('; ') || 'nothing found');
+      if (saved && m.frames.length <= saved.frames.length) {
+        out.push(saved);
+        continue;
+      }
       const r: SavedReel = { ...s, caption: m.caption, transcript: m.transcript, frames: m.frames, via: m.via };
       writeFileSync(file, JSON.stringify(r));
       out.push(r);
       log(`  reel ${i + 1} of ${seeds.length}: ${m.frames.length} frames (${m.via})`);
     } catch (e) {
-      log(`  reel ${i + 1} of ${seeds.length}: skipped, ${errText(e).slice(0, 160)}`);
+      if (saved) out.push(saved);
+      else log(`  reel ${i + 1} of ${seeds.length}: skipped, ${errText(e).slice(0, 160)}`);
     }
   }
   return out;

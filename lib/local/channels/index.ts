@@ -25,6 +25,9 @@ export function enabledChannels(env: NodeJS.ProcessEnv = process.env): ChannelDe
 
 const readyChannels = () => enabledChannels().filter((d) => d.ready(process.env));
 
+/** Is any bot connected? The map's first screen says to do that when not. */
+export const botReady = (): boolean => readyChannels().length > 0;
+
 /** Where people find the bot, for the map's "Invite someone". Empty until a channel was read once (its username is kept then). */
 export async function botLinks(s: Store, defs = readyChannels()): Promise<{ channel: string; username: string; link: string }[]> {
   const out = [];

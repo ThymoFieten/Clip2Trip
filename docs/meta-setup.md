@@ -1,11 +1,11 @@
 # Bot account and Meta app
 
 Clip2Trip reads the DMs of an Instagram account that acts as the bot. To do that it needs a Meta developer app
-that uses the *Instagram API with Instagram login*. Both are free. You do this once; it takes about 15 minutes.
+that uses the *Instagram API with Instagram login*. Both are free. You do this once; it takes about 20 minutes.
 Only using Telegram? Then skip this page: [telegram-setup.md](telegram-setup.md).
 
-The Meta dashboard often fails on phones. Use a computer. `npm run setup` shows a short version of these steps
-and asks for the values at the end; this page has the details.
+The Meta dashboard often fails on phones. Use a computer. Start `npm run setup` and keep it open next to this page: it asks for the
+values you find here, saves them, and logs in as the bot.
 
 ## 1. The bot's Instagram account
 
@@ -24,24 +24,17 @@ and asks for the values at the end; this page has the details.
    needs a role: **App roles** → **Roles** → add the bot as **Instagram Tester**. Then accept the invite at
    [instagram.com/accounts/manage_access](https://www.instagram.com/accounts/manage_access/) → **Tester
    invites**, while logged in as the bot, and try again.
-4. On the same page, copy the **Instagram app ID** and the **Instagram app secret** (click **Show**). Use these,
-   not the Facebook app ID and secret under App settings → Basic.
+4. On the same page, find the **Instagram app ID** and the **Instagram app secret** (click **Show**), and paste them
+   into setup. Use these, not the Facebook app ID and secret under App settings → Basic.
 5. **Set up Instagram business login** → **Business login settings** → **OAuth redirect URIs**: add
    `https://localhost/` and save (setup suggests it). The page never has to load: after logging in the browser
    shows an error page, you copy its address from the address bar, and the login code is read from it. If Meta
    refuses that address, any https address works.
 
-## 3. Into `.env`
+## 3. Log in as the bot
 
-Create a file named `.env` in the Clip2Trip folder (git ignores it; see `.env.example`):
-
-```
-IG_APP_ID=<Instagram app ID>
-IG_APP_SECRET=<Instagram app secret>
-IG_REDIRECT_URI=<the redirect address from step 2.5, exactly as entered>
-```
-
-Next: [local-app.md](local-app.md) (`npm run ig-login` and the rest).
+Setup shows a link. Open it, log in as the **bot**, press Allow, and paste the address you land on back into setup (the page itself may look
+broken). A value that turns out wrong here can be entered again on the spot. Setup then goes on with the rest.
 
 ## Good to know
 

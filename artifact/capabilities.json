@@ -1,0 +1,19 @@
+{
+  "db": {
+    "rules": [
+      { "path": "", "read": "view", "write": "owner" },
+      { "path": "trips", "write": "admin" },
+      { "path": "locks", "write": "admin" }
+    ]
+  },
+  "mcp": {
+    "servers": [
+      {
+        "server": "host:clip2trip",
+        "tools": ["load_map", "reel_frames", "save_changes", "pull", "geocode", "travel_time", "route_line", "suggest_places", "map_files", "server_info"]
+      }
+    ]
+  },
+  "sample": { "images": true },
+  "user": {}
+}

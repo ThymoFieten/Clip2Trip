@@ -26,14 +26,43 @@ interface AiStepResult {
   provider: ProviderId;
 }
 
-const CHOICES: { id: ProviderId; text: string }[] = [
-  { id: 'claude', text: 'Claude in claude.ai: your own Claude plan, through the Claude desktop app (no key, no extra cost)' },
-  { id: 'ollama', text: 'Ollama: free, runs on this computer, nothing leaves it (needs a few GB and a decent computer)' },
-  { id: 'openai', text: 'OpenAI-compatible endpoint: OpenAI, OpenRouter, Groq, Together, LM Studio, vLLM, …' },
-  { id: 'gemini', text: 'Google Gemini (a free AI Studio key works)' },
-  { id: 'anthropic', text: 'Anthropic API: Claude, paid per use, without claude.ai' },
-  { id: 'chatgpt', text: 'ChatGPT: your own ChatGPT plan, signed in through your browser (no key; experimental; needs a paid plan: Go works, a free account was refused)' },
+interface Choice {
+  id: ProviderId;
+  text: string;
+}
+/** The two that suit most people; everything else is one question further. */
+const CHOICES: Choice[] = [
+  { id: 'claude', text: 'Claude, with your own Claude plan. The map opens in the Claude desktop app. No key, no extra cost.' },
+  { id: 'gemini', text: 'Google Gemini, with a free key. The map opens in your browser.' },
 ];
+const MORE: Choice[] = [
+  { id: 'chatgpt', text: 'ChatGPT, with your own paid ChatGPT plan (experimental; no key, you sign in)' },
+  { id: 'ollama', text: 'Ollama: free, on this computer, nothing leaves it (a download of a few GB; slow without a good graphics card)' },
+  { id: 'anthropic', text: 'Claude with an Anthropic API key (paid per use)' },
+  { id: 'openai', text: 'Another service with a key or address: OpenAI, OpenRouter, Groq, Together, LM Studio, vLLM' },
+];
+const TRIES = 3;
+
+/** A numbered question, asked again when the answer is none of the numbers. null = no usable answer. */
+async function pick<T>(io: AiSetupIo, options: T[], def?: T): Promise<T | null> {
+  for (let i = 0; i < TRIES; i++) {
+    const a = await io.ask(`        Choose 1-${options.length}${def === undefined ? '' : ` (Enter = ${options.indexOf(def) + 1})`}: `);
+    const got = a ? options[Number(a) - 1] : def;
+    if (got !== undefined) return got;
+    io.say(`Type a number from 1 to ${options.length}.`);
+  }
+  return null;
+}
+
+async function chooseProvider(io: AiSetupIo): Promise<ProviderId | null> {
+  io.say('Who reads the reels and plans the days? You can change this later.');
+  CHOICES.forEach((c, i) => io.say(`  ${i + 1}. ${c.text}`));
+  io.say(`  ${CHOICES.length + 1}. Something else: ChatGPT, an API key, or a model on your own computer.`);
+  const first = await pick<Choice | 'more'>(io, [...CHOICES, 'more'], CHOICES[0]);
+  if (first !== 'more') return first?.id ?? null;
+  MORE.forEach((c, i) => io.say(`  ${i + 1}. ${c.text}`));
+  return (await pick(io, MORE))?.id ?? null;
+}
 
 /** Vision models worth suggesting for Ollama, smallest first (the first one pulled is the default). */
 const OLLAMA_SUGGEST = ['qwen2.5vl:3b', 'qwen3-vl:4b', 'gemma3:4b', 'qwen2.5vl:7b', 'qwen3-vl:8b', 'llava:7b', 'granite3.2-vision', 'llama3.2-vision'];
@@ -124,19 +153,22 @@ export async function aiStep(io: AiSetupIo, only?: ProviderId): Promise<AiStepRe
   }
   if (io.check) return { done: false, provider: 'claude' };
 
-  let choice = CHOICES.find((c) => c.id === only);
-  if (!choice) {
-    io.say('Who reads the reels and plans the days?');
-    CHOICES.forEach((c, i) => io.say(`  ${i + 1}. ${c.text}`));
-    choice = CHOICES[Number((await io.ask('        Choose 1-${CHOICES.length} (Enter = 1): ')) || '1') - 1];
-  }
-  if (!choice) return (io.todo('no such choice; run npm run setup again'), { done: false, provider: 'claude' });
-  if (choice.id === 'claude') {
+  const id = only ?? (await chooseProvider(io));
+  if (!id) return (io.todo('no AI model chosen; run npm run setup again'), { done: false, provider: 'claude' });
+  if (id === 'claude') {
     io.save({ LLM_PROVIDER: 'claude' });
     io.ok('Claude in claude.ai reads the reels');
     return { done: true, provider: 'claude' };
   }
+  // A mistyped key or model: the same questions again, not the whole setup.
+  for (let left = TRIES; ; left--) {
+    const r = await configure(io, { id }, only, left > 1);
+    if (r !== 'again') return r;
+  }
+}
 
+/** The questions of one provider, the test and the .env lines. 'again' = it did not answer and the person wants another try. */
+async function configure(io: AiSetupIo, choice: { id: Exclude<ProviderId, 'claude'> }, only: ProviderId | undefined, mayRetry: boolean): Promise<AiStepResult | 'again'> {
   const preset = PROVIDERS[choice.id];
   const values: Record<string, string> = { LLM_PROVIDER: choice.id };
   let base = preset.baseUrl;
@@ -219,12 +251,14 @@ export async function aiStep(io: AiSetupIo, only?: ProviderId): Promise<AiStepRe
     io.todo(`no answer: ${r.error}`);
     if (r.code === 'provider_auth' && choice.id !== 'chatgpt') io.say('A new key can take a minute to start working. If you just made it, save it and start the map in a minute.');
     if (r.code === 'rate_limited' || r.code === 'quota_exhausted') io.say(choice.id === 'chatgpt' ? 'The sign-in works, but the plan\'s limit is reached for now. Save it and try again later.' : 'The key works, but its limit is reached for now. Save it and try again later.');
+    const limited = r.code === 'rate_limited' || r.code === 'quota_exhausted'; // the key itself is fine
+    if (!only && !limited && mayRetry && (await io.yes('        Try again (enter it once more)?', true))) return 'again';
     // A brand-new key is often refused for a minute: the test copy then keeps it unless told otherwise.
-    const keep = !!only && ['provider_auth', 'rate_limited', 'quota_exhausted'].includes(r.code ?? '');
+    const keep = limited || (!!only && r.code === 'provider_auth');
     if (!(await io.yes('        Save these settings anyway?', keep))) return { done: false, provider: choice.id };
   } else io.ok(probeLine(r));
   values.LLM_VISION = r.ok ? (r.vision ? 'yes' : 'no') : '';
   io.save(values);
   io.ok(`saved to .env (LLM_PROVIDER=${choice.id}, LLM_MODEL=${values.LLM_MODEL})`);
-  return { done: r.ok, provider: choice.id };
+  return { done: r.ok || (!only && (r.code === 'rate_limited' || r.code === 'quota_exhausted')), provider: choice.id };
 }

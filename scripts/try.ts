@@ -59,6 +59,12 @@ if (has('plan')) {
   process.exit(await runPlanBench(words, home));
 }
 
+// yt-dlp is required here too: without it most reels are only a cover picture, and any model looks bad on those.
+const out = (mark: string) => (t: string) => console.log(`  ${mark}${t}`);
+const { ensureYtdlp } = await import('../lib/local/ytdlp-setup.js');
+if (!(await ensureYtdlp({ ok: out('ok    '), todo: out('TODO  '), say: out('      '), save: (v) => saveEnv(v, join(home, '.env')), check: false }))) process.exit(1);
+console.log('');
+
 const noKey = () => {
   try {
     const p = createProvider(readLlmConfig());
@@ -69,11 +75,10 @@ const noKey = () => {
 };
 if (has('key') || has('provider') || (noKey() && !has('nokey') && !has('compare') && process.stdin.isTTY)) {
   const ask = createPrompter();
-  const line = (mark: string) => (t: string) => console.log(`  ${mark}${t}`);
   console.log('AI model');
   // A key question left empty is fine: the map then opens and says what is missing.
   await aiStep(
-    { ask: ask.ask, askSecret: ask.askSecret, yes: ask.yes, ok: line('ok    '), todo: line('TODO  '), say: line('      '), save: (v) => saveEnv(v, join(home, '.env')), env: process.env, check: false },
+    { ask: ask.ask, askSecret: ask.askSecret, yes: ask.yes, ok: out('ok    '), todo: out('TODO  '), say: out('      '), save: (v) => saveEnv(v, join(home, '.env')), env: process.env, check: false },
     has('provider') ? undefined : 'gemini',
   );
   ask.close();
@@ -86,7 +91,7 @@ console.log('Test reels (downloaded once)');
 const seeds = await loadSeeds(join(home, 'seed'), (url) => fetchMedia(url));
 console.log(`  ${seeds.length} ready\n`);
 if (!seeds.length) {
-  console.error('No reel could be downloaded. Is yt-dlp installed (winget install yt-dlp) and the internet on?');
+  console.error('No reel could be downloaded. Is the internet on?');
   process.exit(1);
 }
 

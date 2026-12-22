@@ -1,6 +1,6 @@
 /**
  * npm run build-mcpb: the local MCP server as a Claude desktop extension (dist/clip2trip.mcpb).
- * Double-clicking the file installs the `clip2trip` server in the Claude app, instead of setup's step 5
+ * Double-clicking the file installs the `clip2trip` server in the Claude app, instead of setup's last step
  * (editing claude_desktop_config.json). The owner picks the Clip2Trip folder at install (its .env and data/
  * stay there: the server reads CLIP2TRIP_HOME). The other setup steps (yt-dlp, Meta values, bot login) are
  * still `npm run setup`.
@@ -13,7 +13,7 @@
  * Version: the release version, i.e. package.json on origin/main (or this folder's own, when that is higher). `npm run build-mcpb -- --version 1.2.3` sets it by hand, e.g. for a release PR not yet merged.
  */
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
@@ -122,8 +122,10 @@ async function main() {
     execFileSync(npm, ['install', '--omit=dev', '--no-audit', '--no-fund'], { cwd: stage, stdio: 'inherit', shell: process.platform === 'win32' });
     const out = resolve(ROOT, 'dist/clip2trip.mcpb');
     mkdirSync(join(ROOT, 'dist'), { recursive: true });
-    // The CLI from devDependencies, run by this node (no shell: the repo path may contain spaces).
-    execFileSync(process.execPath, [join(ROOT, 'node_modules/@anthropic-ai/mcpb/dist/cli/cli.js'), 'pack', stage, out], { stdio: 'inherit' });
+    // Fetched when needed, not a devDependency: packages behind it have open security warnings, which every install of
+    // Clip2Trip then showed. Run in the temp folder with plain names: npm needs a shell on Windows.
+    execFileSync(npm, ['exec', '--yes', '--package=@anthropic-ai/mcpb@2.1.2', '--', 'mcpb', 'pack', '.', 'clip2trip.mcpb'], { cwd: stage, stdio: 'inherit', shell: process.platform === 'win32' });
+    copyFileSync(join(stage, 'clip2trip.mcpb'), out);
     console.log(`\nBuilt ${out} (version ${version}). Install: double-click it (or Claude app → Settings → Extensions), pick the Clip2Trip folder.`);
     console.log('Remove any "clip2trip" or "reelsbot" entry from claude_desktop_config.json (and the old reelsbot extension), or the app runs two servers.');
   } finally {
