@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { backupIfDue, backupName, listBackups, pruneBackups, restoreBackup, writeBackup } from '../lib/local/backup.js';
 import { SharedStore, Store, StoreBusyError } from '../lib/local/store.js';
+import { tempDir } from './helpers/tmp.js';
 
-const tmp = () => mkdtempSync(join(tmpdir(), 'reels-backup-'));
+const tmp = () => tempDir('reels-backup-');
 
 test('backup, change, restore: the data is back and the changed folder is kept aside', async () => {
   const root = tmp();

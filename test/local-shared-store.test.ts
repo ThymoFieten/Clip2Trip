@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
@@ -10,9 +9,10 @@ import type { InboxApi } from '../lib/local/channels/instagram.js';
 import { pollOnce, processPending } from '../lib/local/fetcher.js';
 import { geocode } from '../lib/local/geocode.js';
 import { travelTime } from '../lib/local/plan.js';
+import { tempDir } from './helpers/tmp.js';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const tmp = () => join(mkdtempSync(join(tmpdir(), 'reels-shared-')), 'pg');
+const tmp = () => join(tempDir('reels-shared-'), 'pg');
 
 /** Another process that opens the database, says "open", holds it for `ms`, then closes. */
 function holder(dir: string, ms: number): Promise<{ done: Promise<void> }> {
@@ -43,7 +43,6 @@ test('SharedStore: one open store for overlapping calls, closed (lock gone) afte
   assert.deepEqual(await shared.use((s) => s.query('select x from t')), [{ x: 1 }]);
   await shared.release();
   assert.ok(!existsSync(`${dir}.lock`));
-  rmSync(dir, { recursive: true, force: true });
 });
 
 test('a database held by another process: Store.open says busy, SharedStore waits for it', async () => {
@@ -62,7 +61,6 @@ test('a database held by another process: Store.open says busy, SharedStore wait
   assert.ok(Date.now() - t > 500, 'waited for the other process');
   await h.done;
   await shared.release();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 test('a lock left by a dead process is taken over', async () => {
@@ -74,11 +72,10 @@ test('a lock left by a dead process is taken over', async () => {
   const s = await Store.open(dir);
   assert.equal(readFileSync(`${dir}.lock`, 'utf8'), String(process.pid));
   await s.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 test('processPending through SharedStore: the database is free while a download runs, and the download gets a deadline', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'reels-pp-')) + '/db';
+  const dir = join(tempDir('reels-pp-'), 'db');
   const shared = new SharedStore(dir, { idleMs: 10 });
   await shared.use((s) => s.insertReel({ mid: 'a', kind: 'ig_reel', status: 'processing', permalink: 'https://www.instagram.com/reel/aaaaaa/' }));
   let lockedDuringDownload: boolean | null = null;
@@ -97,7 +94,7 @@ test('processPending through SharedStore: the database is free while a download 
 });
 
 test('pull, geocode and travel_time through SharedStore: the database is free during every web call', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'reels-net-')) + '/db';
+  const dir = join(tempDir('reels-net-'), 'db');
   const shared = new SharedStore(dir, { idleMs: 10 });
   const use: UseStore = (fn) => shared.use(fn);
   const locked: string[] = [];

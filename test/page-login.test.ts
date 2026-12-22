@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { botAccount, GraphClient, isPageToken } from '../lib/local/instagram.js';
 import { toDm } from '../lib/local/inbox.js';
 import { askPageLogin, PAGE_PERMISSIONS, pageEnv, pageLogins } from '../lib/local/page-login.js';
+import { tempDir } from './helpers/tmp.js';
 
 const USER = `EA${'u'.repeat(80)}`, PAGE = `EA${'p'.repeat(80)}`;
 const DATA_UNTIL = Date.parse('2027-03-22T00:00:00Z') / 1000;
@@ -77,10 +78,7 @@ test('the bot knows its own messages by name too', () => {
 test('a Page token is never refreshed; its renewal date only warns', async () => {
   const { botToken, tokenWarning } = await import('../lib/local/bot-token.js');
   const keep = { t: process.env.IG_ACCESS_TOKEN, e: process.env.IG_TOKEN_EXPIRES }, cwd = process.cwd();
-  const { mkdtempSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  process.chdir(mkdtempSync(join(tmpdir(), 'c2t-page-'))); // no .env here
+  process.chdir(tempDir('c2t-page-')); // no .env here
   try {
     process.env.IG_ACCESS_TOKEN = PAGE;
     process.env.IG_TOKEN_EXPIRES = '2020-01-01T00:00:00Z';

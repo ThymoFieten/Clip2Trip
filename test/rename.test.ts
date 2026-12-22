@@ -1,13 +1,13 @@
 // An install made under the old name (ReelsBot) keeps working: lib/local/legacy.ts and its users.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { dbDir, homeDir, ROOT } from '../lib/local/app.js';
 import { reloadToken } from '../lib/local/bot-token.js';
 import { appHome } from '../lib/local/install.js';
 import { hasOldServer, setting, withServer } from '../lib/local/legacy.js';
+import { tempDir } from './helpers/tmp.js';
 
 test('settings: the new name wins, the old one still works, an empty new one does not hide it', () => {
   assert.equal(setting('DB', { REELS_DB: 'old' }), 'old');
@@ -25,25 +25,23 @@ test('settings: the new name wins, the old one still works, an empty new one doe
 });
 
 test('.env written before the rename is re-read for the channels too', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'clip2trip-env-'));
+  const dir = tempDir('clip2trip-env-');
   const before = { ...process.env };
   delete process.env.CLIP2TRIP_CHANNELS;
   writeFileSync(join(dir, '.env'), 'REELSBOT_CHANNELS=telegram\n');
   reloadToken(join(dir, '.env'));
   assert.equal(setting('CHANNELS'), 'telegram');
   process.env = before;
-  rmSync(dir, { recursive: true, force: true });
 });
 
 test('app folder: an install keeps its old folder until the new one exists', () => {
-  const local = mkdtempSync(join(tmpdir(), 'clip2trip-home-'));
+  const local = tempDir('clip2trip-home-');
   const home = () => appHome({ LOCALAPPDATA: local }, 'win32', local);
   assert.equal(home(), join(local, 'Clip2Trip'), 'a fresh install');
   mkdirSync(join(local, 'ReelsBot'));
   assert.equal(home(), join(local, 'ReelsBot'), 'data stays where it is');
   mkdirSync(join(local, 'Clip2Trip'));
   assert.equal(home(), join(local, 'Clip2Trip'));
-  rmSync(local, { recursive: true, force: true });
 });
 
 test('Claude config: the old server entry is replaced, other servers stay', () => {

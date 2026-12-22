@@ -7,7 +7,7 @@
  * CLI can return an empty "success" instead, so that counts as a limit too; then it waits for the reset and asks again.
  */
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LlmError, type Provider } from './types.js';
@@ -51,6 +51,7 @@ function once(prompt: string, model: string, cwd: string, signal?: AbortSignal):
 
 export function claudeCliProvider(model = 'sonnet', o: { onWait?: (ms: number, why: string) => void; /** Stop at this share of the weekly limit, so a benchmark never eats the week. */ stopAt?: number } = {}): Provider {
   const cwd = mkdtempSync(join(tmpdir(), 'clip2trip-claude-'));
+  process.once('exit', () => { try { rmSync(cwd, { recursive: true, force: true }); } catch { /* a claude still running in it */ } });
   return {
     // The map talks to it like any standalone provider; 'anthropic' is the closest kind (no key needed here).
     id: 'anthropic',

@@ -70,11 +70,29 @@ async function launch(): Promise<Browser> {
 }
 
 export async function startWorld(): Promise<World> {
+  // What was started, so a start that fails halfway (no browser here) also stops everything and removes its folder.
+  const undo: (() => unknown)[] = [];
+  const close = async () => {
+    const errors: unknown[] = [];
+    while (undo.length) try { await undo.pop()!(); } catch (e) { errors.push(e); }
+    if (errors.length) throw errors[0];
+  };
+  try { return { ...(await build(undo)), close }; } catch (e) { await close().catch(() => {}); throw e; }
+}
+
+async function build(undo: (() => unknown)[]): Promise<Omit<World, 'close'>> {
   // E2E_PUBLISHED=1: the smaller copy that goes to claude.ai (npm run prepare-map) instead of map.html itself. Made before
   // the chdir below: esbuild's process keeps the folder it started in, and Windows then can't delete that.
   const published = process.env.E2E_PUBLISHED ? slimPage(readFileSync(new URL('../../artifact/map.html', import.meta.url), 'utf8')) : null;
   const tmp = mkdtempSync(join(tmpdir(), 'clip2trip-e2e-'));
+  undo.push(() => rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }));
   const env = { ...process.env }, realFetch = globalThis.fetch, cwd = process.cwd();
+  undo.push(() => {
+    globalThis.fetch = realFetch;
+    for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k];
+    Object.assign(process.env, env);
+    process.chdir(cwd);
+  });
   process.chdir(tmp); // the server reads .env again as it runs: never the one of this checkout
   for (const k of Object.keys(process.env)) if (/^(IG|LLM|GROQ|TELEGRAM|CLIP2TRIP|REELS)_/.test(k)) delete process.env[k];
   Object.assign(process.env, {
@@ -127,14 +145,19 @@ export async function startWorld(): Promise<World> {
     const rule = [...ai].reverse().find((r) => prompt.includes(r.has));
     return rule ? { json: chatAnswer(JSON.stringify(rule.answer(prompt))) } : { status: 400, json: { error: { message: 'no rule for this prompt: ' + prompt.slice(0, 200) } } };
   });
+  undo.push(() => ep.close());
   const provider = createProvider(readLlmConfig({ LLM_PROVIDER: 'openai', LLM_BASE_URL: ep.url, LLM_API_KEY: 'sk-test', LLM_MODEL: 'fake-vision', LLM_VISION: 'yes', LLM_MAX_IMAGES: '3' }));
   const bot = createClip2Trip({ version: 'test', logRing: new LogRing(), runtime: 'test' });
+  undo.push(() => bot.shutdown());
   const web = await startWebServer({ server: bot.server, shared: bot.shared, provider, port: 0, log: () => {},
     ...(published ? { page: (boot: string) => standalonePage(boot, published) } : {}),
     // A phone comes in on a network name, not on 127.0.0.1: plain http there has fewer browser features, as on real Wi-Fi.
     phone: { port: 0, bind: '127.0.0.1', addresses: async () => [{ kind: 'wifi', address: 'phone.test' }, { kind: 'tailscale', address: '100.100.1.2' }] } });
+  undo.push(() => web.close());
   const browser = await launch();
+  undo.push(() => browser.close());
   const contexts: BrowserContext[] = [];
+  undo.push(async () => { for (const c of contexts) await c.close(); });
 
   return {
     url: web.url, tg, ai, aiCalls,
@@ -203,18 +226,6 @@ export async function startWorld(): Promise<World> {
       if (host === 'off') await page.clock.install(); // the test skips the waits between tries
       await page.goto(at);
       return page;
-    },
-    async close() {
-      for (const c of contexts) await c.close();
-      await browser.close();
-      await web.close();
-      await bot.shutdown();
-      await ep.close();
-      globalThis.fetch = realFetch;
-      for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k];
-      Object.assign(process.env, env);
-      process.chdir(cwd);
-      rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
     },
   };
 }

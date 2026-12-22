@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
 import { joinAsk } from '../lib/local/inbox.js';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
 import { pull } from '../lib/local/app.js';
 import { runChannel } from '../lib/local/channels/channel.js';
@@ -19,9 +16,10 @@ import type { Store } from '../lib/local/store.js';
 import { memStore } from './helpers/mem-store.js';
 import { fakeTelegram, msg, T0, text, TOKEN } from './helpers/fake-telegram.js';
 import { BASE, slice } from './helpers/map-page.js';
+import { tempDir } from './helpers/tmp.js';
 
 // pull() reads .env in the working directory again: work in an empty folder, so a real token never gets in here.
-process.chdir(mkdtempSync(join(tmpdir(), 'clip2trip-test-')));
+process.chdir(tempDir('clip2trip-test-'));
 
 const BOT = '123456789';
 const mid = (chat: number, id: number) => `telegram:${BOT}:${chat}:${id}`;

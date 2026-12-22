@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { LOCK_STALE_MS, LOCK_WATCH_MS, openStoreWaiting, readRev, SharedStore, Store, StoreBusyError, takeLock } from '../lib/local/store.js';
+import { tempDir } from './helpers/tmp.js';
 
-const tmp = () => join(mkdtempSync(join(tmpdir(), 'reels-lock-')), 'pg');
+const tmp = () => join(tempDir('reels-lock-'), 'pg');
 
 test('a lock whose holder is alive is never taken at first sight, however old its last heartbeat (the computer slept)', () => {
   const lock = `${tmp()}.lock`;

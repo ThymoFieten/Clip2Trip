@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
@@ -9,8 +8,9 @@ import { buildPage, page } from '../artifact/tools/build-page.mjs';
 import { API } from '../lib/local/map-api.js';
 import { SCHEMA_VERSION, TABLES } from '../lib/local/schema.js';
 import { Store } from '../lib/local/store.js';
+import { tempDir } from './helpers/tmp.js';
 
-const tmp = () => join(mkdtempSync(join(tmpdir(), 'reels-schema-')), 'db');
+const tmp = () => join(tempDir('reels-schema-'), 'db');
 const version = (s: Store) => s.getKv('schema_version');
 
 test('changed tables need a new SCHEMA_VERSION', () => {

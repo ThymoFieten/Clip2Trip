@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { compare, compareTable, sheets } from '../lib/llm/compare.js';
@@ -9,9 +8,10 @@ import { createProvider, readLlmConfig, RED_JPEG } from '../lib/llm/index.js';
 import { memStore } from './helpers/mem-store.js';
 import { fillStore, loadSeeds, SEED_REELS } from '../scripts/try-reels.js';
 import { chatAnswer, fakeEndpoint } from './helpers/fake-llm.js';
+import { tempDir } from './helpers/tmp.js';
 
 const media = (caption: string | null, n = 6) => async () => ({ frames: Array(n).fill(RED_JPEG), caption, transcript: null, via: 'yt-dlp' as const, warnings: [] });
-const tmp = () => mkdtempSync(join(tmpdir(), 'reels-try-'));
+const tmp = () => tempDir('reels-try-');
 const place = (o: object) => ({ place_name: 'Roys Peak', search: 'Roys Peak', country: 'NZ', lat: -44.69, lng: 169.05, category: 'hike', precision: 'exact', source: 'caption', quote: 'Roys Peak', ...o });
 const osm = (name: string) => [{ name, names: [name], display: name, lat: -44.694, lng: 169.045, type: 'natural/peak', cc: 'nz', src: 'nominatim' as const }];
 
@@ -36,7 +36,6 @@ test('seeds are downloaded once, a failed one is skipped, and reset puts every r
   assert.equal(await fillStore(s, first, true), 1);
   const [r] = await s.execute(`select status, caption, (select count(*)::int from reel_frames) as n from reels`);
   assert.deepEqual([r!.status, r!.caption, r!.n], ['new', '📍 Roys Peak', 6]);
-  rmSync(dir, { recursive: true, force: true });
 });
 
 test('contact sheets: as many as the model takes, all frames on them', async () => {
@@ -134,14 +133,16 @@ test('an answer cut off at the length limit: the missing places are asked for', 
   assert.equal((await run([same, same, same, same, same])).prompts.length, 2);
 });
 
-test('npm run try: own folder and settings, nothing of the real setup, starts without a key', { timeout: 90_000 }, async () => {
+test('npm run try: own folder and settings, nothing of the real setup, starts without a key', { timeout: 90_000 }, async (t) => {
   const home = tmp();
   await loadSeeds(join(home, 'seed'), media('📍 Roys Peak', 1), () => {});
   const start = (env: object) => {
     const child = spawn(process.execPath, ['--import', 'tsx', 'scripts/try.ts', 'nokey', 'noopen'], {
       stdio: ['ignore', 'pipe', 'pipe'],
+      signal: t.signal, // a test that times out stops it too: it holds the database in the temp folder
       env: { ...process.env, CLIP2TRIP_TRY_HOME: home, CLIP2TRIP_TRY_PORT: '8797', IG_ACCESS_TOKEN: 'IGdecoytoken', LLM_PROVIDER: 'openai', LLM_API_KEY: 'sk-decoy', CLIP2TRIP_DB: join(home, 'REAL'), GROQ_API_KEY: 'gsk_decoy', YTDLP_PATH: process.execPath /* only asked for its --version; CI has no yt-dlp */, CLIP2TRIP_HOME: join(home, 'REALHOME'), ...env },
     });
+    child.on('error', () => {}); // stopped by the signal
     let out = '';
     child.stdout.on('data', (b) => (out += b));
     child.stderr.on('data', (b) => (out += b));
@@ -173,7 +174,6 @@ test('npm run try: own folder and settings, nothing of the real setup, starts wi
   assert.equal(await q.done, 1);
   assert.match(q.text(), /Remove IG_ACCESS_TOKEN/);
   assert.equal(readFileSync(join(home, '.env'), 'utf8'), 'IG_ACCESS_TOKEN=IGx\n');
-  rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 });
 
 test('the seed list has no doubles', () => {

@@ -317,13 +317,15 @@ export class Store {
       mkdirSync(dir, { recursive: true });
       lock = takeLock(lockPath(dir));
     }
+    let db: PGlite | null = null;
     try {
-      const db = dir === ':memory:' ? new PGlite() : new PGlite(dir);
+      db = dir === ':memory:' ? new PGlite() : new PGlite(dir);
       await ensureSchema(db, async () => {
-        if (lock) writeFileSync(`${resolve(dir)}.before-upgrade.json.gz`, gzipSync(JSON.stringify(await exportRows(db))));
+        if (lock) writeFileSync(`${resolve(dir)}.before-upgrade.json.gz`, gzipSync(JSON.stringify(await exportRows(db!))));
       });
       return new Store(db, dir, lock);
     } catch (e) {
+      await db?.close().catch(() => {}); // before the lock is free: the next owner must be alone with the files
       lock?.free();
       throw e;
     }

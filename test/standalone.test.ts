@@ -42,10 +42,11 @@ before(async () => {
   web = await startWebServer({ server: bot.server, shared: bot.shared, provider, port: 0, log: () => {} });
 });
 after(async () => {
-  await web.close();
-  await bot.shutdown();
-  await ep.close();
-  rmSync(tmp, { recursive: true, force: true });
+  try {
+    await web?.close();
+    await bot?.shutdown();
+    await ep?.close();
+  } finally { rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); }
 });
 
 /** A raw request, to set headers fetch would not let us set (Host). */
