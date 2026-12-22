@@ -14,10 +14,10 @@
  * only after it is stored; a crash in between means the same messages again, which the mid dedupe drops.
  */
 import { randomBytes } from 'node:crypto';
-import type { Dm } from '../inbox.js';
+import { joinAsk, joinNamed, type Dm } from '../inbox.js';
 import { parseReelLink, splitMessage } from '../links.js';
 import type { Store } from '../store.js';
-import type { Batch, Channel, ChannelDef, Incoming } from './channel.js';
+import { botNameKey, type Batch, type Channel, type ChannelDef, type Incoming } from './channel.js';
 import type { SetupIo } from '../prompt.js';
 import { errMsg, type FetchLike } from '../util.js';
 
@@ -193,8 +193,8 @@ function withoutAlbumRest(msgs: TgMessage[]): TgMessage[] {
 
 const when = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-export const JOIN_ASK_TELEGRAM =
-  "Hi! 👋 This bot puts the reels and TikToks you send it on a trip map for a group of friends. Reply with your first name to join; the map's owner then lets you in.";
+export const JOIN_WELCOME_TELEGRAM =
+  "You're in! 🎉 In Instagram, TikTok or YouTube, tap Share and pick Telegram, or paste the link here. Add a note if you like.";
 export const LINK_ASK_TELEGRAM =
   "I can only read links 🙈 In Instagram, TikTok or YouTube, tap Share and pick Telegram, or copy the link and paste it here, and I'll add it.";
 
@@ -208,10 +208,16 @@ export function telegramChannel(api: TelegramClient): Channel {
   return {
     id: 'telegram',
     replyWindowMs: WEEK_MS,
-    texts: { join: JOIN_ASK_TELEGRAM, needLink: LINK_ASK_TELEGRAM, unreadable: 'a photo, video or file without a link: the link is needed' },
+    texts: { join: joinAsk('a reel, TikTok or YouTube Short'), named: joinNamed, welcome: JOIN_WELCOME_TELEGRAM, needLink: LINK_ASK_TELEGRAM, unreadable: 'a photo, video or file without a link: the link is needed' },
     exclusive: true,
     send: (senderId, text) => api.send(senderId.slice(PREFIX.length), text),
     async *fetch({ use, now }) {
+      // The username is only for the map's invite (with the bot's id: another token is another bot).
+      const nameKey = botNameKey('telegram');
+      if (!(await use((s) => s.getKv(nameKey)))?.startsWith(api.botId + ' ')) {
+        const name = (await api.me().catch(() => null))?.username;
+        if (name) await use((s) => s.setKv(nameKey, `${api.botId} ${name}`));
+      }
       // 1. What people sent before they were let in (and messages that failed last time).
       const held = await use((s) => s.heldMessages(PREFIX, true));
       if (held.length) {
@@ -258,6 +264,7 @@ export const telegram: ChannelDef = {
   label: 'Telegram',
   about: 'people send messages to a Telegram bot. Free, no Meta account, a few minutes. Everyone needs Telegram.',
   owns: (senderId) => senderId.startsWith(PREFIX),
+  chatLink: (username) => `https://t.me/${username}`,
   ready: (env) => !!env.TELEGRAM_BOT_TOKEN?.trim(),
   pinnedWindowMs: WEEK_MS,
   background: true,

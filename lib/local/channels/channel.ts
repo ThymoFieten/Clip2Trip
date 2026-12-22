@@ -8,6 +8,7 @@
  *   - a message with nothing readable is stored as `unsupported`, and the bot asks for the link
  * Sender ids and mids are unique over all channels: Instagram's are plain (as they always were), every other
  * channel's start with its id ("telegram:123"), so people are never matched across channels by accident.
+ *   - someone new hears back three times at most: who the bot is (and "what's your name?"), "got your name", "you're in"
  * To add a channel: one module that exports a ChannelDef, and its line in index.ts.
  */
 import { joinNotes, NOTE_WINDOW_MS, pickNotesForReel, pickReelForNote } from '../../notes.js';
@@ -46,6 +47,10 @@ export interface Channel {
   texts: {
     /** Asks an unknown sender for their name. */
     join: string;
+    /** Their name came in; now they wait for the owner. */
+    named(name: string): string;
+    /** The owner let them in: how to send things. */
+    welcome: string;
     /** Asks for the link of something the bot cannot read. */
     needLink: string;
     /** Why such a message is in the map's inbox. */
@@ -67,6 +72,8 @@ export interface ChannelDef {
   /** One line for the choice in setup. */
   about: string;
   owns(senderId: string): boolean;
+  /** A link that opens a chat with the bot, for the map's invite. */
+  chatLink(username: string): string;
   /** Its login is in the environment. */
   ready(env: NodeJS.ProcessEnv): boolean;
   /** "Pinned N places" goes out for messages at most this old. */
@@ -118,6 +125,16 @@ export function mergePolls(a: PollResult, b: PollResult): PollResult {
   return out;
 }
 
+/** kv: the bot's username on a channel. */
+export const botNameKey = (channelId: string) => `bot_name:${channelId}`;
+/** kv: when someone who isn't in yet last wrote; `accept_join` (map-api.ts) turns it into WELCOME. */
+export const JOIN_LAST = 'join_last:';
+/** kv: let in, not greeted yet; the value is when they last wrote. */
+export const WELCOME = 'welcome:';
+/** kv: the message that gave someone's name. Instagram chats are read again after Accept, and it is no note. */
+const NAME_MID = 'name_mid:';
+const channelOf = (senderId: string) => (senderId.includes(':') ? senderId.split(':')[0] : 'instagram');
+
 const iso = (ms: number) => new Date(ms).toISOString();
 const msOf = (r: LocalReel) => Date.parse(r.received_at);
 
@@ -153,6 +170,7 @@ export async function runChannel(
   const outbox: { to: string; text: string; who: string; done: (s: Store) => Promise<unknown> }[] = [];
   const asking = new Set<string>(); // senders already asked for their name in this poll
   try {
+    await greet();
     try {
       for await (const b of channel.fetch({ use, now, log })) {
         res.conversationsRead += b.chats ?? 0;
@@ -200,6 +218,16 @@ export async function runChannel(
     }
   }
 
+  /** "You're in" for everyone the owner accepted since the last poll. Too late to answer: not sent at all. */
+  async function greet(): Promise<void> {
+    const due = (await use((s) => s.listKv(WELCOME))).map((r) => ({ k: r.k, to: r.k.slice(WELCOME.length), at: Date.parse(r.v) })).filter((r) => channelOf(r.to) === channel.id);
+    for (const { k, to, at } of due) {
+      if (!canReply(at, now(), channel.replyWindowMs)) await use((s) => s.deleteKv(k));
+      else if (opts.replies === false) res.wouldReply++;
+      else outbox.push({ to, text: channel.texts.welcome, who: `${to.slice(-6)} (let in)`, done: (s) => s.deleteKv(k) });
+    }
+  }
+
   /** Store one message (see Outcome). */
   async function handle(store: Store, dm: Dm, raw: unknown): Promise<Outcome> {
     if (dm.kind === 'echo') return 'skipped';
@@ -208,6 +236,9 @@ export async function runChannel(
     const at = Number.isFinite(dm.at) ? dm.at : now();
     if (!user) return joinRequest(store, dm, at);
     if (dm.kind === 'command') return 'skipped';
+    // Only when they are on the map under that name: "Wanaka!" can look like a name too, and then it stays a note.
+    const first = (n: string | null) => n?.trim().toLowerCase().split(/\s+/)[0];
+    if (dm.kind === 'note' && first(nameFrom(dm.note)) === first(user.name) && (await store.getKv(NAME_MID + dm.senderId)) === dm.mid) return 'skipped';
     const base = { user_id: user.id, sender_id: dm.senderId, sender_name: user.name, received_at: iso(at), raw };
 
     if (dm.kind === 'share') {
@@ -276,12 +307,18 @@ export async function runChannel(
       res.newRequests++;
     }
     if (req.status === 'ignored') return 'ignored';
+    const last = Date.parse((await store.getKv(JOIN_LAST + dm.senderId)) ?? '');
+    if (!(last >= at)) await store.setKv(JOIN_LAST + dm.senderId, iso(at));
     if (dm.username && dm.username !== req.username) req = await store.saveJoinRequest(dm.senderId, { username: dm.username });
     if (!req.name && req.asked_at && dm.kind === 'note' && at > Date.parse(req.asked_at)) {
       const name = nameFrom(dm.note);
       if (name) {
         req = await store.saveJoinRequest(dm.senderId, { name });
+        await store.setKv(NAME_MID + dm.senderId, dm.mid);
         named = true;
+        if (!canReply(at, now(), channel.replyWindowMs)) { /* too late to answer */ }
+        else if (opts.replies === false) res.wouldReply++;
+        else outbox.push({ to: dm.senderId, text: channel.texts.named(name), who: `@${dm.username ?? dm.senderId} (got their name)`, done: async () => {} });
       }
     }
     if (!req.asked_at && canReply(at, now(), channel.replyWindowMs)) {

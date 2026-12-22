@@ -107,6 +107,12 @@ test('inbox: accept a guess, let someone in', async () => {
   await btn(desk, 'Skip').click();
   await see(desk, 'All caught up');
   assert.equal(await desk.locator('#inboxBadge').isVisible(), false);
+  assert.match(w.tg.sent.at(-1)!.text, /^You're in!/);
+  await desk.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  if (process.env.E2E_SHOTS) await panel(desk).screenshot({ path: `${process.env.E2E_SHOTS}/invite.png` });
+  await btn(desk, 'Copy invite').click();
+  await toast(desk, 'Invite copied');
+  assert.match(await desk.evaluate(() => navigator.clipboard.readText()), /https:\/\/t\.me\/trip_test_bot/);
 });
 
 test('whose places, country, filter and search', async () => {

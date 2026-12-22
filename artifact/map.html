@@ -972,7 +972,7 @@ const state = {
   mode: "pending", // pending | mock | sql | cloud | none
   host: null, // the computer's server: null = not tried yet, "up", "late" (no answer yet, asked again), "none" (a phone)
   mcp: null, sample: null, sampleLimits: null, imagesOff: false, capsResolved: false,
-  reels: [], pins: [], frames: new Map(), users: [], trips: [], requests: [], settings: {}, // requests: people who DMed the bot and want to join
+  reels: [], pins: [], frames: new Map(), users: [], trips: [], requests: [], bots: [], settings: {}, // requests: people who DMed the bot and want to join; bots: where to find it
   person: lsGet(LS_PERSON) === EVERYONE ? null : lsGet(LS_PERSON), trip: lsGet(LS_TRIP), // one person's list (null = everyone), or one trip (then person is ignored)
   country: null, fitted: false, // the country the map is zoomed to (null = whole world)
   filt: { cats: new Set() },
@@ -1016,6 +1016,8 @@ const platformName = (r) => PLATFORMS[r && r.source] || "Instagram";
 // TikTok calls its reels videos; a photo carousel (kind ig_post) is a post everywhere.
 const reelNoun = (r) => r.kind === "ig_post" ? "post" : r.source === "tiktok" ? "video" : r.source === "youtube" ? "short" : "reel";
 function normReq(r) { return { igsid: str(r.igsid), username: r.username ? str(r.username) : null, name: r.name ? str(r.name) : null, status: r.status === "ignored" ? "ignored" : "new", first_at: r.first_at ? str(r.first_at) : null, asked: r.asked_at === undefined ? null : !!r.asked_at }; }
+// Where people find the bot (load_map `bots`; an older server sends none, then there is no invite).
+const normBots = (v) => (Array.isArray(v) ? v : []).map((b) => ({ channel: str(b && b.channel), username: str(b && b.username), link: str(b && b.link) })).filter((b) => b.username && /^https:\/\/(ig\.me\/m|t\.me)\/[\w.]+$/.test(b.link));
 // A sender id: Instagram's plain number, or another channel's with its name in front ("telegram:123").
 const IGSID_RE = /^(?:[a-z]{2,20}:)?\d{1,30}$/;
 const channelName = (id) => { const c = id.includes(":") ? id.split(":")[0] : "instagram"; return c[0].toUpperCase() + c.slice(1); };
@@ -1058,7 +1060,7 @@ function normPin(p) {
 // What went wrong since this page opened (Settings → Map status), newest last; the same problem in a row counts up.
 // Copy report puts these together with the server's own log (server_info) for an issue or a chat.
 const API = 3; // the server this page was made for (lib/local/map-api.ts API)
-const PAGE_BUILD = "2026-12-22.6"; // bump when publishing, so a report says which page it came from
+const PAGE_BUILD = "2026-12-22.7"; // bump when publishing, so a report says which page it came from
 // Kept in this browser for a day, so a report made after the page reloaded still has what went wrong in the run.
 const LS_PROBLEMS = "clip2trip.problems";
 const problems = (window.__clip2tripProblems = (() => {
@@ -1155,7 +1157,7 @@ async function write(changes, opts = {}) {
 async function loadRows() {
   const j = await call("load_map", {}, true);
   if (!Array.isArray(j.reels) || !Array.isArray(j.pins)) throw { code: "tool_error", message: "Unexpected answer from load_map" };
-  return { reels: j.reels, pins: j.pins, meta: { users: j.users || [], trips: j.trips || [] }, reqs: j.requests || [], settings: j.settings || {}, api: Number(j.api) || 1, plans: Array.isArray(j.plans) ? j.plans : [] };
+  return { reels: j.reels, pins: j.pins, meta: { users: j.users || [], trips: j.trips || [] }, reqs: j.requests || [], bots: normBots(j.bots), settings: j.settings || {}, api: Number(j.api) || 1, plans: Array.isArray(j.plans) ? j.plans : [] };
 }
 // Page and server are updated apart from each other: say once when they don't fit, and leave out what the server can't do.
 function checkApi(api) {
@@ -1189,7 +1191,7 @@ async function loadData() {
   if (state.mode === "mock") {
     state.reels = MOCK.reels.map(normReel); state.pins = MOCK.pins.map(normPin); state.frames.clear();
     state.users = (MOCK.users || []).map(normUser);
-    state.requests = (MOCK.requests || []).map(normReq);
+    state.requests = (MOCK.requests || []).map(normReq); state.bots = normBots(MOCK.bots);
     if (!state.db || !state.db.mock) useDb(mockDb());
     await loadTripsFromDb();
     afterLoad(); return;
@@ -1204,9 +1206,9 @@ async function loadData() {
   useDb(state.realDb);
   state.loading = true; renderAll();
   try {
-    const { reels, pins, meta: j, reqs, settings, api, plans } = await loadRows();
+    const { reels, pins, meta: j, reqs, bots, settings, api, plans } = await loadRows();
     checkApi(api); state.planCopies = plans;
-    state.settings = settings;
+    state.settings = settings; state.bots = bots;
     state.requests = reqs.filter((r) => r && typeof r === "object").map(normReq).filter((r) => IGSID_RE.test(r.igsid));
     state.users = (j.users || []).map(normUser).filter((u) => u.id && UUID_RE.test(u.id));
     state.reels = reels.filter((r) => r && typeof r === "object").map(normReel).filter((r) => r.id && UUID_RE.test(r.id));
@@ -3468,6 +3470,29 @@ function renderInbox() {
     if (ui.showSkipped) body.append(h("div", { class: "items" }, skipped.map(skippedItem)));
   }
   ignoredSection(body);
+  const invite = inviteRow();
+  if (invite) body.append(h("div", { class: "group", style: "margin-top:16px" }, invite));
+}
+// Invite someone: a message to send them, with the link that opens a chat with the bot. They tell the bot their name and
+// then show up under "Want to join". Only the owner's computer knows the bot, so not in the copy or for people looking along.
+const invite = { shown: false };
+function inviteText() {
+  const links = state.bots.map((b) => `${state.bots.length > 1 ? b.channel + ": " : ""}${b.link} (@${b.username})`);
+  return `Found a nice place? Share the reel with my travel bot: it puts the places on a map, ready to plan our next trip.\n\n${links.join("\n")}\n\nOpen the link and send it a reel. The bot then asks your first name (that can take a while: it only answers when my computer is on), and I let you in.`;
+}
+function inviteRow() {
+  if (!state.bots.length) return null;
+  if (state.users.length >= MAX_PEOPLE) return row("Invite someone", `The map is full: it has room for ${MAX_PEOPLE} people.`);
+  const copy = (ev) => busy(ev.currentTarget, async () => {
+    try { await navigator.clipboard.writeText(inviteText()); toast("Invite copied. Paste it in a chat with your friend."); invite.shown = false; }
+    catch { invite.shown = true; toast("Copying isn't allowed here: select the invite and copy it."); if (state.panel === "settings") renderSettings(); else renderInbox(); }
+  });
+  const r = row("Invite someone", "They share reels with " + state.bots.map((b) => "@" + b.username).join(" or ") + ", you let them in from the inbox. " +
+    (window.claude && window.claude.standalone ? "This does not let them see the map." : "Seeing the map is separate: share this page with them for that."),
+    h("button", { class: "btn small", type: "button", onclick: copy }, "Copy invite"));
+  if (!invite.shown) return r;
+  const ta = h("textarea", { class: "report", readonly: true, rows: 7, "aria-label": "The invite" }); ta.value = inviteText();
+  return h("div", {}, r, ta);
 }
 // Someone who DMed the bot: name them and let them in, or ignore them (their DMs are then never reported again).
 function requestItem(r) {
@@ -4175,7 +4200,7 @@ async function loadFromCopy() {
   const reels = new Map();
   for (const p of raw) if (p.reel_id && !reels.has(p.reel_id)) reels.set(p.reel_id, normReel({ id: p.reel_id, user_id: p.user_id, sender_name: p.sender, kind: p.kind || "ig_reel",
     caption: p.caption, status: p.hint ? "unplaced" : "placed", received_at: p.received_at, permalink: p.permalink }));
-  state.reels = [...reels.values()]; state.requests = []; state.frames.clear();
+  state.reels = [...reels.values()]; state.requests = []; state.bots = []; state.frames.clear();
 }
 
 // ---------- Map copy for phones ----------
@@ -7354,6 +7379,8 @@ function renderSettings() {
   body.append(h("h2", { class: "sr", text: "Settings" }), h("div", { class: "gh", text: "Data" }), data);
   const bot = pinRepliesRow();
   if (bot) body.append(h("div", { class: "gh", text: "Bot" }), h("div", { class: "group" }, bot));
+  const inv = inviteRow();
+  if (inv) body.append(h("div", { class: "gh", text: "People" }), h("div", { class: "group" }, inv));
   const phone = phoneRows();
   if (phone) body.append(h("div", { class: "gh", text: "Phone" }), h("div", { class: "group" }, ...phone));
   if (state.capsResolved) body.append(h("div", { class: "gh", text: "AI" }), h("div", { class: "group" }, ...[aiRow()].flat()));

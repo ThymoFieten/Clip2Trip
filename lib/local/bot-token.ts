@@ -14,7 +14,7 @@ import { errMsg } from './util.js';
 export function reloadToken(file = '.env'): void {
   try {
     const env = parseEnv(readFileSync(file, 'utf8'));
-    for (const k of ['IG_ACCESS_TOKEN', 'IG_TOKEN_EXPIRES', 'TELEGRAM_BOT_TOKEN', 'CLIP2TRIP_CHANNELS', 'REELSBOT_CHANNELS'] as const) if (env[k]) process.env[k] = env[k];
+    for (const k of ['IG_ACCESS_TOKEN', 'IG_TOKEN_EXPIRES', 'TELEGRAM_BOT_TOKEN', 'CLIP2TRIP_CHANNELS', 'REELSBOT_CHANNELS', 'CLIP2TRIP_OWNER_NAME'] as const) if (env[k]) process.env[k] = env[k];
   } catch {
     /* no .env: keep what is in process.env */
   }

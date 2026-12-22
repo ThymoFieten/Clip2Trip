@@ -32,7 +32,7 @@ The server reads `.env` again at every Update, so a server that already knows Te
 
 ## 3. Friends
 
-Send them `https://t.me/<your bot>`. They press **Start** and send something; the bot asks their first name. In the
+Send them `https://t.me/<your bot>` (**Invite someone** in the map's inbox copies it with a short message). They press **Start** and send something; the bot asks their first name. In the
 map's inbox, **Want to join** then shows them:
 
 - **Someone new** → Accept puts them on the map with their own list.

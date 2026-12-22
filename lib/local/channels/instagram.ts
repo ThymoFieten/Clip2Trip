@@ -5,9 +5,9 @@
  * Cost per pull: 1 call + 1 per conversation that changed since the last pull, and 1 more per extra 25 new messages.
  */
 import { botToken, TOKEN_DEAD } from '../bot-token.js';
-import { JOIN_ASK, POST_REPLY, parseTime, REPLY_WINDOW_MS, toDm, type ApiMessage } from '../inbox.js';
+import { JOIN_WELCOME, joinAsk, joinNamed, POST_REPLY, parseTime, REPLY_WINDOW_MS, toDm, type ApiMessage } from '../inbox.js';
 import { GraphClient, GraphError, sendText } from '../instagram.js';
-import type { Channel, ChannelDef, Incoming } from './channel.js';
+import { botNameKey, type Channel, type ChannelDef, type Incoming } from './channel.js';
 
 export interface InboxApi {
   /** The bot's own ids (user_id and id) and username. */
@@ -84,16 +84,19 @@ export function instagramChannel(api: InboxApi): Channel {
     id: 'instagram',
     exclusive: true, // two server copies would both answer the same message
     replyWindowMs: REPLY_WINDOW_MS,
-    texts: { join: JOIN_ASK, needLink: POST_REPLY, unreadable: 'shared post: Instagram gives nothing for it; the link is needed' },
+    texts: { join: joinAsk('a reel'), named: joinNamed, welcome: JOIN_WELCOME, needLink: POST_REPLY, unreadable: 'shared post: Instagram gives nothing for it; the link is needed' },
     send: (to, text) => api.send(to, text),
     async *fetch({ use }) {
       // 1. Instagram: the chat list; database: the bot's ids and which chats changed.
       const convs = await api.conversations();
       const marks = await use(async (s) => ({
         botIds: await s.getKv('bot_ids'),
+        botName: await s.getKv(botNameKey('instagram')),
         seen: await Promise.all(convs.map((c) => s.getKv(`conv:${c.id}`))),
       }));
-      const botIds = marks.botIds ?? (await api.me()).ids.join(',');
+      // The username is only for the map's invite: without it the poll goes on.
+      const me = !marks.botIds ? await api.me() : marks.botName ? null : await api.me().catch(() => null);
+      const botIds = marks.botIds ?? me!.ids.join(',');
       const bot = new Set(botIds.split(',').filter(Boolean));
 
       // 2. Instagram: the messages of every changed chat, oldest first, all stored as one batch.
@@ -111,6 +114,7 @@ export function instagramChannel(api: InboxApi): Channel {
         chats: chats.length,
         async settle(store, outcomes) {
           if (!marks.botIds) await store.setKv('bot_ids', botIds);
+          if (me?.username) await store.setKv(botNameKey('instagram'), me.username);
           const gaps: string[] = [];
           for (const { conv, msgs, cut, from } of chats) {
             const got = outcomes.slice(from, from + msgs.length);
@@ -135,6 +139,7 @@ export const instagram: ChannelDef = {
   label: 'Instagram',
   about: 'people DM an Instagram account you make for the bot. Needs a free Meta developer app (about 20 minutes).',
   owns: (senderId) => /^\d+$/.test(senderId),
+  chatLink: (username) => `https://ig.me/m/${username}`, // Meta's own "open a chat" link
   ready: (env) => !!env.IG_ACCESS_TOKEN?.trim(),
   pinnedWindowMs: REPLY_WINDOW_MS,
   background: true, // the bot may only answer within 24 h, so a friend's question can't wait for the next Update

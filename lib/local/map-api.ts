@@ -6,6 +6,7 @@
  * CLIP2TRIP_SQL_TOOLS=1 (developer use).
  */
 import { z } from 'zod';
+import { JOIN_LAST, WELCOME } from './channels/channel.js';
 import { plain, type Store } from './store.js';
 
 /**
@@ -160,6 +161,7 @@ async function setStatus(q: Q, c: { reel_id: string; status: string; error: stri
 /** The request is done; the next Update reads every chat again, so their earlier reels come in. */
 async function letIn(q: Q, igsid: string): Promise<void> {
   await q(`delete from join_requests where igsid = $1`, [igsid]);
+  await q(`delete from kv where k = $2::text || $1::text`, [igsid, JOIN_LAST]);
   await q(`delete from kv where k like 'conv:%'`);
 }
 
@@ -238,6 +240,8 @@ async function apply(q: Q, c: Change): Promise<void> {
         [c.user_id, c.name.trim(), other ? null : c.igsid, user],
       );
       if (other) await q(`insert into user_links (sender_id, user_id, username) values ($1, $2, $3)`, [c.igsid, c.user_id, c.username ?? null]);
+      // The bot tells them at the next poll (channels/channel.ts), when their last message is recent enough to answer.
+      await q(`insert into kv (k, v) select $2::text || $1::text, v from kv where k = $3::text || $1::text on conflict (k) do update set v = excluded.v`, [c.igsid, WELCOME, JOIN_LAST]);
       return letIn(q, c.igsid);
     }
     case 'link_join': // the same person as someone already on the map, writing from another account or channel

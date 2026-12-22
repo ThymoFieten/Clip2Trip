@@ -58,10 +58,14 @@ A reel is pinned automatically only when a checked name is also found on OpenStr
 in **Need a spot** as a guess, with the reason. The card says where each name came from. Claude Haiku reads
 each reel first; only a reel where Haiku names nothing checkable is retried with the default model.
 
-**Friends join by DM.** Someone who is not on the map yet sends the bot anything. Within 15 minutes (or on
-the next Update) the bot asks their name (once; on Instagram only within 24 h of their message), and **Want to join** in the map's inbox shows
+**Friends join by DM.** **Invite someone** (at the bottom of the inbox, and in Settings) copies a message with the link to the bot.
+Someone who is not on the map yet sends the bot anything. Within 15 minutes (or on
+the next Update) the bot says what it is and asks their name (once; on Instagram only within 24 h of their message), and **Want to join** in the map's inbox shows
 them with that name. **Accept** puts them on the map (up to 10 people) and fetches what they already sent;
 **Ignore** keeps them out, and they are never mentioned again (**Show ignored people** → Bring back).
+To have the bot introduce itself as yours ("I'm Robin's travel bot"), put `CLIP2TRIP_OWNER_NAME=Robin` in `.env`; everyone who
+writes to the bot then reads that name. The bot also tells them when it has their name, and at the first Update after **Accept** that they are in (on Instagram only
+within 24 h of their last message). The link lets people send reels, not see the map: you share that separately.
 `npm run reels -- add-user <Name> <instagram username>` still adds someone ahead of time.
 
 **One person, two channels.** When someone already on the map also writes on the other channel, they show up in **Want

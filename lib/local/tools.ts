@@ -29,7 +29,7 @@ import { describeLlm } from '../llm/config.js';
 import { dbDir, pull, PullRounds } from './app.js';
 import { botToken } from './bot-token.js';
 import { backupIfDue, sizeText } from './backup.js';
-import { enabledChannels, startCollecting, tellPinned } from './channels/index.js';
+import { botLinks, enabledChannels, startCollecting, tellPinned } from './channels/index.js';
 import { type LogRing, redact, tokenDaysLeft } from './diag.js';
 import { geocode, suggestPlaces } from './geocode.js';
 import { API, CHANGES, FRAMES_ARGS, LOAD_ARGS, loadMap, loadPlanCopy, PLAN, reelFrames, saveChanges } from './map-api.js';
@@ -116,11 +116,11 @@ export function createClip2Trip(o: Clip2TripOptions): Clip2Trip {
   server.registerTool(
     'load_map',
     {
-      description: 'Everything the map shows: reels, pins, people, join requests and the bot-reply setting; with `plan`: one kept copy of a trip plan. Read-only.',
+      description: 'Everything the map shows: reels, pins, people, join requests, where to find the bot and the bot-reply setting; with `plan`: one kept copy of a trip plan. Read-only.',
       inputSchema: LOAD_ARGS.shape,
       annotations: { readOnlyHint: true },
     },
-    answer(({ plan }) => shared.use<unknown>((s) => (plan ? loadPlanCopy(s, plan) : loadMap(s)), { read: true })),
+    answer(({ plan }) => shared.use<unknown>((s) => (plan ? loadPlanCopy(s, plan) : Promise.all([loadMap(s), botLinks(s)]).then(([m, bots]) => ({ ...m, bots }))), { read: true })),
   );
 
   server.registerTool(

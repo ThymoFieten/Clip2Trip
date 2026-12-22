@@ -6,7 +6,7 @@
 import { reloadToken } from '../bot-token.js';
 import { sendPinnedReplies, type PinnedReplies } from '../pinned.js';
 import type { Store, UseStore } from '../store.js';
-import { emptyPoll, mergePolls, runChannel, type Channel, type ChannelDef, type Log, type PollResult } from './channel.js';
+import { botNameKey, emptyPoll, mergePolls, runChannel, type Channel, type ChannelDef, type Log, type PollResult } from './channel.js';
 import { instagram } from './instagram.js';
 import { telegram } from './telegram.js';
 import { setting } from '../legacy.js';
@@ -24,6 +24,16 @@ export function enabledChannels(env: NodeJS.ProcessEnv = process.env): ChannelDe
 }
 
 const readyChannels = () => enabledChannels().filter((d) => d.ready(process.env));
+
+/** Where people find the bot, for the map's "Invite someone". Empty until a channel was read once (its username is kept then). */
+export async function botLinks(s: Store, defs = readyChannels()): Promise<{ channel: string; username: string; link: string }[]> {
+  const out = [];
+  for (const d of defs) {
+    const username = (await s.getKv(botNameKey(d.id)))?.split(' ').at(-1);
+    if (username) out.push({ channel: d.label, username, link: d.chatLink(username) });
+  }
+  return out;
+}
 
 // ---- reading in the background ------------------------------------------------------------------------
 

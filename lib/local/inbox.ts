@@ -77,19 +77,42 @@ export function canReply(at: number, now: number, windowMs = REPLY_WINDOW_MS): b
 export const POST_REPLY =
   "I can't open shared posts 🙈 On the post, tap Share → Copy link, then paste the link here and I'll add it.";
 
-/** Sent once to someone not in users who DMs the bot (inside the reply window). */
-export const JOIN_ASK =
-  "Hi! 👋 This account puts the reels you share on a trip map that a group of friends can see, with your first name. Reply with that name to join; the map's owner then lets you in.";
+/** The line for people who want a bot of their own. Off while the repo is private: strangers would get a 404. */
+const REPO_PUBLIC = false;
+const REPO_LINE = 'Want your own? https://github.com/ThymoFieten/Clip2Trip';
 
 /**
- * Pure: the name in a reply to JOIN_ASK ("Finn", "I'm Finn!", "my name is Finn de Vries"), or null when
- * it doesn't look like a name (a long sentence, a link). The owner can still change it in the map.
+ * Sent once to someone not in users who writes to the bot (inside the reply window). `what`: what they can send.
+ * The owner's name is only said when they chose that (CLIP2TRIP_OWNER_NAME): every stranger reads this.
+ */
+export function joinAsk(what: string, owner = process.env.CLIP2TRIP_OWNER_NAME?.trim().slice(0, 40), repo = REPO_PUBLIC): string {
+  return [
+    `Hi! 👋 I'm ${owner ? `${owner}'s` : 'a'} travel bot. Send me ${what} and I put its places on a map, ready for you to plan your next trip.`,
+    `Know ${owner || 'the owner'}? Reply with your first name to join. Everyone who can open the map sees your name, reels and notes.`,
+    ...(repo ? [REPO_LINE] : []),
+  ].join('\n\n');
+}
+
+/** Sent once when that name comes in. No promise to tell them later: Instagram may not allow an answer by then. */
+export const joinNamed = (name: string) => `Thanks ${name}! The owner still has to let you in. You can already send reels.`;
+
+/** Sent once after the owner's Accept (while the bot may still answer them). */
+export const JOIN_WELCOME = "You're in! 🎉 Send me reels, and add a note if you like. For posts, paste the link (Share → Copy link).";
+
+/** Answers to the bot that are no names. */
+const NOT_A_NAME =
+  /^(ok|okay|oke|yes|yeah|yep|yup|no|nope|ja|nee|sure|cool|nice|great|wow|lol|haha\w*|thanks|thank you|thx|bedankt|please|stop|help|test)\b|^(who|what|why|how|where|when|wie|wat|waarom|hoe) /i;
+
+/**
+ * Pure: the name in a reply to joinAsk ("Finn", "I'm Finn!", "my name is Finn de Vries"), or null when
+ * it doesn't look like a name (a question, "ok", a long sentence, a link). The owner can still change it in the map.
  */
 export function nameFrom(text: string | null | undefined): string | null {
   let t = String(text ?? '').split('\n')[0]!.trim();
   t = t.replace(/^(hi|hey|hello|hoi|hallo)\b[,!.\s]*/i, '');
   t = t.replace(/^(i am|i'm|im|my name is|it's|its|this is|ik ben|ik heet)\s+/i, '');
+  if (t.includes('?')) return null;
   t = t.replace(/[\s.!,;:)\-–—😀-🙏👋]+$/u, '').replace(/^[@\s]+/, '').trim();
-  if (!t || /https?:|www\.|\d{3}/i.test(t) || t.length > 40 || t.split(/\s+/).length > 4) return null;
+  if (!t || /https?:|www\.|\d{3}/i.test(t) || NOT_A_NAME.test(t) || t.length > 40 || t.split(/\s+/).length > 4) return null;
   return t.charAt(0).toUpperCase() + t.slice(1);
 }

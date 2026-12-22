@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { joinAsk } from '../lib/local/inbox.js';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +10,7 @@ import type { SetupIo } from '../lib/local/prompt.js';
 import { chooseChannels, collect, enabledChannels, takeCollected, tellPinned } from '../lib/local/channels/index.js';
 import { instagram } from '../lib/local/channels/instagram.js';
 import {
-  JOIN_ASK_TELEGRAM, LINK_ASK_TELEGRAM, linkOwner, setupTelegram, telegram, telegramChannel, TelegramClient, telegramDm, TelegramError,
+  JOIN_WELCOME_TELEGRAM, LINK_ASK_TELEGRAM, linkOwner, setupTelegram, telegram, telegramChannel, TelegramClient, telegramDm, TelegramError,
 } from '../lib/local/channels/telegram.js';
 import { LogRing, redact } from '../lib/local/diag.js';
 import { loadMap, saveChanges } from '../lib/local/map-api.js';
@@ -163,12 +164,13 @@ test('join flow: ask the name once, hold what they sent, Accept as a new person 
   const { tg, clock, poll } = setup(strangerTalk());
   const r = await poll(s);
   assert.deepEqual([r.newRequests, r.unknown], [1, [{ id: 'telegram:8', username: 'user8', name: null }]]);
-  assert.deepEqual(tg.sent, [{ chat_id: 8, text: JOIN_ASK_TELEGRAM }]);
+  assert.deepEqual(tg.sent, [{ chat_id: 8, text: joinAsk('a reel, TikTok or YouTube Short') }]);
   assert.equal((await all(s)).length, 0, 'nothing on the map before Accept');
   clock.t += HOUR;
   tg.add(text(4, 8, 3000, "I'm Finn!"));
   await poll(s);
-  assert.equal(tg.sent.length, 1);
+  assert.equal(tg.sent.length, 2);
+  assert.match(tg.sent[1]!.text, /^Thanks Finn!/);
   const [req] = ((await loadMap(s)) as any).requests;
   assert.deepEqual([req.igsid, req.name, req.username], ['telegram:8', 'Finn', 'user8']);
 
@@ -176,6 +178,7 @@ test('join flow: ask the name once, hold what they sent, Accept as a new person 
   await saveChanges(s, [{ type: 'accept_join', user_id: id, igsid: 'telegram:8', name: 'Finn', username: 'user8' }]);
   assert.deepEqual((await s.listUsers()).map((u) => [u.name, u.igsid, u.ig_username]).at(-1), ['Finn', null, null]);
   assert.equal((await poll(s)).reels, 1);
+  assert.deepEqual(tg.sent.slice(2), [{ chat_id: 8, text: JOIN_WELCOME_TELEGRAM }]);
   assert.deepEqual((await all(s)).filter((x: any) => x.status !== 'skipped').map((x: any) => [x.user_id, x.source, x.note]), [[id, 'tiktok', 'sunset spot']], 'their name is not a note');
   assert.equal((await s.heldMessages('telegram:', false)).length, 0);
 });
