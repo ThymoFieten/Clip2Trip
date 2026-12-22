@@ -21,9 +21,7 @@ Do this in the Instagram app on a phone; the last setting isn't on the website.
    - Under **Connected tools**, turn on **Allow access to messages**. Without it no app can read them.
    - Under **Who can send you message requests**, pick **Everyone**. Otherwise your friends can't reach the bot.
 
-   <img src="images/meta/messages.jpg" alt="Instagram on a phone, in Dutch: Allow access to messages is on, and Everyone can send message requests" width="320">
-
-   (The picture is from a phone in Dutch; the order is the same.)
+   <img src="images/meta/messages.jpg" alt="Message requests: Everyone is picked" width="420">
 
 ## 2. A Facebook Page, linked to the bot
 
