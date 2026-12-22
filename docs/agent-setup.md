@@ -38,7 +38,7 @@ Follow [meta-setup.md](meta-setup.md). Add `locale=en_US` to a Meta address for 
 
 | Step | Who | Done when |
 |---|---|---|
-| Bot account, professional, messages allowed | owner | they say so |
+| Bot account, professional, messages allowed | owner, on a phone | they say so |
 | Facebook Page, linked to the bot | agent, after a yes | **Connected assets** shows the Instagram account |
 | Meta app with the use case and portfolio | agent, after a yes; the owner agrees to the terms | the app dashboard opens |
 | **API setup with Facebook login** → **Add required messaging permissions** | agent | "Messaging permissions added" |

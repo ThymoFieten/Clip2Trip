@@ -12,50 +12,86 @@ Start `npm run setup` and keep it open next to this page. For Instagram it only 
 
 ## 1. The bot's Instagram account
 
+Do this in the Instagram app on a phone; the last setting isn't on the website.
+
 1. Create a new Instagram account for the bot. Keep it **public**.
-2. Settings → **Account type and tools** → **Switch to professional account** (Creator or Business).
-3. Settings → **Messages and story replies** → **Message controls** → **Connected tools** → turn on
-   **Allow access to messages**.
+2. Settings → **Account type and tools** → **Switch to professional account**. Creator or Business, both work.
+3. Settings → **Messages and story replies** → **Message controls**: let **Everyone** send message requests, or your friends
+   can't reach the bot.
+
+   <img src="images/meta/messages.jpg" alt="Message requests: Everyone is picked" width="420">
+4. On the same screen: **Connected tools** → turn on **Allow access to messages**. Without this no app can read them.
 
 ## 2. A Facebook Page, linked to the bot
 
-1. Create a Page at [facebook.com/pages/create](https://www.facebook.com/pages/create). A name and a category are enough;
-   nobody has to see it.
-2. Open [Meta Business settings](https://business.facebook.com/latest/settings) → **Accounts** → **Pages**. Pick the
-   business portfolio of the bot at the top, and add the Page if it isn't listed.
-3. Open the Page → **Connect assets** → link the bot's Instagram account. Under **Connected assets** you should then see it:
+From here on, use a computer.
 
-   ![The Page's Connected assets tab, showing one linked Instagram account](images/meta/page-link.jpg)
+1. Create a Page at [facebook.com/pages/create](https://www.facebook.com/pages/create), with your own Facebook account. Fill in
+   a name and a category and click **Create Page**. Nobody has to see it, so skip the rest.
+2. Open [Meta Business settings → Pages](https://business.facebook.com/latest/settings/pages). At the top, pick the business
+   portfolio of the bot (Instagram makes one for a professional account). Is your new Page not in the list? Click **Add**.
+3. Click the Page, then **Connect assets** → **Instagram account**, and log in as the bot.
+4. Open the tab **Connected assets**. The bot's Instagram account should be there:
+
+   <img src="images/meta/page-link.jpg" alt="A Page with the button Connect assets marked; its Connected assets tab shows one Instagram account" width="560">
 
 ## 3. The Meta app
 
-1. Go to [developers.facebook.com/apps](https://developers.facebook.com/apps) → **Create app** and give it a name.
-2. On **Use cases**, pick the filter **Business messaging** and tick **Manage messaging & content on Instagram**.
+1. Go to [developers.facebook.com/apps](https://developers.facebook.com/apps) → **Create app**. The first time, Meta asks you to
+   register as a developer; that is free.
+2. **App details:** give it any name, such as "My travel bot".
 
-   ![Add use cases: Manage messaging & content on Instagram is ticked](images/meta/use-case.jpg)
-3. On **Business**, choose the same business portfolio as the Page. Finish creating the app.
-4. In the app: **Use cases** → **Customize** → **API setup with Facebook login** → **Add required messaging permissions**.
+   ![Create an app, first page: the app name](images/meta/app-name.jpg)
+3. **Use cases:** pick the filter **Business messaging** and tick **Manage messaging & content on Instagram**.
 
-   ![The five messaging permissions and the button that adds them](images/meta/permissions.jpg)
+   ![Create an app, second page: Manage messaging & content on Instagram is ticked](images/meta/use-case.jpg)
+4. **Business:** pick the same business portfolio as in step 2, not "I don't want to connect a business portfolio yet".
 
-Meta recommends **API setup with Unified login** on that page. Don't use it: shared reels arrive empty with it.
+   ![Create an app, third page: the business portfolio is picked](images/meta/portfolio.jpg)
+5. Click **Next** until the overview, then **Create app**. You don't have to publish it.
+6. In the app, open **Use cases** on the left and click **Customize**.
+
+   ![The Use cases page with the Customize button marked](images/meta/customize.jpg)
+7. Click **API setup with Facebook login**. Meta recommends **Unified login** there. Don't use it: shared reels arrive empty.
+
+   ![The menu with API setup with Facebook login marked](images/meta/facebook-login.jpg)
+8. Scroll down to **Send messages on Instagram** and click **Add required messaging permissions**.
+
+   <img src="images/meta/permissions.jpg" alt="The five messaging permissions and the button that adds them" width="480">
 
 ## 4. The token
 
 A token is the bot's login. Treat it like a password: paste it only into Meta's own pages and into setup, never into a chat.
 
-1. Open the [Graph API Explorer](https://developers.facebook.com/tools/explorer). Under **Meta App**, pick your app. Under
-   **Add a Permission**, pick these five: `instagram_basic`, `instagram_manage_messages`, `pages_show_list`,
-   `pages_read_engagement`, `business_management`
+1. Open the [Graph API Explorer](https://developers.facebook.com/tools/explorer). On the right, under **Meta App**, pick your app.
 
-   ![Graph API Explorer with the app and five permissions picked](images/meta/explorer.jpg)
-2. Click **Generate Access Token** and continue with **your own Facebook account**, not as the bot. Share only the bot's
-   Page, its Instagram account and its business portfolio.
-3. Copy the token with the copy button. It works for a few hours only, so extend it: paste it into the
-   [Access Token Debugger](https://developers.facebook.com/tools/debug/accesstoken), click **Debug**, then
-   **Extend Access Token** at the bottom.
-4. Copy the **new** token and paste it into setup. Nothing shows while you paste. Setup checks it, says what is wrong if
-   something is, and saves only the login of the bot's Page.
+   <img src="images/meta/explorer-app.jpg" alt="Graph API Explorer: the Meta App list is marked" width="340">
+2. Under **Permissions**, open **Add a Permission** and click these five names. The list moves after each click, so look again
+   every time.
+
+   `instagram_basic`, `instagram_manage_messages`, `pages_show_list`, `pages_read_engagement`, `business_management`
+
+   <img src="images/meta/explorer-list.jpg" alt="The permission list with three of the five ticked" width="320">
+
+   When you are done, it should look like this:
+
+   <img src="images/meta/explorer.jpg" alt="Graph API Explorer with all five permissions picked" width="300">
+3. Scroll up and click **Generate Access Token**. A window opens:
+   - Continue with **your own Facebook account**, not as the bot.
+   - **Pages:** choose current Pages only, and tick the bot's Page.
+   - **Businesses:** tick the bot's business portfolio.
+   - **Instagram accounts:** tick the bot's account. Then **Save**.
+4. Click the copy button next to the token.
+
+   <img src="images/meta/explorer-token.jpg" alt="Generate Access Token and the copy button next to the token are marked" width="360">
+5. This token works for a few hours only, so extend it. Paste it into the
+   [Access Token Debugger](https://developers.facebook.com/tools/debug/accesstoken) and click **Debug**.
+
+   ![Access Token Debugger with the field for the token marked](images/meta/debugger.jpg)
+6. Scroll to the bottom and click **Extend Access Token**. Meta may ask for your Facebook password. Copy the **new** token that
+   appears.
+7. Paste it into setup and press Enter. Nothing shows while you paste. Setup checks it, says what is wrong if something is, and
+   saves only the login of the bot's Page.
 
 ## Good to know
 
@@ -71,9 +107,9 @@ A token is the bot's login. Treat it like a password: paste it only into Meta's 
 | not a whole Meta token | use the copy button and paste once |
 | this token lacks … | pick all five permissions, generate again, extend again |
 | no Facebook Page came with this token | generate again and tick the bot's Page |
-| the Page has no Instagram account linked | step 2.3; also tick the Instagram account when Facebook asks what to share |
-| this token stops within hours | you pasted the first token; extend it (step 4.3) |
-| Instagram does not let apps read the messages | step 1.3 |
+| the Page has no Instagram account linked | steps 2.3 and 2.4; also tick the Instagram account when Facebook asks what to share |
+| this token stops within hours | you pasted the first token; extend it (steps 4.5 and 4.6) |
+| Instagram does not let apps read the messages | step 1.4 |
 
 ## An older Meta app
 
