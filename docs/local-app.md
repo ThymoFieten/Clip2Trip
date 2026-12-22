@@ -116,6 +116,9 @@ map opens there.
 - **Day card**: the schedule with the travel legs between the activities (a "~" time is estimated), a driving bar
   against your limit, a busy bar against your pace, warnings, tips. Places from reels open their pin
   ("📍 Saved place"); places Claude added show as dashed diamonds on the map.
+- **Google Maps**: **Open day in Google Maps** under a day's schedule opens its stops in order, ready to navigate; a place's card
+  and its ⋯ menu open that one place. A link has one travel mode and few stops (fewer on a phone), so some days give a short
+  list of links. Flights and ferries have none. Google sees the places only when you open a link.
 - **Dates and places**: a new trip first asks for its first and last day, where it starts and ends (a saved place, or
   at the computer any town) and how you get around; change them later with **✎ Dates and places**.
 - **Route**: the stops in order with the travel between them, nights used against nights available. The trip's

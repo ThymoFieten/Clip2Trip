@@ -345,7 +345,7 @@ details .body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4
 .proc .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .proc .k { display: grid; gap: 1px; min-width: 0; } .proc .k small { font-size: var(--fs-cap); }
 .caught { margin-top: 24px; text-align: center; padding: 24px 12px; } .caught b { font-size: var(--fs-lead); }
-.card-acts .btn { flex: 1 1 0; min-width: 0; }
+.card-acts .btn { flex: 1 1 40%; min-width: 0; }
 .card-facts { margin-top: 12px; }
 .proc .prog { font-variant-numeric: tabular-nums; font-weight: 700; }
 .proc .help { margin: 0; font-size: var(--fs-cap); }
@@ -1057,7 +1057,7 @@ function normPin(p) {
 // What went wrong since this page opened (Settings → Map status), newest last; the same problem in a row counts up.
 // Copy report puts these together with the server's own log (server_info) for an issue or a chat.
 const API = 3; // the server this page was made for (lib/local/map-api.ts API)
-const PAGE_BUILD = "2026-12-22.2"; // bump when publishing, so a report says which page it came from
+const PAGE_BUILD = "2026-12-22.3"; // bump when publishing, so a report says which page it came from
 // Kept in this browser for a day, so a report made after the page reloaded still has what went wrong in the run.
 const LS_PROBLEMS = "clip2trip.problems";
 const problems = (window.__clip2tripProblems = (() => {
@@ -3329,13 +3329,14 @@ function renderCard() {
     fillFrames(frames, reel.id);
   }
   if (reel && reel.note) body.append(h("div", { class: "quote" }, h("b", { text: "Note from " + senderName(reel) }), reel.note));
-  // The everyday actions in one row: the reel, Move, Edit.
+  // The everyday actions, two in a row: the reel, Google Maps; Move, Edit.
   const row = h("div", { class: "actions card-acts" });
   if (reel && reel.permalink) row.append(igAnchor(reel, "btn"));
+  row.append(mapsLink(placeMapUrl(lead), "Google Maps", icon("external")));
   if (!ui.confirmLeave && !ui.confirmDelete && !ui.edit && state.mode !== "cloud")
     row.append(h("button", { class: "btn", type: "button", onclick: () => startMove(lead, members) }, icon("move"), "Move"),
       h("button", { class: "btn", type: "button", onclick: () => { ui.edit = true; renderCard(); } }, icon("edit"), "Edit"));
-  if (row.children.length) body.append(row);
+  body.append(row);
   if (reel && reel.caption) body.append(h("details", {}, h("summary", { text: "Caption" }), h("div", { class: "body", text: reel.caption })));
   if (reel && reel.transcript) body.append(h("details", {}, h("summary", { text: "Voiceover" }), h("div", { class: "body", text: reel.transcript })));
   body.append(h("details", { class: "card-facts" }, h("summary", { text: "Details" }), h("dl", { class: "facts" },
@@ -5766,6 +5767,56 @@ function friendChips(plan, today) {
   return out;
 }
 
+// ---------- Google Maps links ----------
+// Plain links (https://developers.google.com/maps/documentation/urls/get-started): no key, and nothing is sent until one
+// is opened. A link has one travel mode and takes 9 stops in between, 3 in a phone's browser, so a day can need several.
+const MAPS_URL = "https://www.google.com/maps/", MAPS_VIA = 9, MAPS_VIA_PHONE = 3;
+const MAPS_MODE = { drive: "driving", taxi: "driving", walk: "walking", bike: "bicycling", transit: "transit" };
+const MAPS_VERB = { driving: "Drive", walking: "Walk", bicycling: "Bike", transit: "Public transport" };
+const mapsPt = (p) => `${+Number(p.lat).toFixed(6)},${+Number(p.lng).toFixed(6)}`;
+// One place: by name, which opens its page (hours, reviews). A pin put somewhere by hand, or without a name: that spot.
+function placeMapUrl(p) {
+  const name = String(p.place_name || "").trim(), region = String(p.region || "").replace(/\(.*?\)/g, "").trim();
+  const q = name && !(p.manual || p.geo_source === "manual") ? [name, region, p.country ? countryName(p.country) : ""].filter(Boolean).join(", ") : mapsPt(p);
+  return MAPS_URL + "search/?" + new URLSearchParams({ api: "1", query: q });
+}
+// The day's way in pieces that each have one travel mode: [{a, b, mode}]. Flights and ferries have no link.
+function dayRides(plan, v) {
+  const out = [], ends = (l) => hasPt(l.from_pt) && hasPt(l.to_pt);
+  for (const { a, b, legs } of dayLegs(plan, v).pairs) {
+    if (legs.length > 1 && legs.every(ends)) { // by taxi, train and on foot: each its own piece
+      for (const l of legs) out.push({ a: { ...l.from_pt, name: l.from || a.name }, b: { ...l.to_pt, name: l.to || b.name }, mode: MAPS_MODE[legKind(l)] });
+      continue;
+    }
+    const kinds = legs.map(legKind), long = legs.reduce((m, l) => (!m || (l.minutes || 0) > (m.minutes || 0) ? l : m), null);
+    const kind = !legs.length ? (distanceKm(a, b) <= WALK_KM ? "walk" : legMode(plan.trip.transport)) : kinds.includes(null) ? null : kinds.includes("transit") ? "transit" : legKind(long);
+    out.push({ a, b, mode: MAPS_MODE[kind] });
+  }
+  return out.filter((x) => x.mode && distanceKm(x.a, x.b) >= NO_LEG_KM);
+}
+// The links that open a day in Google Maps, in order: [{label, url}].
+function dayMapLinks(plan, v, via = MAPS_VIA) {
+  const parts = [];
+  for (const x of dayRides(plan, v)) {
+    const p = parts[parts.length - 1];
+    if (p && p.mode === x.mode && x.mode !== "transit" && p.pts.length < via + 2 && distanceKm(p.pts[p.pts.length - 1], x.a) < NO_LEG_KM) p.pts.push(x.b);
+    else parts.push({ mode: x.mode, pts: [x.a, x.b] });
+  }
+  return parts.map(({ mode, pts }) => {
+    const mid = pts.slice(1, -1), q = new URLSearchParams({ api: "1", origin: mapsPt(pts[0]), destination: mapsPt(pts[pts.length - 1]), travelmode: mode });
+    if (mid.length) q.set("waypoints", mid.map(mapsPt).join("|"));
+    return { label: `${MAPS_VERB[mode]}: ${pts[0].name} → ${pts[pts.length - 1].name}${mid.length ? ` (${mid.length} stop${mid.length === 1 ? "" : "s"} between)` : ""}`, url: MAPS_URL + "dir/?" + q };
+  });
+}
+const mapsLink = (url, ...inside) => h("a", { class: "btn", href: url, target: "_blank", rel: "noopener noreferrer" }, ...inside);
+function dayMapsBtn(plan, v) {
+  const phone = !!window.matchMedia && matchMedia("(pointer: coarse)").matches, links = dayMapLinks(plan, v, phone ? MAPS_VIA_PHONE : MAPS_VIA);
+  if (!links.length) return null;
+  const inside = ["Open day in Google Maps", icon("external")];
+  return h("div", { class: "actions" }, links.length === 1 ? mapsLink(links[0].url, ...inside)
+    : h("button", { class: "btn", type: "button", "aria-haspopup": "dialog", onclick: (ev) => openActs(ev.currentTarget, "Open in Google Maps", links.map((l) => ({ label: l.label, icon: "external", run: () => window.open(l.url, "_blank", "noopener,noreferrer") }))) }, ...inside));
+}
+
 // ---------- Plan on the map ----------
 // The stops on the map: Claude's picked option while it is on screen, else the board's working copy, else the route.
 const shownRouteStops = (plan) => boardStops(plan);
@@ -6342,6 +6393,7 @@ function renderPlanDay(body, plan, ui) {
   const line = dayTimeline(plan, v);
   if (!line.length) body.append(h("p", { class: "help", text: "Nothing planned yet." }));
   else body.append(timelineEl(plan, v, line, false));
+  const maps = dayMapsBtn(plan, v); if (maps) body.append(maps);
   if (v.tips) body.append(tipsBox(v.tips));
   if (canPlan()) {
     const claude = claudeOn();
@@ -6592,6 +6644,8 @@ function scheduleItem(v, it, k, ghost) {
   const acts = [];
   if (pinId) acts.push({ label: "Place card", icon: "pin", run: () => { state.cardFromPlan = true; openCard(pinId, true); } });
   else if (Number.isFinite(it.lat) && Number.isFinite(it.lng)) acts.push({ label: "Show on map", icon: "pin", run: () => focusPoint([it.lng, it.lat], 4) });
+  const spot = pin || (hasPt(it) ? { place_name: it.place_name, lat: it.lat, lng: it.lng, country: countryAt(it.lat, it.lng) } : null);
+  if (spot) acts.push({ label: "Open in Google Maps", icon: "external", run: () => window.open(placeMapUrl(spot), "_blank", "noopener,noreferrer") });
   if (reel && reel.permalink) acts.push({ label: "Open the reel", icon: "external", run: () => window.open(reel.permalink, "_blank", "noopener,noreferrer") });
   if (can) {
     if (k > 0) acts.push({ label: "Earlier", icon: "up", run: async () => { await moveItem(v, k, -1); renderPlan(); renderRoute(); timeNewLegs(); } });

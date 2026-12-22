@@ -233,6 +233,7 @@ test('the days: draft, ask for a change, accept; one by hand; a booking ticked o
   await panel(desk).getByLabel('Add to day 2').fill('Hot Water Beach');
   await btn(desk, 'Add').click();
   await toast(desk, 'Hot Water Beach added to day 2');
+  await see(desk, 'Open day in Google Maps');
   await btn(desk, 'All days').click();
   await btn(desk, /^Bookings/).click();
   await panel(desk).getByLabel('Not booked yet: Walk to the cove').click(); // the row moves under Booked with another label
@@ -270,6 +271,7 @@ test('phone, computer out of reach: the same places and plan from the saved copy
   await panel(phone).getByText('Cathedral Cove').first().click();
   await see(phone, 'Saved 2 times');
   for (const name of ['Edit', 'Move']) assert.equal(await btn(phone, name).count(), 0, name);
+  assert.match((await panel(phone).getByRole('link', { name: 'Google Maps' }).getAttribute('href'))!, /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=Cathedral\+Cove/);
   await fits(phone, 'card');
   await phone.locator('#panelClose').click();
   await phone.locator('#settingsBtn').click();

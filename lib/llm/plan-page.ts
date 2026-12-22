@@ -30,7 +30,7 @@ const EXPORTS = 'planToDocs, normPlan, loadPlan, planDays, moveItem, swapTimes, 
   'boardStops, editRoute, stepNights, moveStop, removeStop, addStop, saveRoute, checkRouteLegs, estLeg, saveFrame, findPlace, ' +
   'placeAreas, wishEdit, setPick, wishBrief, wishPrompt, checkVerdicts, runVerdicts, suggestArea, tripPlaces, placeRefs, ' +
   'prefDefaults, prefsShown, savePrefs, currencyOf, setBooked, setPhase, bookOrder, ' +
-  'daySnap, restoreDay, restoreTrip, timeNewLegs, dayChanges, noteClaudeError, clearRecheck, unlockForRedraft, addItemByHand, removeItem, estTravelMin, ' +
+  'daySnap, restoreDay, restoreTrip, timeNewLegs, placeMapUrl, dayMapLinks, dayChanges, noteClaudeError, clearRecheck, unlockForRedraft, addItemByHand, removeItem, estTravelMin, ' +
   'friendChips, itineraryGroups, partialItems, moveItemTo, moveStopTo, routeImpact, routeNight, undoRoute, routeStale, rebuildAsk, placesAlong, longDriveThin, offRoute, savePicks, useClaudePicks, flushWish, queueWishSave, dayRhythm, wishRing, travelDay, dayPrefs, parseDuration, routeLegOfDay, buildDays, openDays, pickRouteOption, queueSave, flushSave, saves, suggestSaved, suggestOsm, osmNote, ' +
   'mustsLeft, travelBefore, outlineDays, outlineFor, moveOn, dayFor, routedLeg, parseAnswer, tripDayCount, dayFaults, distanceKm, PACE_HOURS, DRIVE_MODES, PROMPT_PARTS';
 
