@@ -16,12 +16,12 @@ Do this in the Instagram app on a phone; the last setting isn't on the website.
 
 1. Create a new Instagram account for the bot. Keep it **public**.
 2. Settings → **Account type and tools** → **Switch to professional account**. Creator or Business, both work.
-3. Settings → **Messages and story replies** → **Message controls** (called **Message requests** in some versions). Check two
+3. Settings → **Messages and story replies** → **Message requests** (called **Message controls** in some versions). Check two
    things there:
    - Under **Connected tools**, turn on **Allow access to messages**. Without it no app can read them.
    - Under **Who can send you message requests**, pick **Everyone**. Otherwise your friends can't reach the bot.
 
-   <img src="images/meta/messages.jpg" alt="Message requests: Everyone is picked" width="420">
+   <img src="images/meta/messages.jpg" alt="Message requests on a phone: Allow access to messages is on and Everyone is picked" width="320">
 
 ## 2. A Facebook Page, linked to the bot
 

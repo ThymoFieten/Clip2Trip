@@ -72,7 +72,7 @@ export async function checkMessages(login: PageLogin, fetchImpl: FetchLike = fet
     await new GraphClient(login.token, { fetchImpl, minIntervalMs: 0 }).get('me/conversations', { platform: 'instagram', limit: '1' });
   } catch (e) {
     if (e instanceof GraphError && e.code === 200) {
-      throw new PageLoginError(`Instagram does not let apps read the messages of @${login.username} yet. In the Instagram app, as the bot: Settings → Messages and story replies → Message controls (or Message requests) → Connected tools → turn on "Allow access to messages".`);
+      throw new PageLoginError(`Instagram does not let apps read the messages of @${login.username} yet. In the Instagram app, as the bot: Settings → Messages and story replies → Message requests (or Message controls) → Connected tools → turn on "Allow access to messages".`);
     }
     throw e;
   }
