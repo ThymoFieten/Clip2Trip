@@ -102,7 +102,7 @@ test('something without a place on an empty day invents no travel', async () => 
 });
 
 test('a booked or timetabled ride is never replaced: the day asks for a look instead', async () => {
-  for (const more of [{ booked: true }, { mode: 'transit', line: 'InterCity 6431', depart: '10:10' }, { mode: 'ferry' }]) {
+  for (const more of [{ booked: true }, { mode: 'transit', line: 'InterCity 6431', depart: '10:10' }, { mode: 'ferry' }, { mode: 'bus' }, { mode: 'train' }]) {
     const day = abc();
     day.travel[1] = leg('Place A', 'Place B', P.A, P.B, more);
     const { page, d1, stored } = await setup(day);

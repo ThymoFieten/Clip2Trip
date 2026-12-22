@@ -690,6 +690,7 @@ details.addfold > div { padding-top: 4px; }
 .row-i.book .mark { width: 22px; text-align: center; flex: none; font-weight: 700; color: var(--ok); }
 .row-i .bar-track { margin-top: 6px; } .row-i .bar-fill.warn { background: var(--warn); } .row-i .bar-fill.over { background: var(--danger); }
 .panel .gh:first-child { margin-top: 4px; }
+.mi.off { color: var(--muted); } .mi.off:hover { background: none; }
 .mi.danger { color: var(--danger); } .mi.danger .av { color: var(--danger); }
 .pop .mi small { display: block; color: var(--muted); font-size: var(--fs-cap); }
 /* The phone sheet per plan screen: low (the route stays in view), half (a day), full (editing the route). */
@@ -1057,7 +1058,7 @@ function normPin(p) {
 // What went wrong since this page opened (Settings → Map status), newest last; the same problem in a row counts up.
 // Copy report puts these together with the server's own log (server_info) for an issue or a chat.
 const API = 3; // the server this page was made for (lib/local/map-api.ts API)
-const PAGE_BUILD = "2026-12-22.4"; // bump when publishing, so a report says which page it came from
+const PAGE_BUILD = "2026-12-22.5"; // bump when publishing, so a report says which page it came from
 // Kept in this browser for a day, so a report made after the page reloaded still has what went wrong in the run.
 const LS_PROBLEMS = "clip2trip.problems";
 const problems = (window.__clip2tripProblems = (() => {
@@ -3090,7 +3091,7 @@ function renderMenu() {
     if (!shown.length) { list.remove(); pop.append(h("p", { class: "empty-note", role: "status", text: "No country by that name here." })); }
   } else if (menu.kind === "acts") {
     pop.append(h("div", { class: "title", text: menu.title || "Actions" }), list);
-    menu.items.forEach((it, i) => list.append(mi({ role: it.checked != null ? "menuitemradio" : "menuitem", "aria-checked": it.checked != null ? String(it.checked) : null, "data-k": "a" + i, class: "mi" + (it.danger ? " danger" : ""),
+    menu.items.forEach((it, i) => list.append(it.off ? h("div", { class: "mi off", role: "menuitem", "aria-disabled": "true" }, h("span", { class: "grow" }, h("span", { text: it.label }), it.sub ? h("small", { text: it.sub }) : null)) : mi({ role: it.checked != null ? "menuitemradio" : "menuitem", "aria-checked": it.checked != null ? String(it.checked) : null, "data-k": "a" + i, class: "mi" + (it.danger ? " danger" : ""),
       href: it.href || null, onclick: () => { if (it.href) { setTimeout(closeMenu, 0); return; } /* a link must still be there to be followed */ closeMenu(); Promise.resolve().then(it.run).catch((e) => toast(e && e.code === "plain" ? e.message : "That didn't work. Try again.")); } },
       it.icon ? h("span", { class: "av all", "aria-hidden": "true" }, icon(it.icon)) : null, h("span", { class: "grow" }, h("span", { text: it.label }), it.sub ? h("small", { text: it.sub }) : null), it.checked != null ? chk() : null)));
   } else if (menu.kind === "filter") {
@@ -5769,53 +5770,98 @@ function friendChips(plan, today) {
 }
 
 // ---------- Google Maps links ----------
-// Plain links (https://developers.google.com/maps/documentation/urls/get-started): no key, and nothing is sent until one
-// is opened. A link has one travel mode and takes 9 stops in between, 3 in a phone's browser, so a day can need several.
-const MAPS_URL = "https://www.google.com/maps/", MAPS_VIA = 9, MAPS_VIA_PHONE = 3;
+// Plain links: no key, and nothing is sent until one is opened. A route is written the way Google's own shared links are, each
+// stop with its name and its spot: the documented form (?api=1, developers.google.com/maps/documentation/urls) takes
+// one or the other, and a spot alone shows the address of the closest building, a name Google can't find breaks the route.
+// A link has one travel mode and takes 9 stops in between, 3 in a phone's browser, so a day can need several.
+const MAPS_URL = "https://www.google.com/maps/", MAPS_VIA = 9, MAPS_VIA_PHONE = 3, MAPS_MAX_URL = 2048;
 const MAPS_MODE = { drive: "driving", taxi: "driving", walk: "walking", bike: "bicycling", transit: "transit" };
+const MAPS_CODE = { driving: 0, bicycling: 1, walking: 2, transit: 3 }; // in the links Google shares
 const MAPS_VERB = { driving: "Drive", walking: "Walk", bicycling: "Bike", transit: "Public transport" };
+const MAPS_TRANSIT = /\b(transit|bus|minibus|coach|shuttle|train|rail|railway|shinkansen|metro|subway|underground|tram)\b/;
+// Within this of a town's middle point is in that town: the way from there to a place is no ride anyone planned.
+const TOWN_KM = 8;
 const mapsPt = (p) => `${+Number(p.lat).toFixed(6)},${+Number(p.lng).toFixed(6)}`;
 // One place: by name, which opens its page (hours, reviews). A pin put somewhere by hand, or without a name: that spot.
-function placeMapUrl(p) {
+function placeQuery(p) {
   const name = String(p.place_name || "").trim(), region = String(p.region || "").replace(/\(.*?\)/g, "").trim();
-  const q = name && !(p.manual || p.geo_source === "manual") ? [name, region, p.country ? countryName(p.country) : ""].filter(Boolean).join(", ") : mapsPt(p);
-  return MAPS_URL + "search/?" + new URLSearchParams({ api: "1", query: q });
+  return name && !(p.manual || p.geo_source === "manual") ? [name, region, p.country ? countryName(p.country) : ""].filter(Boolean).join(", ") : mapsPt(p);
 }
-// The day's way in pieces that each have one travel mode: [{a, b, mode}]. Flights and ferries have no link.
+const placeMapUrl = (p) => MAPS_URL + "search/?" + new URLSearchParams({ api: "1", query: placeQuery(p) });
+// A point of the day whose spot is only the model's estimate (it can be kilometres off): what Google looks up instead. Only a
+// business in a known region: one name Google can't find (a creek, a cove) breaks the whole route.
+function lookupOf(n) {
+  const pin = n.key && n.key.pin_id ? state.pins.find((p) => p.id === n.key.pin_id) : null;
+  return pin && !pin.manual && pin.geo_source === "claude" && pin.precision === "exact" && ["food", "stay", "activity"].includes(pin.category) && pin.place_name && pin.region ? placeQuery(pin) : null;
+}
+// A route past these points. Too long for a link: the documented form, without the names.
+function routeMapUrl(pts, mode) {
+  const text = (s) => String(s || "").replace(/[\/\\|]+/g, " ").replace(/\s+/g, " ").trim();
+  const name = (p) => encodeURIComponent(text(p.find) || clip(text(p.name), 60) || mapsPt(p)).replace(/%20/g, "+");
+  const spots = pts.map((p) => (p.find ? "!1m0" : `!1m5!1m1!1s0x0:0x0!2m2!1d${+Number(p.lng).toFixed(6)}!2d${+Number(p.lat).toFixed(6)}`)).join("");
+  const n = spots.split("!").length; // the fields that follow, the mode included
+  const url = `${MAPS_URL}dir/${pts.map(name).join("/")}/data=!4m${n + 1}!4m${n}${spots}!3e${MAPS_CODE[mode]}`;
+  if (url.length <= MAPS_MAX_URL) return url;
+  const at = (p) => text(p.find) || mapsPt(p), q = new URLSearchParams({ api: "1", origin: at(pts[0]), destination: at(pts[pts.length - 1]), travelmode: mode });
+  if (pts.length > 2) q.set("waypoints", pts.slice(1, -1).map(at).join("|"));
+  return MAPS_URL + "dir/?" + q;
+}
+// Google's mode for a leg, null when it has none (a flight, a ferry). Not legKind: there a bus must stay a ride of its own.
+const mapsMode = (l) => { const k = legKind(l); return k ? MAPS_MODE[k] : MAPS_TRANSIT.test(String(l.mode || "").toLowerCase()) ? "transit" : null; };
+const rideVerb = (l) => { const m = String(l.mode || "").trim(), k = m.toLowerCase(); return LEG_VERB[k] || (m ? m[0].toUpperCase() + m.slice(1) : "Travel"); };
+// The day's way in pieces that each have one travel mode: [{a, b, mode, verb, sub}]; mode null = not in Google Maps.
+// The way between a town's middle and a place in that town is left out unless it was planned: nobody starts there.
 function dayRides(plan, v) {
   const out = [], ends = (l) => hasPt(l.from_pt) && hasPt(l.to_pt);
-  for (const { a, b, legs } of dayLegs(plan, v).pairs) {
+  const about = (l) => [l.depart ? "leaves " + l.depart : null, l.line].filter(Boolean).join(" · ") || null;
+  for (const pair of dayLegs(plan, v).pairs) {
+    const { legs } = pair, a = { ...pair.a, find: lookupOf(pair.a) }, b = { ...pair.b, find: lookupOf(pair.b) };
     if (legs.length > 1 && legs.every(ends)) { // by taxi, train and on foot: each its own piece
-      for (const l of legs) out.push({ a: { ...l.from_pt, name: l.from || a.name }, b: { ...l.to_pt, name: l.to || b.name }, mode: MAPS_MODE[legKind(l)] });
+      const pt = (p, name, n) => ({ ...p, name: name || n.name, find: samePt(p, n) ? n.find : null });
+      for (const l of legs) {
+        out.push({ a: pt(l.from_pt, l.from, a), b: pt(l.to_pt, l.to, b), mode: mapsMode(l), verb: rideVerb(l), sub: about(l) });
+      }
       continue;
     }
-    const kinds = legs.map(legKind), long = legs.reduce((m, l) => (!m || (l.minutes || 0) > (m.minutes || 0) ? l : m), null);
-    const kind = !legs.length ? (distanceKm(a, b) <= WALK_KM ? "walk" : legMode(plan.trip.transport)) : kinds.includes(null) ? null : kinds.includes("transit") ? "transit" : legKind(long);
-    out.push({ a, b, mode: MAPS_MODE[kind] });
+    if (!legs.length) {
+      if ((a.key === "start" || b.key === "end") && distanceKm(a, b) <= TOWN_KM) continue;
+      const mode = MAPS_MODE[distanceKm(a, b) <= WALK_KM ? "walk" : legMode(plan.trip.transport)];
+      out.push({ a, b, mode, verb: MAPS_VERB[mode], sub: null });
+      continue;
+    }
+    // Several legs between two places without their own points: one piece, by what Google can't do, else the bus or train, else the longest.
+    const long = (list) => list.reduce((m, l) => (!m || (l.minutes || 0) > (m.minutes || 0) ? l : m), null);
+    const main = long(legs.filter((l) => !mapsMode(l))) || long(legs.filter((l) => mapsMode(l) === "transit")) || long(legs);
+    out.push({ a, b, mode: mapsMode(main), verb: rideVerb(main), sub: about(main) });
   }
-  return out.filter((x) => x.mode && distanceKm(x.a, x.b) >= NO_LEG_KM);
+  return out.filter((x) => distanceKm(x.a, x.b) >= NO_LEG_KM);
 }
-// The links that open a day in Google Maps, in order: [{label, sub, url}].
+// The links that open a day in Google Maps, in order: [{label, sub, url}]; url null = a flight or ferry, named so the day
+// is complete. A day that stays in one spot opens that place.
 function dayMapLinks(plan, v, via = MAPS_VIA) {
   const parts = [];
   for (const x of dayRides(plan, v)) {
     const p = parts[parts.length - 1];
-    if (p && p.mode === x.mode && x.mode !== "transit" && p.pts.length < via + 2 && distanceKm(p.pts[p.pts.length - 1], x.a) < NO_LEG_KM) p.pts.push(x.b);
-    else parts.push({ mode: x.mode, pts: [x.a, x.b] });
+    if (p && x.mode && p.mode === x.mode && x.mode !== "transit" && p.pts.length < via + 2 && distanceKm(p.pts[p.pts.length - 1], x.a) < NO_LEG_KM) { p.pts.push(x.b); if (p.verb !== x.verb) p.verb = MAPS_VERB[p.mode]; }
+    else parts.push({ mode: x.mode, verb: x.verb, sub: x.sub, pts: [x.a, x.b] });
   }
-  return parts.map(({ mode, pts }) => {
-    const mid = pts.slice(1, -1), q = new URLSearchParams({ api: "1", origin: mapsPt(pts[0]), destination: mapsPt(pts[pts.length - 1]), travelmode: mode });
-    if (mid.length) q.set("waypoints", mid.map(mapsPt).join("|"));
-    return { label: `${MAPS_VERB[mode]}: ${pts[0].name} → ${pts[pts.length - 1].name}`, sub: mid.length ? `${mid.length} stop${mid.length === 1 ? "" : "s"} between` : null, url: MAPS_URL + "dir/?" + q };
+  if (!parts.length) {
+    const n = dayNodes(plan, v).find((x) => typeof x.key === "object");
+    return n ? [{ label: n.name, sub: null, url: placeMapUrl((n.key.pin_id && state.pins.find((p) => p.id === n.key.pin_id)) || { ...n, place_name: n.key.place_name, country: countryAt(n.lat, n.lng) }) }] : [];
+  }
+  return parts.map(({ mode, verb, sub, pts }) => {
+    const mid = pts.slice(1, -1), a = pts[0], b = pts[pts.length - 1], label = `${verb}: ${a.name} → ${b.name}`;
+    if (!mode) return { label, sub: [sub, "not in Google Maps"].filter(Boolean).join(" · "), url: null };
+    return { label, sub: mid.length ? `${mid.length} stop${mid.length === 1 ? "" : "s"} between` : sub, url: routeMapUrl(pts, mode) };
   });
 }
 const mapsLink = (url, ...inside) => h("a", { class: "btn", href: url, target: "_blank", rel: "noopener noreferrer" }, ...inside);
 function dayMapsBtn(plan, v) {
   const phone = !!window.matchMedia && matchMedia("(pointer: coarse)").matches, links = dayMapLinks(plan, v, phone ? MAPS_VIA_PHONE : MAPS_VIA);
-  if (!links.length) return null;
+  if (!links.some((l) => l.url)) return null;
   const inside = ["Open day in Google Maps", icon("external")];
   return h("div", { class: "actions" }, links.length === 1 ? mapsLink(links[0].url, ...inside)
-    : h("button", { class: "btn", type: "button", "aria-haspopup": "dialog", onclick: (ev) => openActs(ev.currentTarget, "Open in Google Maps", links.map((l) => ({ label: l.label, sub: l.sub, icon: "external", href: l.url }))) }, ...inside));
+    : h("button", { class: "btn", type: "button", "aria-haspopup": "dialog", onclick: (ev) => openActs(ev.currentTarget, "Open in Google Maps", links.map((l) => ({ label: l.label, sub: l.sub, icon: l.url ? "external" : null, href: l.url, off: !l.url }))) }, ...inside));
 }
 
 // ---------- Plan on the map ----------

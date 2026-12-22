@@ -118,7 +118,9 @@ map opens there.
   ("📍 Saved place"); places Claude added show as dashed diamonds on the map.
 - **Google Maps**: **Open day in Google Maps** under a day's schedule opens its stops in order, ready to navigate; a place's card
   and its ⋯ menu open that one place. A link has one travel mode and few stops (fewer on a phone), so some days give a short
-  list of links. Flights and ferries have none. Google sees the places only when you open a link.
+  list of links, one for each bus or train ride. Flights and ferries are in that list without a link. Every stop has its name and its spot (a saved
+  café, hotel or activity whose spot is only an estimate is looked up by name); the way
+  between a town's middle and a place in that town is left out unless you planned it, since the map doesn't know your hotel. Google sees the places only when you open a link.
 - **Dates and places**: a new trip first asks for its first and last day, where it starts and ends (a saved place, or
   at the computer any town) and how you get around; change them later with **✎ Dates and places**.
 - **Route**: the stops in order with the travel between them, nights used against nights available. The trip's
