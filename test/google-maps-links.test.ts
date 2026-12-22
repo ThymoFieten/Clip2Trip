@@ -18,7 +18,7 @@ async function setup(items: any[], travel: any[] = [], transport = 'car') {
   const { page } = await seededPage(s, t.id);
   return (via?: number) => page.dayMapLinks(page.curPlan(), page.curPlan().days[0], via).map((l: any) => {
     const q = new URL(l.url).searchParams;
-    return { label: l.label, from: q.get('origin'), to: q.get('destination'), via: q.get('waypoints')?.split('|') ?? [], mode: q.get('travelmode'), url: l.url };
+    return { label: l.label, sub: l.sub, from: q.get('origin'), to: q.get('destination'), via: q.get('waypoints')?.split('|') ?? [], mode: q.get('travelmode'), url: l.url };
   });
 }
 
@@ -27,7 +27,7 @@ test('a driving day is one link: last night, the stops in order, tonight', async
   assert.equal(more.length, 0);
   assert.ok(l.url.startsWith('https://www.google.com/maps/dir/?api=1&'));
   assert.deepEqual([l.from, l.via, l.to, l.mode], ['-37,175', ['-37.1,175', '-37.2,175'], '-39,175', 'driving']);
-  assert.equal(l.label, 'Drive: Start → Night (2 stops between)');
+  assert.deepEqual([l.label, l.sub], ['Drive: Start → Night', '2 stops between']);
 });
 
 test('more stops than a link takes: the next link goes on where the last one ended', async () => {

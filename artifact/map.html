@@ -176,7 +176,7 @@ svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none;
 .pop .grp { padding: 10px 10px 4px; font-size: var(--fs-cap); font-weight: 600; color: var(--muted); }
 .pop .grp:first-child { padding-top: 4px; } .pop [role="group"] + [role="group"] > .grp { padding-top: 10px; }
 .pop .sep { height: 1px; background: var(--line); margin: 6px 4px; }
-.mi { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 44px; padding: 6px 10px; border: 0; border-radius: var(--r-sm); background: none;
+.mi { text-decoration: none; display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 44px; padding: 6px 10px; border: 0; border-radius: var(--r-sm); background: none;
   cursor: pointer; text-align: left; color: var(--fg); font-size: var(--fs-body); }
 .mi:hover, .mi:focus-visible { background: var(--surface-2); outline: none; }
 .mi .grow { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
@@ -1057,7 +1057,7 @@ function normPin(p) {
 // What went wrong since this page opened (Settings → Map status), newest last; the same problem in a row counts up.
 // Copy report puts these together with the server's own log (server_info) for an issue or a chat.
 const API = 3; // the server this page was made for (lib/local/map-api.ts API)
-const PAGE_BUILD = "2026-12-22.3"; // bump when publishing, so a report says which page it came from
+const PAGE_BUILD = "2026-12-22.4"; // bump when publishing, so a report says which page it came from
 // Kept in this browser for a day, so a report made after the page reloaded still has what went wrong in the run.
 const LS_PROBLEMS = "clip2trip.problems";
 const problems = (window.__clip2tripProblems = (() => {
@@ -3010,6 +3010,7 @@ function renderChips() {
 // ---- Menus (scope, place, filter): a popover under the button, a bottom sheet on a phone ----
 const menu = { kind: null, anchor: null, q: "", title: null, items: [] };
 // A small action menu (the ⋯ of a day item, a stop or a place; the area picker): items = [{label, icon, sub, danger, checked, run}].
+// items: {label, icon, run} or {label, icon, href}: another site opens through a real link (claude.ai blocks window.open).
 function openActs(anchor, title, items) {
   if (menu.kind === "acts" && menu.anchor === anchor) { closeMenu(); return; }
   closeMenu(true);
@@ -3042,7 +3043,7 @@ function placeMenu() {
   pop.style.top = Math.round(r.bottom + 8) + "px";
 }
 const chk = () => { const s = icon("check"); s.setAttribute("class", "ic chk"); return s; };
-const mi = (attrs, ...kids) => h("button", { class: "mi", type: "button", ...attrs }, ...kids);
+const mi = (attrs, ...kids) => (attrs.href ? h("a", { class: "mi", target: "_blank", rel: "noopener noreferrer", ...attrs }, ...kids) : h("button", { class: "mi", type: "button", ...attrs }, ...kids));
 // The popover is a labelled dialog; only real choices sit in its role="menu" list (in labelled groups). The title,
 // the find field, notes and Clear / Done stay outside the list, so a screen reader announces the menu correctly.
 function renderMenu() {
@@ -3090,7 +3091,7 @@ function renderMenu() {
   } else if (menu.kind === "acts") {
     pop.append(h("div", { class: "title", text: menu.title || "Actions" }), list);
     menu.items.forEach((it, i) => list.append(mi({ role: it.checked != null ? "menuitemradio" : "menuitem", "aria-checked": it.checked != null ? String(it.checked) : null, "data-k": "a" + i, class: "mi" + (it.danger ? " danger" : ""),
-      onclick: () => { closeMenu(); Promise.resolve().then(it.run).catch((e) => toast(e && e.code === "plain" ? e.message : "That didn't work. Try again.")); } },
+      href: it.href || null, onclick: () => { if (it.href) { setTimeout(closeMenu, 0); return; } /* a link must still be there to be followed */ closeMenu(); Promise.resolve().then(it.run).catch((e) => toast(e && e.code === "plain" ? e.message : "That didn't work. Try again.")); } },
       it.icon ? h("span", { class: "av all", "aria-hidden": "true" }, icon(it.icon)) : null, h("span", { class: "grow" }, h("span", { text: it.label }), it.sub ? h("small", { text: it.sub }) : null), it.checked != null ? chk() : null)));
   } else if (menu.kind === "filter") {
     const cats = state.filt.cats, { list: catList, count } = viewCategories();
@@ -5794,7 +5795,7 @@ function dayRides(plan, v) {
   }
   return out.filter((x) => x.mode && distanceKm(x.a, x.b) >= NO_LEG_KM);
 }
-// The links that open a day in Google Maps, in order: [{label, url}].
+// The links that open a day in Google Maps, in order: [{label, sub, url}].
 function dayMapLinks(plan, v, via = MAPS_VIA) {
   const parts = [];
   for (const x of dayRides(plan, v)) {
@@ -5805,7 +5806,7 @@ function dayMapLinks(plan, v, via = MAPS_VIA) {
   return parts.map(({ mode, pts }) => {
     const mid = pts.slice(1, -1), q = new URLSearchParams({ api: "1", origin: mapsPt(pts[0]), destination: mapsPt(pts[pts.length - 1]), travelmode: mode });
     if (mid.length) q.set("waypoints", mid.map(mapsPt).join("|"));
-    return { label: `${MAPS_VERB[mode]}: ${pts[0].name} → ${pts[pts.length - 1].name}${mid.length ? ` (${mid.length} stop${mid.length === 1 ? "" : "s"} between)` : ""}`, url: MAPS_URL + "dir/?" + q };
+    return { label: `${MAPS_VERB[mode]}: ${pts[0].name} → ${pts[pts.length - 1].name}`, sub: mid.length ? `${mid.length} stop${mid.length === 1 ? "" : "s"} between` : null, url: MAPS_URL + "dir/?" + q };
   });
 }
 const mapsLink = (url, ...inside) => h("a", { class: "btn", href: url, target: "_blank", rel: "noopener noreferrer" }, ...inside);
@@ -5814,7 +5815,7 @@ function dayMapsBtn(plan, v) {
   if (!links.length) return null;
   const inside = ["Open day in Google Maps", icon("external")];
   return h("div", { class: "actions" }, links.length === 1 ? mapsLink(links[0].url, ...inside)
-    : h("button", { class: "btn", type: "button", "aria-haspopup": "dialog", onclick: (ev) => openActs(ev.currentTarget, "Open in Google Maps", links.map((l) => ({ label: l.label, icon: "external", run: () => window.open(l.url, "_blank", "noopener,noreferrer") }))) }, ...inside));
+    : h("button", { class: "btn", type: "button", "aria-haspopup": "dialog", onclick: (ev) => openActs(ev.currentTarget, "Open in Google Maps", links.map((l) => ({ label: l.label, sub: l.sub, icon: "external", href: l.url }))) }, ...inside));
 }
 
 // ---------- Plan on the map ----------
@@ -6645,8 +6646,8 @@ function scheduleItem(v, it, k, ghost) {
   if (pinId) acts.push({ label: "Place card", icon: "pin", run: () => { state.cardFromPlan = true; openCard(pinId, true); } });
   else if (Number.isFinite(it.lat) && Number.isFinite(it.lng)) acts.push({ label: "Show on map", icon: "pin", run: () => focusPoint([it.lng, it.lat], 4) });
   const spot = pin || (hasPt(it) ? { place_name: it.place_name, lat: it.lat, lng: it.lng, country: countryAt(it.lat, it.lng) } : null);
-  if (spot) acts.push({ label: "Open in Google Maps", icon: "external", run: () => window.open(placeMapUrl(spot), "_blank", "noopener,noreferrer") });
-  if (reel && reel.permalink) acts.push({ label: "Open the reel", icon: "external", run: () => window.open(reel.permalink, "_blank", "noopener,noreferrer") });
+  if (spot) acts.push({ label: "Open in Google Maps", icon: "external", href: placeMapUrl(spot) });
+  if (reel && reel.permalink) acts.push({ label: "Open the reel", icon: "external", href: reel.permalink });
   if (can) {
     if (k > 0) acts.push({ label: "Earlier", icon: "up", run: async () => { await moveItem(v, k, -1); renderPlan(); renderRoute(); timeNewLegs(); } });
     if (k < v.items.length - 1) acts.push({ label: "Later", icon: "down", run: async () => { await moveItem(v, k, 1); renderPlan(); renderRoute(); timeNewLegs(); } });
@@ -7089,7 +7090,7 @@ function renderPlanWish(body, plan) {
     const reel = reelById(p.reel_id), shown = shownPinId(x.id), acts = [];
     if (hasPt(p)) acts.push({ label: "Show on map", icon: "pin", run: () => focusPoint([p.lng, p.lat], 4) });
     if (shown) acts.push({ label: "Place card", icon: "info", run: () => { state.cardFromPlan = true; openCard(shown, true); } });
-    if (reel && reel.permalink) acts.push({ label: "Open the reel", icon: "external", run: () => window.open(reel.permalink, "_blank", "noopener,noreferrer") });
+    if (reel && reel.permalink) acts.push({ label: "Open the reel", icon: "external", href: reel.permalink });
     const ctl = can ? h("div", { class: "mini", role: "group", "aria-label": `Verdict for ${p.place_name}` }, VERDICTS.map((k) =>
       h("button", { type: "button", class: !v && c && c.verdict === k ? "sug" : null, "aria-pressed": String(v === k), title: !v && c && c.verdict === k ? `${aiName()} suggests this` : null,
         onclick: () => { setPick(plan, x.id, v === k ? null : k); queueWishSave(plan); redraw(); } }, VERDICT_BTN[k])))

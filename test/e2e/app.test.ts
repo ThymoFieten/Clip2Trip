@@ -234,6 +234,14 @@ test('the days: draft, ask for a change, accept; one by hand; a booking ticked o
   await btn(desk, 'Add').click();
   await toast(desk, 'Hot Water Beach added to day 2');
   await see(desk, 'Open day in Google Maps');
+  // Another site opens through a real link, also from a menu: claude.ai blocks window.open.
+  await desk.context().route('https://www.google.com/**', (r) => r.fulfill({ body: 'maps' }));
+  await desk.evaluate(() => { window.open = () => { throw new Error('window.open'); }; });
+  await btn(desk, 'More for Hot Water Beach').click();
+  const [opened] = await Promise.all([desk.context().waitForEvent('page'), desk.locator('#pop').getByText('Open in Google Maps').click()]);
+  assert.match(opened.url(), /google\.com\/maps\/search\/\?api=1&query=-36\.\d+%2C17\d\.\d+/); // moved by hand above: that exact spot
+  await opened.close();
+  await desk.locator('#pop').waitFor({ state: 'hidden' });
   await btn(desk, 'All days').click();
   await btn(desk, /^Bookings/).click();
   await panel(desk).getByLabel('Not booked yet: Walk to the cove').click(); // the row moves under Booked with another label
