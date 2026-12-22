@@ -16,11 +16,14 @@ Do this in the Instagram app on a phone; the last setting isn't on the website.
 
 1. Create a new Instagram account for the bot. Keep it **public**.
 2. Settings → **Account type and tools** → **Switch to professional account**. Creator or Business, both work.
-3. Settings → **Messages and story replies** → **Message controls**: let **Everyone** send message requests, or your friends
-   can't reach the bot.
+3. Settings → **Messages and story replies** → **Message controls** (called **Message requests** in some versions). Check two
+   things there:
+   - Under **Connected tools**, turn on **Allow access to messages**. Without it no app can read them.
+   - Under **Who can send you message requests**, pick **Everyone**. Otherwise your friends can't reach the bot.
 
-   <img src="images/meta/messages.jpg" alt="Message requests: Everyone is picked" width="420">
-4. On the same screen: **Connected tools** → turn on **Allow access to messages**. Without this no app can read them.
+   <img src="images/meta/messages.jpg" alt="Instagram on a phone, in Dutch: Allow access to messages is on, and Everyone can send message requests" width="320">
+
+   (The picture is from a phone in Dutch; the order is the same.)
 
 ## 2. A Facebook Page, linked to the bot
 
@@ -109,7 +112,7 @@ A token is the bot's login. Treat it like a password: paste it only into Meta's 
 | no Facebook Page came with this token | generate again and tick the bot's Page |
 | the Page has no Instagram account linked | steps 2.3 and 2.4; also tick the Instagram account when Facebook asks what to share |
 | this token stops within hours | you pasted the first token; extend it (steps 4.5 and 4.6) |
-| Instagram does not let apps read the messages | step 1.4 |
+| Instagram does not let apps read the messages | step 1.3 |
 
 ## An older Meta app
 
