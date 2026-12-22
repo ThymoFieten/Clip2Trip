@@ -101,8 +101,9 @@ Pick the trip in the map's first chip row, then **🗓 Plan** (second row) or **
 Trips and plans live in the map page's own storage on claude.ai, not in `data/pglite`: the tab is the same, live, on
 every device, also a phone with the computer off. The computer copies the pins into that storage after each load
 and pin change, so a phone shows the map too (pins change only at the computer; Settings → Show map on phone switches this off). While the map is open at the computer it also copies
-the base map around the pins (towns and main roads, no small streets), so keep it open a few minutes the first time. Only the map's owner changes trips
-and plans; everyone else who opens the link (signed in) sees them, pins included. Claude's work runs on the viewer's
+the base map around the pins (towns and main roads, no small streets), so keep it open a few minutes the first time. The owner and
+anyone invited as an Editor change trips and plans; everyone else you share the map with sees them, pins included
+([who can do what](publish-artifact.md)). Claude's work runs on the viewer's
 Claude plan through the map; the computer only times the travel.
 
 Travel times come from free open services, no key needed: OSRM for driving, taxi, walking and cycling (cached in

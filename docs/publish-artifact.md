@@ -10,8 +10,9 @@ computer where `npm run setup` has registered that server (see [local-app.md](lo
      misses every place that is only shown on screen. It runs only when you press a button in the map, and it is billed
      to the viewer's Claude plan.
    - `mcp`, server `host:clip2trip`, tools `load_map`, `reel_frames`, `save_changes`, `pull`, `geocode`, `travel_time`, `route_line`, `suggest_places`, `map_files` and `server_info`.
-   - `db` (reading: anyone who can view; writing: only you) and `user`: trips and plans, and the copy of the places for
-     your phone, live in the page's own storage.
+   - `db` and `user`: trips and plans, and the copy of the places for your phone, live in the page's own storage. Declare
+     `db` with these rules, so Editors change trips and nothing else:
+     `{rules: [{path: "", read: "view", write: "owner"}, {path: "trips", write: "admin"}, {path: "locks", write: "admin"}]}`
 3. Open the artifact link in the desktop app and press **Update**.
 
 The desktop app asks you to confirm each call to a tool that can write (`save_changes`, `pull`). Reads
@@ -21,7 +22,19 @@ The map needs a server from 2026-12-14 or later: an older one gets "Your Clip2Tr
 
 **Who can see what.** The artifact is private until you share its link. Whoever can open it, then also sees the copy in
 its storage: your trips, and unless you switch off Settings → **Show map on phone**, all places with their captions, notes
-and reel links, and the first names of everyone on the map. Tell the friends who join, and share the link with them only.
+and reel links, and the first names of everyone on the map. Tell the friends who join, and invite them by email instead of making the page public.
+
+**Planning together.** The share menu's level decides what someone can do:
+
+| Level | Trips and plans | Pins and new reels |
+|---|---|---|
+| Viewer | looks | looks |
+| Editor | makes, changes and deletes them | looks |
+| You | everything | everything, at your computer |
+
+Editor also lets someone publish a new version of the page itself, so give it only to people you trust. The levels hold for
+the whole page: there is no way to share one trip and hide another. AI drafts run on the Claude plan of whoever presses
+the button, and travel times stay estimates until you open that trip at your computer.
 
 After you change `map.html`, publish it again as a new version of the same artifact, so the link stays the same.
 

@@ -979,7 +979,7 @@ const state = {
   selected: null, panel: null, placing: null, moving: null, job: null,
   loadError: null, loading: false, lastJob: null, updating: null,
   plan: null, planError: null, planUi: null, cardFromPlan: false, // the current trip's itinerary (Plan tab)
-  db: null, realDb: null, tripDocs: null, planReadOnly: false, // trips + plans live in the page's storage (db); mock mode uses an in-memory copy
+  db: null, realDb: null, tripDocs: null, planReadOnly: false, guest: false, // guest: on someone else's map (viewerOf); trips + plans live in the page's storage (db); mock mode uses an in-memory copy
 };
 const reelById = (id) => state.reels.find((r) => r.id === id);
 const userById = (id) => state.users.find((u) => u.id === id);
@@ -1058,7 +1058,7 @@ function normPin(p) {
 // What went wrong since this page opened (Settings → Map status), newest last; the same problem in a row counts up.
 // Copy report puts these together with the server's own log (server_info) for an issue or a chat.
 const API = 3; // the server this page was made for (lib/local/map-api.ts API)
-const PAGE_BUILD = "2026-12-22.5"; // bump when publishing, so a report says which page it came from
+const PAGE_BUILD = "2026-12-22.6"; // bump when publishing, so a report says which page it came from
 // Kept in this browser for a day, so a report made after the page reloaded still has what went wrong in the run.
 const LS_PROBLEMS = "clip2trip.problems";
 const problems = (window.__clip2tripProblems = (() => {
@@ -3121,11 +3121,11 @@ function renderEmpty() {
     el.append(h("h2", { text: "Couldn't load your places" }), h("p", { text: mcpCopy(state.loadError) }),
       h("div", { class: "actions" }, h("button", { class: "btn primary", type: "button", onclick: () => loadData() }, "Try again"), h("button", { class: "btn", type: "button", onclick: () => openPanel("settings") }, "Settings")));
   } else if (state.mode === "cloud" && !state.loading && state.phoneOff && state.host !== "late" && !state.pins.length) {
-    el.append(logo(), h("h2", { text: state.planReadOnly ? "No places to see right now" : "Show map on phone is off" }),
-      h("p", { text: state.planReadOnly ? "The owner of this map has switched off sharing its places." : "Turn it on in the map's Settings on your computer to see your places here." }));
+    el.append(logo(), h("h2", { text: state.guest || state.planReadOnly ? "No places to see right now" : "Show map on phone is off" }),
+      h("p", { text: state.guest || state.planReadOnly ? "The owner of this map has switched off sharing its places." : "Turn it on in the map's Settings on your computer to see your places here." }));
   } else if (state.mode === "cloud" && !state.loading && !state.pins.length && !state.trips.length) {
     el.append(h("h2", { text: state.host === "late" ? "Your computer isn't connected" : "No places here yet" }),
-      h("p", { text: state.host === "late" ? mcpCopy({ code: "server_not_connected" }) : "Open the map once on your computer: it copies your places here." }));
+      h("p", { text: state.host === "late" ? mcpCopy({ code: "server_not_connected" }) : state.guest ? "They appear once the owner opens the map on their computer." : "Open the map once on your computer: it copies your places here." }));
     if (state.host === "late") el.append(h("div", { class: "actions" }, h("button", { class: "btn primary", type: "button", onclick: tryHost }, "Try again")));
   } else show = false;
   el.hidden = !show;
@@ -3316,7 +3316,7 @@ function renderCard() {
     body.append(h("div", { class: "note-box warn" }, h("b", { text: `${aiName()} wasn't sure about this spot` }),
       reel && reel.error ? h("p", { text: reel.error }) : null,
       sibs.length > 1 ? h("p", { text: `"Looks right" confirms all ${sibs.length} guesses. Delete wrong ones first.` }) : null,
-      state.mode === "cloud" ? h("p", { text: "Confirm or move it on your computer." }) : h("div", { class: "actions" }, h("button", { class: "btn primary small", type: "button", onclick: (ev) => busy(ev.currentTarget, async () => { await opAcceptHint(pin); toast("Marked as right."); renderAll(); }) }, "Looks right"),
+      state.mode === "cloud" ? h("p", { text: state.guest ? "Only the map's owner can confirm or move it." : "Confirm or move it on your computer." }) : h("div", { class: "actions" }, h("button", { class: "btn primary small", type: "button", onclick: (ev) => busy(ev.currentTarget, async () => { await opAcceptHint(pin); toast("Marked as right."); renderAll(); }) }, "Looks right"),
         h("button", { class: "btn small", type: "button", onclick: () => startMove(pin) }, "Move pin"))));
   }
   if (thinMedia(reel) && reel.status !== "processing") {
@@ -3766,12 +3766,24 @@ function backToPlan() { openPanel("plan"); }
 //   pins/<CC>-<k>          the computer's pins, per country in chunks under 256 KB (for phones)
 //   map/people, map/pins (hashes of what was copied); map/moved is left from the one-time move of the computer's trips
 //   locks/<trip id>: empty; who is saving that trip right now (changeDoc)
-// Only the owner writes (declared rule); friends read. Every plan save goes through changeDoc, so a change made on
+// The owner writes everything; an Editor (share menu) only trips/ and locks/; everyone else reads. The page's declared rules
+// say the same (docs/publish-artifact.md). Every plan save goes through changeDoc, so a change made on
 // another device meanwhile is never overwritten. Day items keep their place's name and point: a deleted pin leaves
 // the item where it was.
 const dayPath = (tripId, n) => `trips/${tripId}/days/d${Number(n) | 0}`;
 const clone = (v) => JSON.parse(JSON.stringify(v ?? null));
 const canPlan = () => !!state.db && !state.planReadOnly;
+// Who is looking (test/map-viewer.test.ts): the owner, an Editor (plans too) or a viewer (looks). A `guest` is on someone
+// else's map: it works from the copy in storage and never asks a Clip2Trip server, because one on their computer is their
+// own, and its pins would replace the owner's in this storage.
+async function viewerOf(user) {
+  if (!user || typeof user.isOwner !== "function") return { guest: false, readOnly: false };
+  const ask = async (name, other) => { try { return typeof user[name] === "function" ? await user[name]() : other; } catch { return other; } };
+  if ((await ask("isOwner", true)) !== false) return { guest: false, readOnly: false };
+  const editor = (await ask("canEdit", false)) === true;
+  return { guest: editor || !!(await ask("id", null)), readOnly: !editor };
+}
+const pinComputer = () => (state.guest ? "the owner's computer" : "your computer");
 // A save refused because the document changed on another device meanwhile (never a silent overwrite).
 const conflictErr = (message) => ({ code: "plain", conflict: true, message });
 async function dbTry(fn) {
@@ -3818,7 +3830,7 @@ async function borrowTrip(id) {
 }
 function needPlanner() {
   if (!state.db) throw { code: "plain", message: "Trips need this page's storage, which isn't available in this view." };
-  if (state.planReadOnly) throw { code: "plain", message: "Only the map's owner changes trips." };
+  if (state.planReadOnly) throw { code: "plain", message: "Only the map's owner and its editors change trips." };
 }
 // A whole plan from its documents (the page works on a flat list of day variants).
 function planFromDocs(t, dayDocs) {
@@ -3902,6 +3914,14 @@ function stopWatches() {
 function whenNotTyping(run) {
   const a = document.activeElement;
   if (!a || !$("panel").contains(a) || !a.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="range"])')) { run(); return; }
+  // "Add something" keeps the cursor after each item. With nothing filled in there, someone else's change shows at once.
+  const fold = a.closest(".addfold");
+  if (fold && ![...fold.querySelectorAll("input")].some((i) => i.value || i.validity.badInput) && !fold.querySelector('[aria-pressed="true"]')) {
+    const label = a.getAttribute("aria-label"); run();
+    const again = $("panel").querySelector(`.addfold [aria-label="${CSS.escape(label)}"]`);
+    if (again && again !== document.activeElement) again.focus({ preventScroll: true });
+    return;
+  }
   a.addEventListener("blur", () => setTimeout(() => whenNotTyping(run), 300), { once: true });
 }
 function watchTrips() {
@@ -6028,7 +6048,7 @@ function renderPlanNotices(body, plan) {
   if (canPlan() && state.mode === "cloud" && !state.awayHidden) {
     const est = estTravelMin(plan);
     body.append(h("section", { class: "next", "aria-label": "Away from the computer" }, h("span", { class: "ico", "aria-hidden": "true" }, icon("info")),
-      h("span", { class: "k" }, h("b", { text: "Travel times are estimates" }), h("small", { text: "Marked ~ until the map opens on your computer" + (est ? ` (~${fmtDur(est)} estimated)` : "") + "." })),
+      h("span", { class: "k" }, h("b", { text: "Travel times are estimates" }), h("small", { text: `Marked ~ until the map opens on ${pinComputer()}` + (est ? ` (~${fmtDur(est)} estimated)` : "") + "." })),
       h("button", { class: "btn small", type: "button", onclick: () => { state.awayHidden = true; renderPlan(); } }, "OK")));
   }
 }
@@ -7324,7 +7344,7 @@ function renderSettings() {
   $("panelEyebrow").textContent = "Settings";
   const source = { sql: onPhone() ? "Your computer" : "This computer", mock: "Sample data", cloud: "Saved copy", none: "Not connected", pending: "Connecting…" }[state.mode];
   const data = h("div", { class: "group" },
-    row("Places", state.mode === "cloud" ? (state.pinCopyAt ? `Copied from your computer on ${fmtDay(new Date(state.pinCopyAt).toISOString().slice(0, 10))}. ` : "") + "Pins change only there" : null, h("span", { class: "v", text: source }),
+    row("Places", state.mode === "cloud" ? (state.pinCopyAt ? `Copied from ${pinComputer()} on ${fmtDay(new Date(state.pinCopyAt).toISOString().slice(0, 10))}. ` : "") + "Pins change only there" : null, h("span", { class: "v", text: source }),
       h("button", { class: "btn small", type: "button", onclick: () => (state.host === "late" ? tryHost() : loadData()) }, state.host === "late" ? "Connect" : "Reload")));
   if (MOCK) {
     const cb = h("input", { id: "mockMode", class: "switch", type: "checkbox", role: "switch", checked: state.mode === "mock", "aria-label": "Use sample data" });
@@ -7773,9 +7793,9 @@ if (state.mode === "mock") loadData();
   const c = window.claude;
   const use = (name) => (c && typeof c.use === "function" ? Promise.resolve(c.use(name)).catch(() => null) : Promise.resolve(null));
   const [mcp, sample, db, user] = await Promise.all([use("mcp"), use("sample"), use("db"), use("user")]);
-  state.mcp = patientMcp(mcp); state.sample = sample || null; state.realDb = db || null;
-  // Only the owner changes trips (the storage rule says so too); others look.
-  if (user && typeof user.isOwner === "function") { try { state.planReadOnly = (await user.isOwner()) === false; } catch { state.planReadOnly = false; } }
+  const who = await viewerOf(user);
+  state.guest = who.guest; state.planReadOnly = who.readOnly;
+  state.mcp = who.guest ? null : patientMcp(mcp); state.sample = sample || null; state.realDb = db || null;
   if (state.sample && typeof state.sample.limits === "function") {
     try { state.sampleLimits = await state.sample.limits(); } catch { state.sampleLimits = null; }
   }

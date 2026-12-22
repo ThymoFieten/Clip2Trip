@@ -55,7 +55,7 @@ export interface World {
   store<T>(fn: (s: Store) => Promise<T>): Promise<T>;
   /** A fresh browser profile on the map. `phone`: 390×844 touch, in claude.ai's app, where the computer is out of reach. */
   /** `at`: another address than npm start's own (the phone link). */
-  open(o?: { phone?: boolean; host?: 'up' | 'never' | 'late' | 'off'; dark?: boolean; at?: string; /** false: no click gate (npm start) */ gate?: boolean }): Promise<Page>;
+  open(o?: { phone?: boolean; host?: 'up' | 'never' | 'late' | 'off'; dark?: boolean; at?: string; /** Someone the owner shared the map with, who runs a Clip2Trip server of their own. */ as?: 'editor' | 'viewer'; /** false: no click gate (npm start) */ gate?: boolean }): Promise<Page>;
   close(): Promise<void>;
 }
 
@@ -138,7 +138,7 @@ export async function startWorld(): Promise<World> {
     },
     say: (from, words) => tg.add(text(mid++, from, now(), words)),
     store: (fn) => bot.shared.use(fn),
-    async open({ phone = false, at = web.url, host = phone && at === web.url ? 'never' : 'up', dark = false, gate = true } = {}) {
+    async open({ phone = false, at = web.url, host = phone && at === web.url ? 'never' : 'up', dark = false, gate = true, as } = {}) {
       const ctx = await browser.newContext({
         viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 800 }, hasTouch: phone, isMobile: phone, colorScheme: dark ? 'dark' : 'light', reducedMotion: 'reduce',
       });
@@ -157,7 +157,20 @@ export async function startWorld(): Promise<World> {
       }`);
       // claude.ai: the storage is the same on every device, the computer's tools are declared everywhere, but a phone
       // refuses each call, and the desktop app does too until its local servers are up. Texts as seen in the apps.
-      if (host !== 'up') await page.addInitScript(`
+      if (as) await page.addInitScript(`
+        // The storage refuses what the declared rules don't allow this person (docs/publish-artifact.md), as claude.ai does.
+        let rt; const seen = (window.__guest = { tools: [], refused: [] });
+        const runtime = () => (rt ??= createStandalone(window.__CLIP2TRIP__));
+        const may = (path) => ${as === 'editor'} && /^(trips|locks)\\//.test(path);
+        const guard = (ref) => new Proxy(ref, { get: (t, k) => {
+          if (k === "doc" || k === "collection") return (p) => guard(t[k](p));
+          if (["set", "swap", "update", "delete"].includes(k) && t[k] && !may(t.path)) return async () => { seen.refused.push(t.path); throw { code: "invalid_argument", message: "refused by the rules" }; };
+          return typeof t[k] === "function" ? t[k].bind(t) : t[k];
+        } });
+        const callTool = async (...a) => { seen.tools.push(a[1]); return runtime().mcp.callTool(...a); };
+        const user = { isOwner: async () => false, canEdit: async () => ${as === 'editor'}, id: async () => "u_guest" };
+        window.claude = { use: async (n) => (n === "mcp" ? { callTool } : n === "user" ? user : n === "db" ? guard(runtime().db) : runtime()[n] ?? null) };`);
+      else if (host !== 'up') await page.addInitScript(`
         let rt, refused = 0;
         const runtime = () => (rt ??= createStandalone(window.__CLIP2TRIP__));
         const callTool = async (...a) => {
