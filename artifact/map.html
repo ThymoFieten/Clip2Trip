@@ -1057,7 +1057,7 @@ function normPin(p) {
 // What went wrong since this page opened (Settings → Map status), newest last; the same problem in a row counts up.
 // Copy report puts these together with the server's own log (server_info) for an issue or a chat.
 const API = 3; // the server this page was made for (lib/local/map-api.ts API)
-const PAGE_BUILD = "2026-12-22.1"; // bump when publishing, so a report says which page it came from
+const PAGE_BUILD = "2026-12-22.2"; // bump when publishing, so a report says which page it came from
 // Kept in this browser for a day, so a report made after the page reloaded still has what went wrong in the run.
 const LS_PROBLEMS = "clip2trip.problems";
 const problems = (window.__clip2tripProblems = (() => {
@@ -3992,7 +3992,16 @@ async function routedLeg(l, mode) {
   }
   return { minutes: Math.round(Number(leg.minutes)), km };
 }
-let estChecking = false;
+let estChecking = false, estAgain = false;
+const legId = (l) => JSON.stringify([l.mode, l.from_pt, l.to_pt]);
+// After a change by hand: time the new legs, once more when the day changed again meanwhile.
+async function timeNewLegs() {
+  if (estChecking) { estAgain = true; return; }
+  let n = 0;
+  do { estAgain = false; n += await checkEstLegs(curPlan()); } while (estAgain);
+  // It can take seconds: by then another panel can be open, or the next item half typed.
+  if (n) { whenNotTyping(() => { if (state.panel === "plan") renderPlan(); }); renderRoute(); }
+}
 async function checkEstLegs(plan) {
   if (estChecking || state.mode !== "sql" || !state.mcp || !plan || !canPlan()) return 0;
   const ok = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng);
@@ -4004,21 +4013,22 @@ async function checkEstLegs(plan) {
   let n = 0;
   try {
     for (const dayNo of byDay.keys()) {
-      const found = new Map(); // "variant index:leg index" -> {minutes, km}
+      const found = new Map(); // "variant index:which leg" -> {minutes, km}
       const vs = plan.days.filter((d) => d.day_no === dayNo);
-      for (const [vi, v] of vs.entries()) for (const [li, l] of v.travel.entries()) {
+      for (const [vi, v] of vs.entries()) for (const l of [...v.travel]) {
         if (!open(l)) continue;
         const r = await routedLeg(l, ROUTED[String(l.mode).toLowerCase()]);
-        if (r) found.set(vi + ":" + li, r);
+        if (r) found.set(vi + ":" + legId(l), r);
       }
       if (!found.size) continue;
       const pr = plan.trip.prefs || {};
       await writeDay(plan, dayNo, (copies) => {
         const was = copies.map((c) => checkDay(c.items, c.travel, dayPrefs(c, pr)));
-        for (const [k, x] of found) {
-          const [vi, li] = k.split(":").map(Number), l = copies[vi].travel[li];
-          l.minutes = x.minutes; if (x.km != null) l.km = x.km; l.est = false;
-        }
+        // By what the leg is, not by its place in the list: the day can have changed while the legs were timed.
+        copies.forEach((c, vi) => c.travel.filter(open).forEach((l) => {
+          const x = found.get(vi + ":" + legId(l));
+          if (x) { l.minutes = x.minutes; if (x.km != null) l.km = x.km; l.est = false; }
+        }));
         // A day that fitted with the estimates but not with the real times gets the re-check badge.
         copies.forEach((c, i) => { const now = checkDay(c.items, c.travel, dayPrefs(c, pr)).filter((w) => !was[i].includes(w)); if (now.length) c.recheck = "With real travel times: " + now[0]; });
       });
@@ -4455,10 +4465,11 @@ function tipsBox(tips) {
   return h("div", { class: "quote" }, h("b", { text: "Tips" }), foldBox("", first, tips));
 }
 const tripNights = (t) => (t.start_date && t.end_date ? Math.round((Date.parse(t.end_date) - Date.parse(t.start_date)) / 86400000) : null);
-// Days grouped by day_no: [{day_no, date, variants: [row, ...]}] (a fork has two variants, A and B).
+// Days grouped by day_no: [{day_no, date, variants: [row, ...]}] (a fork has two variants, A and B). The date follows from
+// the trip's first day, never from the date stored with the day: that one is as old as the day's last save.
 function planDays(plan) {
   const map = new Map();
-  for (const d of plan.days) { if (!map.has(d.day_no)) map.set(d.day_no, { day_no: d.day_no, date: d.date, variants: [] }); map.get(d.day_no).variants.push(d); }
+  for (const d of plan.days) { if (!map.has(d.day_no)) map.set(d.day_no, { day_no: d.day_no, date: dayDate(plan, d.day_no), variants: [] }); map.get(d.day_no).variants.push(d); }
   return [...map.values()].sort((a, b) => a.day_no - b.day_no);
 }
 const stopById = (plan, id) => plan.stops.find((s) => s.id === id) || null;
@@ -4492,6 +4503,52 @@ function swapTimes(first, second) {
   const gap = Math.max(0, b - (a + (first.minutes || 0)));
   return [fmtMin(a + (second.minutes || 0) + gap), fmtMin(a)];
 }
+// Travel after a change by hand. A day's way runs from last night's stop past its places to tonight's stop (or the trip's
+// end); its legs belong to the two points they join. dayLegs reads that before the change, relinkDay puts it right after:
+// legs whose two points still follow each other stay, the others make way for an estimate (timed at the computer after).
+// A booked or timetabled ride is never replaced: then the day's travel stays as it was and the day asks for a look.
+const TRAVEL_CHECK = "The travel around your change was left as it was (a booked or timetabled ride, or one from an unknown spot): check that it still fits.";
+const WALK_KM = 1.2, NO_LEG_KM = 0.15;
+function dayNodes(plan, v) {
+  const s = startOfDay(plan, v.day_no), nights = tripNights(plan.trip);
+  const e = stopById(plan, v.stop_id) || (nights != null && v.day_no === nights + 1 ? plan.trip.end_place : null);
+  const node = (key, p, name) => (hasPt(p) ? { key, name, lat: p.lat, lng: p.lng } : null);
+  return [node("start", s, s && (s.place_name || s.name)),
+    ...v.items.map((it) => node(it, (it.pin_id && state.pins.find((p) => p.id === it.pin_id)) || it, it.place_name || it.title)),
+    node("end", e, e && (e.place_name || e.name))].filter(Boolean);
+}
+const nodePairs = (nodes) => nodes.slice(1).map((b, i) => ({ a: nodes[i], b, legs: [] }));
+const samePair = (x, y) => x.a.key === y.a.key && x.b.key === y.b.key;
+function dayLegs(plan, v) {
+  const nodes = dayNodes(plan, v), pairs = nodePairs(nodes), loose = []; // loose: legs before the first or after the last known point
+  let at = nodes.length && nodes[0].key === "start" ? 0 : -1;
+  for (const e of dayTimeline(plan, v)) {
+    if (e.item) { const i = nodes.findIndex((n) => n.key === e.item); if (i >= 0) at = i; continue; }
+    const exact = pairs.map((p, i) => i).filter((i) => samePt(e.leg.from_pt, pairs[i].a) && samePt(e.leg.to_pt, pairs[i].b)).sort((x, y) => Math.abs(x - at) - Math.abs(y - at))[0];
+    const p = pairs[exact ?? at];
+    if (p) p.legs.push(e.leg); else loose.push({ leg: e.leg, last: at >= 0 });
+  }
+  return { nodes, pairs, loose };
+}
+const legKind = (l) => { const m = String(l.mode || "").toLowerCase(); return ROUTED[m] || (m === "transit" ? m : null); };
+const fixedLeg = (l) => l.booked || l.book_ahead || !!l.line || !legKind(l); // no kind: a flight, a ferry
+function handLeg(a, b, mode) {
+  const km = distanceKm(a, b);
+  if (km < NO_LEG_KM) return null;
+  const l = estLeg(a, b, km <= WALK_KM ? "walk" : mode);
+  if (l.mode === "walk") { l.km = Math.round(km * 13) / 10; l.minutes = Math.max(2, Math.round((l.km / LEG_KMH.walk) * 60)); }
+  return { from: a.name, to: b.name, ...l, depart: null, arrive: null, line: null, cost: null, currency: null, book_ahead: false, book_note: null, booked: false };
+}
+function relinkDay(plan, v, was) {
+  const nodes = dayNodes(plan, v), pairs = nodePairs(nodes), bare = !v.travel.length;
+  const gone = was.pairs.filter((x) => !pairs.some((y) => samePair(x, y))), left = gone.flatMap((x) => x.legs);
+  if (!gone.length && pairs.length === was.pairs.length) return; // the way is the same (something without a place, say)
+  const edge = (list, last) => (list.length ? list[last ? list.length - 1 : 0].key : null);
+  if (left.some(fixedLeg) || was.loose.some((x) => edge(nodes, x.last) !== edge(was.nodes, x.last))) { v.recheck = TRAVEL_CHECK; return; }
+  const ride = left.concat(v.travel).map(legKind).find((m) => m && m !== "walk") || legMode(plan.trip.transport);
+  const between = pairs.flatMap((x) => { const old = bare ? null : was.pairs.find((y) => samePair(x, y)); return old ? old.legs : [handLeg(x.a, x.b, ride)].filter(Boolean); });
+  v.travel = [...was.loose.filter((x) => !x.last).map((x) => x.leg), ...between, ...was.loose.filter((x) => x.last).map((x) => x.leg)];
+}
 async function moveItem(variant, idx, dir) {
   const plan = curPlan(), list = variant.items, j = idx + dir;
   if (!plan || j < 0 || j >= list.length) return;
@@ -4499,10 +4556,11 @@ async function moveItem(variant, idx, dir) {
   const [tFirst, tSecond] = swapTimes(list[a], list[b]);
   const k = plan.days.filter((d) => d.day_no === variant.day_no).indexOf(variant);
   await writeDay(plan, variant.day_no, (vs) => {
-    const its = vs[k].items, x = its[a], y = its[b];
+    const its = vs[k].items, x = its[a], y = its[b], was = dayLegs(plan, vs[k]);
     x.start_time = tFirst; y.start_time = tSecond;
     its[a] = y; its[b] = x;
     its.forEach((it, i) => { it.seq = i; });
+    relinkDay(plan, vs[k], was);
   });
 }
 
@@ -5175,7 +5233,7 @@ async function saveFrame(plan, f) {
   if (!!sd !== !!ed) throw { code: "plain", message: "Give both dates, or neither." };
   if (sd && !(Date.parse(ed) > Date.parse(sd))) throw { code: "plain", message: "The last day comes after the first." };
   if (sd && (Date.parse(ed) - Date.parse(sd)) / 86400000 > MAX_TRIP_NIGHTS) throw { code: "plain", message: `A trip has at most ${MAX_TRIP_NIGHTS} nights.` };
-  const planned = plan.days.reduce((m, d) => (d.items.length ? Math.max(m, d.day_no) : m), 0);
+  const planned = plan.days.reduce((m, d) => (d.items.length ? Math.max(m, d.day_no) : m), 0), shifted = !!t.start_date && !!sd && t.start_date !== sd;
   if (sd && planned > (Date.parse(ed) - Date.parse(sd)) / 86400000 + 1) throw { code: "plain", message: `Day ${planned} is already planned; the dates must cover it.` };
   const place = async (q, had) => {
     if (q && typeof q === "object") { // a picked suggestion: its own point, no lookup
@@ -5199,7 +5257,17 @@ async function saveFrame(plan, f) {
   const fresh = tripPlan(body);
   const latest = curPlan(); // another save's snapshot can have replaced the plan meanwhile
   for (const p of latest && latest !== plan && latest.trip.id === t.id ? [plan, latest] : [plan]) Object.assign(p.trip, { start_date: fresh.trip.start_date, end_date: fresh.trip.end_date, start_place: fresh.trip.start_place, end_place: fresh.trip.end_place, transport: fresh.trip.transport, phase: fresh.trip.phase });
+  if (shifted) await recheckDates(latest && latest.trip.id === t.id ? latest : plan);
   return plan.trip;
+}
+// The trip starts on another day: every planned day falls on another date and often another weekday. The plan stays, the
+// day asks for a look. A day that already asks for something else keeps that question.
+async function recheckDates(plan) {
+  for (const n of [...new Set(plan.days.filter((d) => d.items.length).map((d) => d.day_no))]) {
+    try {
+      await writeDay(plan, n, (copies) => { for (const c of copies) { c.date = dayDate(plan, n); if (!c.recheck) c.recheck = "The trip's dates changed, so this day is on another date. Check opening days, bookings and timetables."; } });
+    } catch (e) { console.warn(`Marking day ${n} for a re-check failed`, e); }
+  }
 }
 // ---------- Preferences (no Claude) ----------
 // How the travellers like their days. Defaults follow the pace and driving table, fitted to the transport (driving limits only
@@ -5654,12 +5722,13 @@ async function addItemByHand(plan, dayNo, f) {
   const day = planDays(plan).find((d) => d.day_no === dayNo), shown = day ? shownVariant(day) : null;
   const k = shown ? plan.days.filter((d) => d.day_no === dayNo).indexOf(shown) : 0;
   await writeDay(plan, dayNo, (copies) => {
-    if (!copies[k]) { const st = stopForDay(plan, dayNo); copies.push({ id: uuid4(), date: dayDate(plan, dayNo), branch: null, branch_label: null, stop_id: st ? st.id : null, status: "draft", tips: null, travel: [], items: [] }); }
-    const its = copies[k].items, t = toMin(time);
+    if (!copies[k]) { const st = stopForDay(plan, dayNo); copies.push({ id: uuid4(), day_no: dayNo, date: dayDate(plan, dayNo), branch: null, branch_label: null, stop_id: st ? st.id : null, status: "draft", tips: null, travel: [], items: [] }); }
+    const its = copies[k].items, t = toMin(time), was = dayLegs(plan, copies[k]);
     const at = t == null ? its.length : (() => { const i = its.findIndex((it) => toMin(it.start_time) != null && toMin(it.start_time) > t); return i < 0 ? its.length : i; })();
     its.splice(at, 0, item);
     its.forEach((it, i) => { it.seq = i; });
     delete copies[k].recheck;
+    relinkDay(plan, copies[k], was);
   });
   return item;
 }
@@ -5670,8 +5739,10 @@ async function removeItem(plan, variant, k) {
   await writeDay(plan, variant.day_no, (copies) => {
     const v = copies[vi];
     if (!v || !v.items[k] || v.items[k].title !== title) throw { code: "plain", message: "That day changed meanwhile. Showing the latest plan." };
+    const was = dayLegs(plan, v);
     v.items.splice(k, 1); v.items.forEach((it, i) => { it.seq = i; });
     delete v.recheck;
+    relinkDay(plan, v, was);
   });
   return before;
 }
@@ -6294,7 +6365,7 @@ function dayMeters(v, pr) {
 // by dragging the grip (or its arrow keys); each item's ⋯ menu has the rest.
 function timelineEl(plan, v, line, ghost) {
   const ol = h("ol", { class: "tl" + (ghost ? " ghost" : "") }, line.map((e) => (e.leg ? scheduleLeg(e) : scheduleItem(v, e.item, v.items.indexOf(e.item), ghost))));
-  if (!ghost && canPlan() && v.items.length > 1) dragSort(ol, "li.it", (from, to) => moveItemTo(v, from, to).then(() => { renderPlan(); renderRoute(); }));
+  if (!ghost && canPlan() && v.items.length > 1) dragSort(ol, "li.it", (from, to) => moveItemTo(v, from, to).then(() => { renderPlan(); renderRoute(); timeNewLegs(); }));
   return ol;
 }
 // Claude's draft for the open day: the ask, the rows as Claude writes them, then the draft with Accept / Discard.
@@ -6393,7 +6464,7 @@ function renderStopsHint(body, plan, day, v) {
   const ref = placeRefs(plan), used = new Set(v.items.filter((i) => i.pin_id).map((i) => ref.pin(i.pin_id)));
   const all = placesAlong(plan, n, v), along = all.filter((p) => !used.has(p.id)).slice(0, 5);
   const claude = claudeOn();
-  const add = (p) => (ev) => busy(ev.currentTarget, async () => { await addItemByHand(curPlan(), n, { title: p.name, minutes: null }); toast(`${p.name} added to day ${n}.`); renderPlan(); renderRoute(); renderPins(); });
+  const add = (p) => (ev) => busy(ev.currentTarget, async () => { await addItemByHand(curPlan(), n, { title: p.name, minutes: null }); toast(`${p.name} added to day ${n}.`); renderPlan(); renderRoute(); renderPins(); timeNewLegs(); });
   body.append(h("section", { class: "next", "aria-label": "Mostly a drive" }, h("span", { class: "ico", "aria-hidden": "true" }, icon("car")),
     h("span", { class: "k" }, h("b", { text: "Mostly a drive" }), h("small", { text: `${fmtDur(driveMin(v))} driving, ${busyMin(v) ? fmtDur(busyMin(v)) : "nothing"} besides.` })),
     claude ? h("button", { class: "btn primary small", type: "button", onclick: () => draftDay(n, STOPS_ASK, false) }, [icon("spark"), "Find stops"]) : null));
@@ -6448,7 +6519,7 @@ function renderHandRow(body, plan, n, open) {
     const m = other.hidden ? minutes : parseDuration(other.value);
     if (!other.hidden && other.value.trim() && m == null) throw { code: "plain", message: "Length: e.g. 45, 1h30 or 2.5 h." };
     const it = await addItemByHand(curPlan(), n, { title: title.value, time: time.value, minutes: m });
-    ui.handOpen = true; toast(`${it.title} added to day ${n}.`); renderPlan(); renderRoute(); renderPins(); focusHand(n);
+    ui.handOpen = true; toast(`${it.title} added to day ${n}.`); renderPlan(); renderRoute(); renderPins(); focusHand(n); timeNewLegs();
   });
   title.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); add({ currentTarget: null }); } });
   body.append(h("details", { class: "fold addfold", open: open || ui.handOpen ? true : null, ontoggle: (ev) => { ui.handOpen = ev.currentTarget.open; } },
@@ -6485,6 +6556,8 @@ function dayTimeline(plan, v) {
   for (const leg of v.travel) {
     if (!loose.includes(leg)) { last = out.findIndex((e) => e.leg === leg); continue; }
     let at = itemAt(leg, "from");
+    const goal = itemAt(leg, "to");
+    if (at > goal && goal >= 0 && samePlaceName(leg.from, fromName)) at = -1; // from last night's "Hahei", not from "Lunch in Hahei" later on
     if (at >= 0) at++;
     else if (samePlaceName(leg.to, toName) || (at = itemAt(leg, "to")) < 0) at = last >= 0 ? last + 1 : samePlaceName(leg.from, fromName) ? 0 : samePlaceName(leg.to, toName) ? out.length : 0;
     out.splice(at, 0, { leg, start: null, est: true });
@@ -6521,12 +6594,12 @@ function scheduleItem(v, it, k, ghost) {
   else if (Number.isFinite(it.lat) && Number.isFinite(it.lng)) acts.push({ label: "Show on map", icon: "pin", run: () => focusPoint([it.lng, it.lat], 4) });
   if (reel && reel.permalink) acts.push({ label: "Open the reel", icon: "external", run: () => window.open(reel.permalink, "_blank", "noopener,noreferrer") });
   if (can) {
-    if (k > 0) acts.push({ label: "Earlier", icon: "up", run: async () => { await moveItem(v, k, -1); renderPlan(); renderRoute(); } });
-    if (k < v.items.length - 1) acts.push({ label: "Later", icon: "down", run: async () => { await moveItem(v, k, 1); renderPlan(); renderRoute(); } });
+    if (k > 0) acts.push({ label: "Earlier", icon: "up", run: async () => { await moveItem(v, k, -1); renderPlan(); renderRoute(); timeNewLegs(); } });
+    if (k < v.items.length - 1) acts.push({ label: "Later", icon: "down", run: async () => { await moveItem(v, k, 1); renderPlan(); renderRoute(); timeNewLegs(); } });
     acts.push({ label: "Take out of the day", icon: "x", danger: true, run: async () => {
       const before = await removeItem(curPlan(), v, k);
       undoToast(`“${clip(it.title, 40)}” taken out of day ${v.day_no}.`, () => restoreDay(curPlan(), v.day_no, before));
-      renderPlan(); renderRoute(); renderPins();
+      renderPlan(); renderRoute(); renderPins(); timeNewLegs();
     } });
   }
   return h("li", { class: "it" + (ghost ? " new" : "") + (it.optional ? " optional" : "") },
@@ -6672,12 +6745,13 @@ async function moveItemTo(variant, from, to) {
   if (!plan || from === to || from < 0 || to < 0 || from >= n || to >= n) return;
   const k = plan.days.filter((d) => d.day_no === variant.day_no).indexOf(variant);
   await writeDay(plan, variant.day_no, (vs) => {
-    const its = vs[k].items, dir = to > from ? 1 : -1;
+    const its = vs[k].items, dir = to > from ? 1 : -1, was = dayLegs(plan, vs[k]);
     for (let i = from; i !== to; i += dir) {
       const a = Math.min(i, i + dir), b = Math.max(i, i + dir), [tFirst, tSecond] = swapTimes(its[a], its[b]), x = its[a], y = its[b];
       x.start_time = tFirst; y.start_time = tSecond; its[a] = y; its[b] = x;
     }
     its.forEach((it, i) => { it.seq = i; });
+    relinkDay(plan, vs[k], was);
   });
 }
 const LEG_LABEL = { drive: "drive", transit: "public transport", bike: "bike", walk: "walk", flight: "flight" };
