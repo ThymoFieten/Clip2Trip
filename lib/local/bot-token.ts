@@ -1,7 +1,11 @@
-/** The Instagram bot's 60-day token: read from .env, refreshed when due, and the warnings about it. */
+/**
+ * The Instagram bot's token: read from .env, refreshed when due, and the warnings about it. An Instagram token lasts 60
+ * days and is refreshed here; a Page token (new Meta apps) has no end date, but Meta names a date to log in again by.
+ */
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import { tokenDaysLeft as daysLeft } from './diag.js';
+import { isPageToken } from './instagram.js';
 import { needsRefresh, refreshToken, saveToken } from './token.js';
 import { setting } from './legacy.js';
 import { errMsg } from './util.js';
@@ -27,14 +31,14 @@ export const tokenDaysLeft = (now = Date.now()): number | null => daysLeft(proce
 const TOKEN_WARN_DAYS = 14;
 
 export const TOKEN_DEAD =
-  "The bot's Instagram login has run out. In the Clip2Trip folder run `npm run ig-login` (log in as the bot), then press Update again.";
+  "The bot's Instagram login has run out. In the Clip2Trip folder run `npm run ig-login`, then press Update again.";
 
 /** The bot token, refreshed (and saved to .env) when it has under 50 days left. */
 export async function botToken(log: (l: string) => void = console.error): Promise<string> {
   reloadToken();
   const t = process.env.IG_ACCESS_TOKEN?.trim();
   if (!t) throw new Error(setting('NO_LOGIN') || 'No bot token yet. Run `npm run setup` in the Clip2Trip folder: it connects the bot.');
-  if (!needsRefresh(process.env.IG_TOKEN_EXPIRES)) return t;
+  if (isPageToken(t) || !needsRefresh(process.env.IG_TOKEN_EXPIRES)) return t; // past its date a Page token may still work: try
   const left = tokenDaysLeft();
   if (left !== null && left < 0) throw new Error(TOKEN_DEAD);
   try {
@@ -54,5 +58,9 @@ export async function botToken(log: (l: string) => void = console.error): Promis
 export function tokenWarning(now = Date.now()): string | null {
   const left = tokenDaysLeft(now);
   if (left === null || left >= TOKEN_WARN_DAYS) return null;
+  if (isPageToken(process.env.IG_ACCESS_TOKEN)) {
+    const when = left < 0 ? 'has passed' : left === 0 ? 'is today' : `is in ${left} day${left === 1 ? '' : 's'}`;
+    return `Meta wants you to renew the bot's Instagram login every 90 days, and that date ${when}. Run \`npm run ig-login\` in the Clip2Trip folder.`;
+  }
   return `The bot's Instagram login runs out in ${Math.max(0, left)} day${left === 1 ? '' : 's'} and could not be renewed. Run \`npm run ig-login\` in the Clip2Trip folder.`;
 }

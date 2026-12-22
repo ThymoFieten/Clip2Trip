@@ -6,7 +6,7 @@
  */
 import { botToken, TOKEN_DEAD } from '../bot-token.js';
 import { JOIN_WELCOME, joinAsk, joinNamed, POST_REPLY, parseTime, REPLY_WINDOW_MS, toDm, type ApiMessage } from '../inbox.js';
-import { GraphClient, GraphError, sendText } from '../instagram.js';
+import { botAccount, GraphClient, GraphError, sendText } from '../instagram.js';
 import { botNameKey, type Channel, type ChannelDef, type Incoming } from './channel.js';
 
 export interface InboxApi {
@@ -34,10 +34,7 @@ const MAX_CHAT_PAGES = 20;
 
 export function graphInbox(g: GraphClient): InboxApi {
   return {
-    async me() {
-      const me = await g.get<{ id?: string; user_id?: string; username?: string }>('me', { fields: 'user_id,username' });
-      return { ids: [me.user_id, me.id].filter((x): x is string => !!x).map(String), username: me.username ?? null };
-    },
+    me: () => botAccount(g),
     async conversations() {
       // Page through every chat (newest first), not only the first 50.
       const out: { id: string; updated_time?: string }[] = [];
@@ -98,6 +95,7 @@ export function instagramChannel(api: InboxApi): Channel {
       const me = !marks.botIds ? await api.me() : marks.botName ? null : await api.me().catch(() => null);
       const botIds = marks.botIds ?? me!.ids.join(',');
       const bot = new Set(botIds.split(',').filter(Boolean));
+      const botName = marks.botName ?? me?.username ?? null;
 
       // 2. Instagram: the messages of every changed chat, oldest first, all stored as one batch.
       const chats: { conv: { id: string; updated_time?: string }; msgs: ApiMessage[]; cut: boolean; from: number }[] = [];
@@ -107,7 +105,7 @@ export function instagramChannel(api: InboxApi): Channel {
         if (conv.updated_time && seen === conv.updated_time) continue;
         const { list: msgs, cut } = await api.messages(conv.id, seen);
         chats.push({ conv, msgs, cut, from: items.length });
-        for (const m of [...msgs].reverse()) items.push({ id: String(m.id), raw: m, dm: () => toDm(m, bot) });
+        for (const m of [...msgs].reverse()) items.push({ id: String(m.id), raw: m, dm: () => toDm(m, bot, botName) });
       }
       yield {
         items,
@@ -137,7 +135,7 @@ export function instagramChannel(api: InboxApi): Channel {
 export const instagram: ChannelDef = {
   id: 'instagram',
   label: 'Instagram',
-  about: 'people DM an Instagram account you make for the bot. Needs a free Meta developer app (about 20 minutes).',
+  about: 'people DM an Instagram account you make for the bot. Needs a Facebook Page and a free Meta developer app (about 20 minutes).',
   owns: (senderId) => /^\d+$/.test(senderId),
   chatLink: (username) => `https://ig.me/m/${username}`, // Meta's own "open a chat" link
   ready: (env) => !!env.IG_ACCESS_TOKEN?.trim(),

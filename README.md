@@ -75,14 +75,15 @@ This opens a separate map with ten public sample reels, for which you need no bo
 npm run setup
 ```
 
-Setup takes you through it, tests each answer and goes on where you stopped when you run it again:
+Setup takes you through it, tests each answer and goes on where you stopped when you run it again. An AI
+agent such as Claude Code can do much of the clicking: ask it to follow [docs/agent-setup.md](docs/agent-setup.md).
 
 1. **Tools.** It downloads [yt-dlp](https://github.com/yt-dlp/yt-dlp), which reads the reels.
 2. **The bot** your friends send reels to:
 
    | | What you need | Time | Good to know |
    |---|---|---|---|
-   | **Instagram** | an extra Instagram account and a free Meta developer app ([guide](docs/meta-setup.md)) | about 20 min | friends share a reel like they do with anyone; messages wait for you |
+   | **Instagram** | an extra Instagram account, a Facebook Page and a free Meta developer app ([guide](docs/meta-setup.md)) | about 20 min | friends share a reel like they do with anyone; messages wait for you |
    | **Telegram** | a bot from @BotFather ([guide](docs/telegram-setup.md)) | a few minutes | friends need Telegram; unread messages are gone after 24 hours |
 
    You can use both, or add the other one later.
@@ -103,6 +104,7 @@ Telegram:
 
 Instagram:
 
+- **Renew the login every 90 days.** The map warns you two weeks before.
 - **Shared posts can't be read.** They arrive empty. The bot replies asking for the post's link, but only
   within Instagram's 24-hour reply window.
 - **Meta only promises the newest 20 messages per chat.** In our test every message could be read, also 12 weeks back

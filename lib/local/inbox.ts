@@ -39,10 +39,11 @@ export function parseTime(t: string | undefined): number {
   return Date.parse(t.replace(/([+-]\d\d)(\d\d)$/, '$1:$2'));
 }
 
-export function toDm(m: ApiMessage, botIds: ReadonlySet<string>): Dm {
+/** `botName`: the bot's username, a second way to know its own messages (ids differ per kind of login). */
+export function toDm(m: ApiMessage, botIds: ReadonlySet<string>, botName: string | null = null): Dm {
   const senderId = String(m.from?.id ?? '');
   const base = { mid: String(m.id), senderId, username: m.from?.username ?? null, at: parseTime(m.created_time) };
-  if (botIds.has(senderId)) return { ...base, kind: 'echo', links: [], note: null };
+  if (botIds.has(senderId) || (botName && base.username === botName)) return { ...base, kind: 'echo', links: [], note: null };
 
   const links: ReelLink[] = [];
   const seen = new Set<string>();

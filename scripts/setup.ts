@@ -2,8 +2,8 @@
  * Guided setup for the local app, step by step. Each step is checked first and skipped when it is
  * already done, so run it again any time something is missing.
  *   1 Tools: Node, packages, yt-dlp (downloaded when missing)
- *   2 The bot: Instagram, Telegram or both, and the login of each (Instagram: Meta app values + a 60-day bot login;
- *     Telegram: the token from @BotFather)
+ *   2 The bot: Instagram, Telegram or both, and the login of each (Instagram: one token from the Meta app, or for a
+ *     Meta app from before 2026 its values + a 60-day bot login; Telegram: the token from @BotFather)
  *   3 You, as the first person on the map
  *   4 AI model that reads the reels: Claude in claude.ai, or your own (lib/llm)
  *   5 The map. Claude: connect the `clip2trip` server to the Claude desktop app and publish the map from there;
@@ -23,7 +23,8 @@ import { autostartFile, autostartOn, turnOnAutostart } from '../lib/local/autost
 import { tokenDaysLeft } from '../lib/local/bot-token.js';
 import { chooseChannels, enabledChannels } from '../lib/local/channels/index.js';
 import { claudeRunning, extensionFolder, findConfig } from '../lib/local/claude-app.js';
-import { GraphClient } from '../lib/local/instagram.js';
+import { botAccount, GraphClient, isPageToken } from '../lib/local/instagram.js';
+import { askPageLogin, pageEnv, PAGE_PERMISSIONS } from '../lib/local/page-login.js';
 import { openStoreWaiting } from '../lib/local/store.js';
 import { createPrompter, type SetupIo } from '../lib/local/prompt.js';
 import { artifactLink, copyText, publishPrompt, writePublishPage } from '../lib/local/publish.js';
@@ -53,11 +54,11 @@ const part = (title: string) => console.log(`\n     ${title}`);
 const io: SetupIo = { ask, askSecret, yes, ok, todo, say, save: saveEnv, check: CHECK };
 const uses = (id: string) => enabledChannels().some((c) => c.id === id);
 
-/** 2: how people reach the bot, then the login of each channel picked (Instagram: metaApp + botLogin below). */
+/** 2: how people reach the bot, then the login of each channel picked (Instagram: pageLogin below, or metaApp + botLogin). */
 async function channels(): Promise<boolean> {
   step(2, 'The bot people send reels to');
   await chooseChannels(io, args.includes('--channels'));
-  if (uses('instagram') && !((await metaApp()) && (await botLogin()))) return false;
+  if (uses('instagram') && !(oldMetaApp() ? (await metaApp()) && (await botLogin()) : await pageLogin())) return false;
   for (const c of enabledChannels()) {
     if (!c.setup) continue;
     part(`${c.label} bot`);
@@ -108,6 +109,56 @@ function folders(): void {
   say('4. Open the Claude app again.');
 }
 
+/** A Meta app from before Meta closed "API setup with Instagram login" for new apps: its values or its token are in .env. */
+function oldMetaApp(): boolean {
+  const t = process.env.IG_ACCESS_TOKEN?.trim();
+  return t ? !isPageToken(t) : !!process.env.IG_APP_ID?.trim();
+}
+
+const PAGE_STEPS = [
+  'a. Make an Instagram account for the bot and switch it to a professional account. Keep it public.',
+  'b. Make a Facebook Page and link the bot\'s Instagram account to it.',
+  'c. https://developers.facebook.com/apps → Create app. Use case: "Manage messaging & content on Instagram".',
+  '   Business portfolio: the one of the Page. No need to publish the app.',
+  'd. Use cases → Customize → API setup with Facebook login → Add required messaging permissions.',
+  'e. https://developers.facebook.com/tools/explorer → pick your app, tick these permissions, Generate Access Token:',
+  `   ${PAGE_PERMISSIONS.join(', ')}`,
+  'f. https://developers.facebook.com/tools/debug/accesstoken → paste it, Debug, then Extend Access Token at the bottom.',
+  '   Copy the new token: that is the one setup asks for.',
+  'With pictures: docs/meta-setup.md',
+];
+
+/** The bot's login of a new Meta app: one token, turned into the token of the bot's Facebook Page. */
+async function pageLogin(): Promise<boolean> {
+  part('Instagram: the bot\'s login (lets it read its DMs)');
+  if (process.env.IG_ACCESS_TOKEN?.trim()) {
+    try {
+      const me = await botAccount(new GraphClient(process.env.IG_ACCESS_TOKEN.trim()));
+      const left = tokenDaysLeft();
+      ok(`logged in as @${me.username ?? '?'}${left !== null ? ` (log in again within ${left} days)` : ''}`);
+      return true;
+    } catch (e) {
+      todo(`the saved token does not work: ${errMsg(e)}`);
+      if (CHECK) return false;
+    }
+  } else if (CHECK) return (todo('no bot login yet (run npm run setup without --check)'), false);
+  for (const l of PAGE_STEPS) say(l);
+  console.log('');
+  for (let left = 5; ; left--) {
+    try {
+      const login = await askPageLogin(io);
+      if (!login) return (todo('not logged in as the bot yet; run npm run setup again to go on here'), false);
+      saveEnv(pageEnv(login));
+      ok(`logged in as @${login.username}, through the Page "${login.page}"; saved to .env`);
+      return true;
+    } catch (e) {
+      say(`That did not work: ${errMsg(e)}`);
+      if (left <= 1) return (todo('not logged in as the bot yet; run npm run setup again to go on here'), false);
+    }
+  }
+}
+
+// ---- Only for a Meta app from before 2026 ("API setup with Instagram login") ----
 const DEFAULT_REDIRECT = 'https://localhost/';
 const TESTER_HINT = [
   'The bot account needs a role in the app: App roles → Roles → add the bot as Instagram Tester, then, logged in',
@@ -120,7 +171,7 @@ const META_STEPS = [
   'd. Generate access tokens → Add account → log in as the bot.',
   `e. Business login settings → OAuth redirect URIs: add ${DEFAULT_REDIRECT} and save. (It never has to load: after`,
   '   the login you paste the address from the browser bar here. If Meta refuses it, any https address works.)',
-  'More about each step: docs/meta-setup.md',
+  'More about each step: docs/meta-setup.md, "An older Meta app"',
 ];
 
 const META_VALUES = [
@@ -164,7 +215,7 @@ async function metaValues(want: readonly (readonly [string, string])[]): Promise
 async function botLogin(): Promise<boolean> {
   part('Instagram: log in as the bot');
   const check = async () => {
-    const me = await new GraphClient(process.env.IG_ACCESS_TOKEN!.trim()).get<{ username?: string }>('me', { fields: 'username' });
+    const me = await botAccount(new GraphClient(process.env.IG_ACCESS_TOKEN!.trim()));
     const left = tokenDaysLeft();
     const d = left !== null ? ` (token: ${left} days left, renewed by every Update)` : '';
     ok(`logged in as @${me.username ?? '?'}${d}`);
