@@ -5840,9 +5840,23 @@ function estTravelMin(plan) {
   for (const x of routeLegs(plan.trip, plan.stops, plan.trip.end_leg)) if (x.leg.est && x.leg.mode === "drive" && !x.by) m += x.leg.minutes || 0;
   return m;
 }
+// Today's date where the trip is: people at home read the plan too, and in New Zealand it is tomorrow for half their day.
+// The browser knows a country's time zones; of several, the one that fits the spot's longitude best.
+function tripToday(plan) {
+  const t = plan.trip, now = Date.now(), k = Math.floor((now - Date.parse(t.start_date)) / 86400000) + 1;
+  const at = [stopForDay(plan, k), ...plan.stops, t.start_place].find(hasPt);
+  if (!at) return new Date(now - new Date(now).getTimezoneOffset() * 60000).toISOString().slice(0, 10); // nothing known: the date here
+  const sun = now + (at.lng / 15) * 3600000;
+  let clocks = [];
+  try {
+    const l = new Intl.Locale("und-" + (at.country || countryAt(at.lat, at.lng) || t.countries[0]));
+    clocks = ((l.getTimeZones ? l.getTimeZones() : l.timeZones) || []).map((timeZone) => Date.parse(new Date(now).toLocaleString("sv-SE", { timeZone }).replace(" ", "T") + "Z")).filter(Number.isFinite);
+  } catch { /* an older browser: by the sun, at most a few hours off */ }
+  return new Date(clocks.sort((a, b) => Math.abs(a - sun) - Math.abs(b - sun))[0] ?? sun).toISOString().slice(0, 10);
+}
 // A friend's summary line: where the trip is today (or when it starts) and how much is left to book.
 function friendChips(plan, today) {
-  const t = plan.trip, out = [], ymd = today || new Date().toISOString().slice(0, 10);
+  const t = plan.trip, out = [], ymd = today || tripToday(plan);
   if (t.start_date && t.end_date) {
     const k = Math.round((Date.parse(ymd) - Date.parse(t.start_date)) / 86400000);
     if (k < 0) out.push(`Starts in ${-k} day${k === -1 ? "" : "s"}`);

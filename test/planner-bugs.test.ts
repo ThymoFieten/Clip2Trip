@@ -90,3 +90,16 @@ test('P2: two route stops with Japanese names each get their own spot', async ()
   assert.deepEqual(r.options[0].stops.map((s: any) => [s.lat, s.lng]), [spots['東京'], spots['京都']]);
 });
 
+test('P3: "Today" is the date where the trip is, not the date in Greenwich', async () => {
+  const { page, state } = await booked();
+  const today = (iso: string) => {
+    mock.timers.enable({ apis: ['Date'], now: Date.parse(iso) });
+    try { return page.friendChips(state.plan)[0]; } finally { mock.timers.reset(); }
+  };
+  assert.equal(today('2026-11-02T20:00:00Z'), 'Today: day 3 · Hahei'); // 09:00 on 3 November in New Zealand
+  assert.equal(today('2026-11-02T10:30:00Z'), 'Today: day 2 · Hahei'); // 23:30 there
+  assert.equal(today('2026-10-31T12:00:00Z'), 'Today: day 1 · Hahei');
+  Object.assign(state.plan.stops[0], { lat: 21.3, lng: -157.86, country: 'US' }); // Honolulu, ten hours behind
+  assert.equal(today('2026-11-03T05:00:00Z'), 'Today: day 2 · Hahei');
+});
+
