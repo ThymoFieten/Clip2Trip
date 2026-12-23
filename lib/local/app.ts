@@ -1,12 +1,12 @@
 /**
  * One "pull": fetch new DMs from every channel in use (lib/local/channels), then fetch media until the time budget is
  * used up (the rest waits for the next pull). Used by the map's Update button (via the local MCP
- * server) and by `npm run reels -- fetch`.
+ * server) and by `npm run reels fetch`.
  */
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { reloadToken, tokenWarning } from './bot-token.js';
+import { reloadToken, rememberEnv, tokenWarning } from './bot-token.js';
 import { COUNTS as POLL_COUNTS, emptyPoll, mergePolls, runChannel, type PollResult } from './channels/channel.js';
 import { enabledChannels, takeCollected } from './channels/index.js';
 import { processPending } from './fetcher.js';
@@ -28,6 +28,7 @@ export const homeDir = (env = process.env): string => setting('HOME', env) || RO
 export function useRepoRoot(): void {
   process.chdir(homeDir());
   if (existsSync('.env')) process.loadEnvFile('.env');
+  rememberEnv();
 }
 
 export const dbDir = () => setting('DB') || 'data/pglite';
