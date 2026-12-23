@@ -68,7 +68,7 @@ No name in the reel, or not on OpenStreetMap? Then the reel waits under **Need a
 ### The map on your phone
 
 Look up the plan while you are out. With Claude that works with your computer off; with another model your computer has to be on
-([how](docs/ai-providers.md)).
+([how](docs/ai-providers.md#the-map-on-your-phone)).
 
 <br clear="both">
 
@@ -106,7 +106,7 @@ npm run try
 ```
 
 This opens a separate map with ten public sample reels. It asks which AI model you want to use; then press **Process** in the inbox and watch
-the places appear.
+the places appear. A Claude plan doesn't work here, only in a map of your own ([why](docs/ai-providers.md#trying-a-model)).
 
 ### Set up your own
 
@@ -143,22 +143,7 @@ npm run test:e2e
 ```
 
 `test:e2e` clicks through the whole app in your installed Chrome or Edge, with fake messages, places and AI. How to help: [CONTRIBUTING.md](CONTRIBUTING.md).
-
-<details>
-<summary>Where things are in the code</summary>
-
-| Path | What |
-|---|---|
-| `artifact/map.html` | the map: one self-contained page, published as a Claude artifact |
-| `artifact/tools/build-geo.mjs` | builds the inline world and country shapes for the map |
-| `lib/local/channels/` | how people reach the bot: one module per channel (Instagram, Telegram) behind one interface |
-| `lib/local/` | the rest of the app: store, inbox rules, media, geocoding, travel times |
-| `lib/` | note pairing, AI providers, the standalone web server and ffmpeg helpers |
-| `scripts/mcp.ts` | the local MCP server the map talks to |
-| `scripts/` | the `npm run` commands (`setup`, `ig-login`, `reels`) |
-| `test/` | `node:test` tests; `test/e2e/` drives a real browser |
-
-</details>
+How it fits together: [docs/architecture.md](docs/architecture.md).
 
 ## License
 
