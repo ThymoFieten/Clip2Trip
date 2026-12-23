@@ -57,8 +57,8 @@ export async function downloadVideo(url: string): Promise<Buffer> {
 
 const PAGE_TIMEOUT_MS = 20_000;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-// Instagram only serves og:image to anonymous requests that look like a link-preview crawler.
-const PREVIEW_UA = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)';
+// Instagram gives the preview tags to any plain client (checked 2026-12-23 with four public reels), so say who we are.
+const PREVIEW_UA = 'Clip2Trip (+https://github.com/ThymoFieten/Clip2Trip)';
 
 /** True for an instagram.com post/reel page (what DMs actually carry), not a video file. */
 export function isInstagramPage(url: string): boolean {
@@ -143,7 +143,7 @@ export function parseOgCaption(html: string): string | null {
   return null;
 }
 
-/** The page's preview image (as a frame) and caption, via the link-preview crawler UA. */
+/** The page's preview image (as a frame) and caption, from its og: tags. */
 export async function fetchPagePreview(pageUrl: string): Promise<{ frame: string | null; caption: string | null }> {
   const page = await fetch(pageUrl, {
     headers: { 'user-agent': PREVIEW_UA },

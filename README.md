@@ -115,6 +115,9 @@ Instagram:
 **Your friends' reels are theirs too.** Everyone you give the map's link sees the places, captions, notes and first names
 of everyone on it ([details](docs/publish-artifact.md)). Tell people before they join.
 
+**Not affiliated with Instagram, TikTok or YouTube.** Reel videos are fetched with yt-dlp, which their terms restrict. What the app does and
+doesn't do: [docs/platform-terms.md](docs/platform-terms.md).
+
 ## Development
 
 ```
@@ -124,7 +127,8 @@ npm test
 npm run test:e2e
 ```
 
-`test:e2e` clicks through the whole app in your installed Chrome or Edge, with fake messages, places and AI.
+`test:e2e` clicks through the whole app in your installed Chrome or Edge, with fake messages, places and AI. How to help: [CONTRIBUTING.md](CONTRIBUTING.md).
+How well the planner plans: [14 trips, scored](docs/planning-benchmark/README.md).
 
 | Path | What |
 |---|---|
