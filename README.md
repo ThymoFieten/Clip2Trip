@@ -5,9 +5,12 @@
 
 **You saved 214 travel reels. This turns them into a trip.**
 
-<!-- VIDEO, launch day: in the public repo, edit this file on github.com and drop docs/video/demo.mp4 on this line.
-     GitHub puts a link here that starts with https://github.com/user-attachments/assets/. Keep it alone on its line, with an empty line
-     above and below. Look at Preview: a player with sound? Then delete the VIDEO FALLBACK below. No player? Then delete the link. -->
+<!-- VIDEO, launch day: in the public repo, edit this file on github.com and drop docs/video/demo.mp4 on the empty line BELOW this comment.
+     (Not accepted there? Drop it in the text box of a new issue in the same repo and copy the link; the issue needn't be posted.)
+     The link starts with https://github.com/user-attachments/assets/ and stays alone on its line, with an empty line above and below.
+     Look at Preview: a player with sound? Then delete the VIDEO FALLBACK part. No player? Then delete the link. -->
+
+
 
 <!-- VIDEO FALLBACK: start -->
 <a href="docs/video/demo.mp4"><img src="docs/video/demo-loop.webp" width="100%" alt="Demo: reels fly into a chat with a bot, land as pins on a world map and become a trip through Japan by train"></a>
@@ -20,8 +23,9 @@
 Send travel reels and TikToks to your own bot on Instagram or Telegram, the way you would send them to a friend. An AI model
 finds the places in them and puts them on your map. Then plan the trip from those pins, in any country.
 
-It is free and open source, and there is nothing to host: it runs on your own computer. You pick the AI: Claude, ChatGPT,
-Gemini, another API key, or a model on your own hardware.
+The app is free and open source, and there is nothing to host: it runs on your own computer. You pick the AI, and that may cost money:
+Claude and ChatGPT (experimental) use your paid plan, an API key such as Gemini has the provider's prices and sometimes a free tier, and a
+model on your own hardware is free ([compare them](docs/ai-providers.md)).
 
 **[Try the demo](https://thymofieten.github.io/Clip2Trip/)**: the real map with places from public travel TikToks and a trip round Iceland. Nothing to install.
 
@@ -31,7 +35,7 @@ Gemini, another API key, or a model on your own hardware.
 
 ### Every reel becomes a pin
 
-One reel can name several places, and they all land on the map. Filter by person, trip, country or kind of place. Wrong spot? Move the pin.
+One reel can put several places on the map. Filter by person, trip, country or kind of place. Wrong spot? Move the pin.
 
 <br clear="both">
 
@@ -80,7 +84,7 @@ More, like notes with a reel and voiceover transcripts: [docs/local-app.md](docs
 
 Your computer picks up the messages, takes the caption and still frames from each reel, and keeps the reels and pins in a small
 database of its own. The frames and the text go to the AI you picked, so with a model on your own hardware they stay with you. The map opens in
-the Claude desktop app if you use Claude, and in your browser with any other model ([compare them](docs/ai-providers.md)).
+the Claude desktop app if you use Claude, and in your browser with any other model ([more](docs/ai-providers.md)).
 
 ## Getting started
 
