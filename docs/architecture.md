@@ -1,0 +1,97 @@
+# How Clip2Trip works
+
+For anyone who wants to change the code, or is just curious. How to use the app is in [local-app.md](local-app.md).
+
+## The picture
+
+```mermaid
+flowchart TB
+  friends["Friends' phones"] -->|"reels, links, notes"| bot["Your bot on<br/>Instagram or Telegram"]
+
+  subgraph computer["Your computer"]
+    direction TB
+    server["Clip2Trip server<br/>fetches messages, makes still frames,<br/>saves every change"]
+    db[("Database<br/>people, reels, pins")]
+    server <--> db
+  end
+
+  bot -->|"new messages"| server
+  video["The reel's public page"] -->|"video and caption"| server
+  ai["The AI model<br/>you picked"] <-->|"frames and text in,<br/>places out"| map["The map<br/>asks the AI, checks its answers,<br/>plans trips"]
+  map <-->|"load, save, update"| server
+  osm["OpenStreetMap and<br/>route planners"] -->|"places, streets, travel times"| server
+```
+
+Three parts matter most:
+
+- **The server** ([lib/local](../lib/local)) runs on your computer. It fetches messages, downloads each video, takes still frames from it and
+  stores everything. It makes no decisions about places.
+- **The map** ([artifact/map.html](../artifact/map.html)) is one web page. It writes the questions for the AI model, checks the answers and draws the
+  result. The trip planner is in it too.
+- **The AI model** only reads and suggests. It can't change anything itself.
+
+There is no server on the internet to run or pay for.
+
+## Two ways to run it
+
+The same page and the same server tools, connected in two ways:
+
+| | With a Claude plan | With any other model |
+|---|---|---|
+| The map is | a page on claude.ai (an "artifact"), opened in the Claude desktop app | a page on your own computer (`npm start`) |
+| It reaches the server through | the Claude app, which starts [scripts/mcp.ts](../scripts/mcp.ts) | a small web server, [lib/web/server.ts](../lib/web/server.ts) |
+| It reaches the model through | claude.ai, on the viewer's own plan | the web server, which calls the provider ([lib/llm](../lib/llm)) |
+| Trips are kept in | the page's own storage on claude.ai | the database on your computer |
+
+The map doesn't know the difference. On claude.ai the page gets an object `window.claude`; with `npm start`,
+[artifact/runtime/standalone.js](../artifact/runtime/standalone.js) provides the same object.
+
+## From reel to pin
+
+1. **A message comes in.** [lib/local/channels](../lib/local/channels) reads the bot's messages. Each channel only knows its own API. The rules that are the
+   same for all, such as who is let in and which note belongs to which reel, are in `channel.ts`.
+2. **The reel is downloaded.** [lib/local/media.ts](../lib/local/media.ts) gets the video with yt-dlp and takes about one frame per second with ffmpeg. The
+   video is deleted right away. If there is no video, the cover picture and the caption are used.
+3. **The model reads it.** The map puts the frames together on a few larger images and asks which places are in the reel. For each place the model
+   must say where it read the name, and quote it.
+4. **The map checks the quote.** Is it really in the caption, note or voiceover, and does it contain the place's name? ([evidence.js](../artifact/src/evidence.js))
+5. **OpenStreetMap gives the spot.** The map looks the name up and picks the result that fits
+   ([geomatch.js](../artifact/src/geomatch.js)). The model's own idea of the location is only a hint.
+6. **Pin or question.** With a checked quote and a match, the reel gets its pins. Otherwise it waits under **Need a spot**.
+
+So a wrong answer from the model usually ends as a question, and not as a wrong pin.
+
+## Planning
+
+The planner asks for one thing at a time: an area's places, the route, or one day. Each question holds everything the model needs, so it needs no tools. The
+map then checks the answer with fixed rules ([daycheck.js](../artifact/src/daycheck.js)): does the drive fit between two activities, does anything overlap, is
+it more driving than you want? If a day can't work, the model gets one chance to fix it. What is still wrong is shown as a warning.
+
+## The AI model
+
+[lib/llm](../lib/llm) has one file per kind of provider and one shape for all of them (`Provider` in
+[types.ts](../lib/llm/types.ts)): a question with text and images goes in, text comes out. The questions and the checks are in the map, so they are the same
+for every model. Where a provider can force an answer into a given JSON shape, the map sends that shape along; elsewhere it asks for JSON in words.
+
+A Claude plan doesn't go through here, because the page asks claude.ai directly.
+
+## Keeping it safe
+
+- **Fixed operations only.** The map can't send database commands. It sends changes such as "move this pin", and
+  [map-api.ts](../lib/local/map-api.ts) checks each one and runs them together or not at all.
+- **Keys stay in the server.** They never reach the page or the log.
+- **Only this computer.** The web server answers nobody else, unless you turn on **Show map on phone**. Then only phones that scanned the code get in.
+- **One writer at a time.** The Claude app and `npm start` can both be open. They share the database by taking turns ([store.ts](../lib/local/store.ts)).
+
+## Where to find things
+
+| Folder | What is in it |
+|---|---|
+| [artifact/](../artifact) | the map, its rules (`src/`), the demo page and the build tools |
+| [lib/local/](../lib/local) | the server: channels, downloads, database, backups, lookups |
+| [lib/llm/](../lib/llm) | the AI providers, and the tools to try a model |
+| [lib/web/](../lib/web) | the web server of `npm start`, and phone access |
+| [scripts/](../scripts) | one file per `npm run` command |
+| [test/](../test) | the tests; `test/e2e/` clicks through the app in a real browser |
+
+Want to change something? Go on with [CONTRIBUTING.md](../CONTRIBUTING.md).
