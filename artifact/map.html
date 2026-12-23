@@ -6321,7 +6321,7 @@ function outlineInput(plan, todo) {
   const ref = placeRefs(plan), used = new Set(plan.days.flatMap((v) => v.items.map((i) => i.pin_id).filter(Boolean)));
   const places = ref.places.filter((x) => x.verdict !== "skip" && !x.pinIds.some((id) => used.has(id)))
     .sort((a, b) => Number(b.verdict === "must") - Number(a.verdict === "must")).slice(0, 80);
-  const days = todo.map((n) => { const b = dayBrief(plan, n); return { day_no: n, date: b.date, weekday: b.weekday, starts_at: b.starts_at, sleeps_at: b.sleeps_at, travel_day: !!b.travel_day }; });
+  const days = todo.map((n) => { const b = dayBrief(plan, n); return { day_no: n, date: b.date, weekday: b.weekday, starts_at: b.starts_at, sleeps_at: b.sleeps_at, travel_day: !!(b.route_leg && b.route_leg.travel_day_likely) }; });
   return { ref, places, days };
 }
 function outlinePrompt(plan, inp) {

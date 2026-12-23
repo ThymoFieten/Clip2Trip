@@ -115,3 +115,15 @@ test('P4: "Try again" passes the wishes on one by one, so the newest is never cu
   assert.ok(page.STOPS_ASK.length <= 300, 'a wish is cut at 300 characters, the page\'s own too');
 });
 
+test('P5: the trip outline hears which days are travel days', async () => {
+  let outline = '';
+  const { page, plan } = await open('jp', async (p) => { outline = p; return { text: '{"days":[]}' }; });
+  plan.stops[1].leg = { mode: 'flight', minutes: 300, km: 900, est: true, from_pt: null, to_pt: null };
+  const n = plan.stops[0].nights + 1;
+  assert.equal(page.dayBrief(plan, n).route_leg.travel_day_likely, true);
+  await page.outlineDays(plan, page.openDays(plan));
+  const days = JSON.parse(/Open days[^:]*: (\[.*\])/.exec(outline)![1]!);
+  assert.equal(days.find((d: any) => d.day_no === n).travel_day, true);
+  assert.equal(days.find((d: any) => d.day_no === 1).travel_day, undefined);
+});
+
