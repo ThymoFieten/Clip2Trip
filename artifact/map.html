@@ -4778,11 +4778,41 @@ function placesAlong(plan, n, v, km = 20, limit = 30) {
 const longDriveThin = (v) => !!v && driveMin(v) >= LONG_DRIVE_MIN && busyMin(v) < THIN_BUSY_MIN;
 const compactVariant = (v, ref) => ({
   items: v.items.map((i) => ({ start_time: i.start_time, minutes: i.minutes, title: i.title, kind: i.kind, place_id: i.pin_id ? (ref ? ref.pin(i.pin_id) : i.pin_id) : null, ...(i.pin_id ? {} : { place_name: i.place_name, lat: i.lat, lng: i.lng }),
-    ...(i.optional ? { optional: true } : {}), ...(i.cost != null ? { cost: i.cost, currency: i.currency } : {}), ...(i.book_ahead ? { book_ahead: true, book_note: i.book_note } : {}) })),
-  travel: v.travel.map((l) => ({ from: l.from, to: l.to, mode: l.mode, minutes: l.minutes, km: l.km, ...(l.depart ? { depart: l.depart, arrive: l.arrive, line: l.line } : {}), est: l.est, from_pt: l.from_pt, to_pt: l.to_pt })),
+    ...(i.optional ? { optional: true } : {}), ...(i.cost != null ? { cost: i.cost, currency: i.currency } : {}), ...(i.book_ahead ? { book_ahead: true, book_note: i.book_note } : {}), ...(i.booked ? { booked: true } : {}) })),
+  travel: v.travel.map((l) => ({ from: l.from, to: l.to, mode: l.mode, minutes: l.minutes, km: l.km, ...(l.depart ? { depart: l.depart, arrive: l.arrive, line: l.line } : {}), ...(l.booked ? { booked: true } : {}), est: l.est, from_pt: l.from_pt, to_pt: l.to_pt })),
   tips: v.tips,
 });
-// The prompt (the day rules). o: {tools, routed, current, previous, asks, inline: {brief, places}}.
+// Items in time order; an untimed item stays after the item it followed.
+function timeOrder(items) {
+  let last = -1;
+  return items.map((it, i) => ({ it, i, k: it.start_time ? (last = toMin(it.start_time)) : last })).sort((a, b) => a.k - b.k || a.i - b.i).map((x, i) => Object.assign(x.it, { seq: i }));
+}
+// What is booked in `from` (the day as planned) is fixed: in `v`, a new version of that day, it keeps its tick, its time and
+// its booking details, and it comes back when the model left it out. Returns what that changed, in words.
+function keepBooked(plan, from, v) {
+  const notes = [], ref = placeRefs(plan), same = (a, b) => !!a && !!b && placeKey(a) !== "" && placeKey(a) === placeKey(b);
+  for (const x of v.items.concat(v.travel)) delete x.booked;
+  const taken = new Set(), pick = (list, tests) => { for (const t of tests) { const k = list.findIndex((x) => !taken.has(x) && t(x)); if (k >= 0) return k; } return -1; };
+  const fixed = (name, what) => notes.push(`${name} is booked, so it ${what}. To change that, untick it under Bookings first.`);
+  for (const b of ((from && from.items) || []).filter((i) => i.booked)) {
+    const k = pick(v.items, [(x) => !!b.pin_id && !!x.pin_id && ref.pin(x.pin_id) === ref.pin(b.pin_id), (x) => same(x.title, b.title), (x) => same(x.place_name, b.place_name), (x) => !b.pin_id && !x.pin_id && samePlaceName(x.title, b.title)]);
+    const was = v.items[k], kept = { ...clone(b), start_time: b.start_time || (was ? was.start_time : null), minutes: b.minutes ?? (was ? was.minutes : null) };
+    if (!was) { v.items.push(kept); fixed(b.title, "stays on this day"); }
+    else { if (was.start_time !== kept.start_time) fixed(b.title, `keeps its time (${kept.start_time})`); v.items[k] = kept; }
+    taken.add(kept);
+  }
+  v.items = timeOrder(v.items);
+  for (const b of ((from && from.travel) || []).filter((l) => l.booked)) {
+    const mode = (x) => String(x.mode).toLowerCase() === String(b.mode).toLowerCase(), ends = (x) => (samePt(x.from_pt, b.from_pt) && samePt(x.to_pt, b.to_pt)) || (samePlaceName(x.from, b.from) && samePlaceName(x.to, b.to));
+    const k = pick(v.travel, [(x) => mode(x) && ends(x), (x) => mode(x) && !!b.line && same(x.line, b.line), ends]);
+    const was = v.travel[k], kept = clone(b), name = `The ${b.line || b.mode}${b.to ? " to " + b.to : ""}`;
+    if (!was) { const at = v.travel.findIndex((x) => toMin(x.depart) != null && toMin(b.depart) != null && toMin(x.depart) > toMin(b.depart)); v.travel.splice(at < 0 ? v.travel.length : at, 0, kept); fixed(name, "stays on this day"); }
+    else { if (was.depart !== b.depart && b.depart) fixed(name, `keeps its time (${b.depart})`); v.travel[k] = kept; }
+    taken.add(kept);
+  }
+  return notes;
+}
+// The prompt (the day rules). o: {routed, current, previous, asks, inline: {brief, places}}.
 function draftPrompt(n, o) {
   const L = [`You plan day ${n} of a trip for travellers who saved places from Instagram reels. One person plans; you propose, they decide.`,
     "The day's frame and the saved places nearby are below.",
@@ -4804,6 +4834,8 @@ function draftPrompt(n, o) {
   if (o.inline) L.push("Day: " + JSON.stringify(o.inline.brief), "Saved places nearby: " + JSON.stringify(o.inline.places), ...(o.inline.along && o.inline.along.length ? ["Saved places along the drive, in driving order: " + JSON.stringify(o.inline.along)] : []));
   if (o.previous) L.push("Your previous proposal for this day: " + JSON.stringify(compactVariant(o.previous, o.ref)));
   else if (o.current && o.current.items.length) L.push("The day as planned now (rework it; keep what still works): " + JSON.stringify(compactVariant(o.current, o.ref)));
+  const planned = o.previous || o.current;
+  if (planned && planned.items.concat(planned.travel).some((x) => x.booked)) L.push("What is marked booked is paid and fixed: keep it on this day at its own time, and plan the rest around it.");
   const asks = (o.asks || []).filter(Boolean).map((a) => clip(a, 300));
   // Every wish so far, not only the newest: "add a lunch stop" must not undo "no hiking, sore knee".
   if (asks.length > 1 && o.previous) L.push("Earlier wishes for this day, which still apply: " + asks.slice(0, -1).join(" / "));
@@ -4845,11 +4877,7 @@ function checkProposal(plan, n, raw, routed, base) {
       ...(pl ? {} : { approx: true }), optional: r.optional === true, cost: num(r.cost), currency: cur(r.currency), book_ahead: r.book_ahead === true, book_note: txt(r.book_note, 160) });
   }
   if (!items.length) return { variant: null, problems: problems.concat(`${aiName()}'s answer had no usable items.`), warnings: [] };
-  // Time order; an untimed item stays after the item it followed.
-  let last = -1;
-  const keyed = items.map((it, i) => ({ it, i, k: it.start_time ? (last = toMin(it.start_time)) : last }));
-  keyed.sort((a, b) => a.k - b.k || a.i - b.i);
-  const sorted = keyed.map((x, i) => Object.assign(x.it, { seq: i }));
+  const sorted = timeOrder(items);
   const pt = (p) => (p && num(p.lat) != null && num(p.lng) != null ? { lat: num(p.lat), lng: num(p.lng) } : null);
   const rawLegs = Array.isArray(raw.travel) ? raw.travel : [];
   if (rawLegs.length > MAX_DRAFT_LEGS) problems.push(`Only the first ${MAX_DRAFT_LEGS} travel legs were kept.`);
@@ -4869,8 +4897,9 @@ function checkProposal(plan, n, raw, routed, base) {
   const ptOf = (name) => { const k = name && known.find(([nm]) => samePlaceName(nm, name)); return k ? { lat: k[1].lat, lng: k[1].lng } : null; };
   for (const l of travel) { if (!l.from_pt) l.from_pt = ptOf(l.from); if (!l.to_pt) l.to_pt = ptOf(l.to); }
   const variant = { id: uuid4(), day_no: n, date: dayDate(plan, n), branch: base ? base.branch : null, branch_label: base ? base.branch_label : null,
-    stop_id: (base && base.stop_id) || (tonight ? tonight.id : null), status: "draft", ...(raw.travel_day === true ? { travel_day: true } : {}), tips: txt(raw.tips, 300), travel, items: sorted, rev: 0 };
-  return { variant, problems, notes, warnings: checkDay(sorted, travel, dayPrefs({ travel, travel_day: raw.travel_day === true }, plan.trip.prefs || {})).concat(notes), summary: txt(raw.summary, 200) };
+    stop_id: (base && base.stop_id) || (tonight ? tonight.id : null), ...(raw.travel_day === true ? { travel_day: true } : {}), tips: txt(raw.tips, 300), travel, items: sorted, rev: 0 };
+  notes.push(...keepBooked(plan, base, variant));
+  return { variant, problems, notes, warnings: checkDay(variant.items, variant.travel, dayPrefs(variant, plan.trip.prefs || {})).concat(notes), summary: txt(raw.summary, 200) };
 }
 // One draft round with Claude. Returns checkProposal's result plus how it went.
 // One draft with the model. Everything the day needs goes into the prompt (one question, no tool rounds: each round
@@ -4927,7 +4956,7 @@ async function finishDraft(plan, n, out) {
   const offDay = (p) => { const segs = daySegments(plan, n, v); return segs.length ? offRoute(p, segs).km : ends.length ? Math.min(...ends.map((e) => distanceKm(e, p))) : 0; };
   let looked = 0;
   for (const it of v.items) {
-    if (it.pin_id || !hasPt(it)) continue;
+    if (it.pin_id || it.booked || !hasPt(it)) continue;
     const was = { lat: it.lat, lng: it.lng };
     if (state.mode === "sql" && state.mcp && it.place_name && looked < 6) {
       looked++;
@@ -4945,7 +4974,7 @@ async function finishDraft(plan, n, out) {
   if (state.mode === "sql" && state.mcp) {
     for (const l of v.travel.slice(0, MAX_DRAFT_LEGS)) {
       const mode = ROUTED[String(l.mode).toLowerCase()];
-      if (!mode || !l.est || !hasPt(l.from_pt) || !hasPt(l.to_pt)) continue;
+      if (!mode || !l.est || l.booked || !hasPt(l.from_pt) || !hasPt(l.to_pt)) continue;
       try { const r = await routedLeg(l, mode); if (r) { l.minutes = r.minutes; if (r.km != null) l.km = Math.round(r.km); l.est = false; } }
       catch (e) { console.warn("Routing a planned leg failed", e); }
     }
@@ -5015,6 +5044,7 @@ async function acceptDraft() {
     await writeDay(plan, d.day, (copies) => {
       const nv = clone(d.result.variant);
       if (d.asks.length) nv.asks = d.asks.slice(-6); // a redraft later keeps them
+      keepBooked(plan, copies[k], nv); // also what was ticked or unticked while the draft was on screen
       if (copies[k]) { nv.id = copies[k].id || nv.id; nv.branch = copies[k].branch; nv.branch_label = copies[k].branch_label; copies[k] = nv; }
       else copies.push(nv);
       for (const c of copies) c.date = nv.date;

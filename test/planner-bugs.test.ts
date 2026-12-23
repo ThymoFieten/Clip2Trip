@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { mock, test } from 'node:test';
+import { setupTrip, type Backend, type Sample } from '../lib/llm/plan-bench.js';
+import { TRIPS } from '../scripts/try-trips.js';
+import { memStore } from './helpers/mem-store.js';
+import { addPlace, saveDay, saveStops, saveTrip } from './helpers/plan-fixture.js';
+import { seededPage } from './helpers/map-page.js';
+
+// Planner bugs found when the code was read before it went public; each test failed on the page as it was then.
+const open = async (id: string, sample: Sample | null, backend: Backend | null = null) => {
+  const sc = TRIPS.find((t) => t.id === id)!, r = await setupTrip(sc, { sample, backend, verdicts: true, stops: sc.gold });
+  return { ...r, plan: r.page.curPlan() };
+};
+
+/** A trip round Hahei with day 1 planned: a booked kayak tour (10:00) and ferry (16:00), and an open lunch. */
+async function booked(country = 'NZ', places: [string, number, number][] = []) {
+  const s = await memStore();
+  const sam = await s.addUser('Sam', 'sam', '1');
+  const cove = await addPlace(s, sam.id, 'Cathedral Cove', -36.828, 175.79, { category: 'beach', country });
+  const more = [];
+  for (const [name, lat, lng] of places) more.push(await addPlace(s, sam.id, name, lat, lng, { category: 'activity', country }));
+  const t = await saveTrip(s, { name: 'Trip', countries: [country], members: ['Sam'], start_date: '2026-11-01', end_date: '2026-11-04', transport: 'car',
+    start_place: { name: 'Hahei', lat: -36.84, lng: 175.8, country }, end_place: { name: 'Hahei', lat: -36.84, lng: 175.8, country } });
+  await saveStops(s, t.id, [{ place_name: 'Hahei', lat: -36.84, lng: 175.8, country, nights: 3 }]);
+  await saveDay(s, { trip_id: t.id, day_no: 1, items: [
+    { start_time: '10:00', minutes: 120, title: 'Kayak tour', pin_id: cove.id, book_ahead: true, book_note: 'Meet at the beach', booked: true },
+    { start_time: '12:30', minutes: 60, title: 'Lunch', kind: 'meal' }],
+    travel: [{ from: 'Hahei', to: 'Whitianga', mode: 'ferry', minutes: 20, depart: '16:00', arrive: '16:20', line: 'Ferry 7', book_ahead: true, booked: true, est: false }] });
+  const r = await seededPage(s, t.id);
+  r.state.pins = [cove, ...more];
+  r.state.users = [{ id: sam.id, name: 'Sam' }];
+  r.state.planUi = { view: 'days', day: 1, branch: {} };
+  const day = async (n = 1) => (await r.state.db.doc(r.page.dayPath(t.id, n)).get()).data().variants[0];
+  return { ...r, tripId: t.id as string, cove, more, day };
+}
+const answers = (state: any, items: any[], travel: any[] = []) => {
+  const prompts: string[] = [];
+  state.sample = async (p: string) => { prompts.push(p); return { text: JSON.stringify({ items, travel }) }; };
+  return prompts;
+};
+const ferry = { from: 'Hahei', to: 'Whitianga', mode: 'ferry', minutes: 20, depart: '17:30', arrive: '17:50' };
+
+test('P1: a redraft keeps what is booked, with its tick and its time, and the model hears what is booked', async () => {
+  const { state, page, cove, day } = await booked();
+  const prompts = answers(state, [
+    { start_time: '09:00', minutes: 60, title: 'Coffee', kind: 'meal' },
+    { start_time: '14:00', minutes: 90, title: 'Kayaking', kind: 'activity', place_id: cove.id.slice(0, 8) }], [ferry]);
+  await page.draftDay(1, 'a coffee first', false);
+  assert.match(prompts[0]!, /"title":"Kayak tour"[^}]*"booked":true/);
+  assert.match(prompts[0]!, /"line":"Ferry 7"[^}]*"booked":true/);
+  assert.match(prompts[0]!, /booked/i);
+  assert.ok(state.planUi.draft.result.warnings.some((w: string) => /Kayak tour is booked/.test(w)), 'the planner sees why it did not move');
+  await page.acceptDraft();
+  const v = await day();
+  assert.deepEqual(v.items.map((i: any) => [i.start_time, i.title, i.booked === true]), [['09:00', 'Coffee', false], ['10:00', 'Kayak tour', true]]);
+  assert.equal(v.items[1].book_note, 'Meet at the beach');
+  assert.deepEqual(v.travel.map((l: any) => [l.line, l.depart, l.booked]), [['Ferry 7', '16:00', true]]);
+});
+
+test('P1: a booked thing the model leaves out stays on the day; one ticked or unticked while drafting counts too', async () => {
+  const { state, page, day } = await booked();
+  answers(state, [{ start_time: '13:00', minutes: 60, title: 'Lunch', kind: 'meal' }]);
+  await page.draftDay(1, null, false);
+  assert.deepEqual(state.planUi.draft.result.variant.items.map((i: any) => i.title), ['Kayak tour', 'Lunch']);
+  const rows = page.bookingRows(page.curPlan());
+  await page.setBooked(page.curPlan(), rows.find((r: any) => r.kind === 'leg'), false);
+  await page.acceptDraft();
+  const v = await day();
+  assert.deepEqual(v.items.map((i: any) => [i.start_time, i.title, i.booked === true]), [['10:00', 'Kayak tour', true], ['13:00', 'Lunch', false]]);
+  assert.deepEqual(v.travel.map((l: any) => l.booked === true), [false], 'unticked meanwhile');
+});
+
