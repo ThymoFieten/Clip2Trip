@@ -53,6 +53,8 @@ export interface World {
   /** What the AI model answers, by a piece of text that must be in the prompt (newest rule first). */
   ai: { has: string; answer: (prompt: string) => unknown }[];
   aiCalls: string[];
+  /** Every page opened so far, closed ones too (their script errors are in `errors`). */
+  pages: Page[];
   store<T>(fn: (s: Store) => Promise<T>): Promise<T>;
   /** A fresh browser profile on the map. `phone`: 390×844 touch, in claude.ai's app, where the computer is out of reach. */
   /** `at`: another address than npm start's own (the phone link). */
@@ -156,11 +158,11 @@ async function build(undo: (() => unknown)[]): Promise<Omit<World, 'close'>> {
   undo.push(() => web.close());
   const browser = await launch();
   undo.push(() => browser.close());
-  const contexts: BrowserContext[] = [];
+  const contexts: BrowserContext[] = [], pages: Page[] = [];
   undo.push(async () => { for (const c of contexts) await c.close(); });
 
   return {
-    url: web.url, tg, ai, aiCalls,
+    url: web.url, tg, ai, aiCalls, pages,
     share(from, code, caption) {
       captions.set(code, caption);
       tg.add(text(mid++, from, now(), `https://www.instagram.com/reel/${code}/`));
@@ -174,6 +176,7 @@ async function build(undo: (() => unknown)[]): Promise<Omit<World, 'close'>> {
       contexts.push(ctx);
       ctx.setDefaultTimeout(15_000);
       const page = await ctx.newPage();
+      pages.push(page);
       page.on('pageerror', (e) => errors.push(e.message));
       const errors: string[] = ((page as any).errors = []);
       // append(null) prints the word "null" on the screen: report it as a page error, on every screen the tests open.
