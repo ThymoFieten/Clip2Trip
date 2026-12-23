@@ -5219,7 +5219,7 @@ async function finishRoute(plan, out) {
   for (const o of out.options) {
     for (const [i, s] of o.stops.entries()) {
       if (plan.stops.some((c) => c.id === s.id && samePt(c, s))) continue; // a stop that was there already
-      const k = placeKey(s.place_name);
+      const k = placeKey(s.place_name) || s.place_name;
       if (!found.has(k)) {
         let m = null;
         try {
@@ -5803,7 +5803,7 @@ async function addItemByHand(plan, dayNo, f) {
   const time = f.time ? (/^([01]\d|2[0-3]):[0-5]\d$/.test(f.time) ? f.time : bad("Time needs the form HH:MM.")) : null;
   const m = f.minutes === "" || f.minutes == null ? null : Math.round(Number(f.minutes));
   if (m != null && !(Number.isFinite(m) && m >= 0 && m <= 1440)) bad("Minutes: between 0 and 1440.");
-  const x = tripPlaces(plan).find((y) => placeKey(y.p.place_name) === placeKey(title));
+  const key = placeKey(title), x = key ? tripPlaces(plan).find((y) => placeKey(y.p.place_name) === key) : null;
   const item = { id: uuid4(), seq: 0, start_time: time, minutes: m, kind: "activity", title: x ? x.p.place_name : title, pin_id: x ? x.id : null, source: x ? "reel" : "manual",
     place_name: x ? x.p.place_name : null, lat: x ? x.p.lat : null, lng: x ? x.p.lng : null, optional: false, cost: null, currency: null, book_ahead: false, book_note: null };
   const day = planDays(plan).find((d) => d.day_no === dayNo), shown = day ? shownVariant(day) : null;
@@ -6716,9 +6716,11 @@ function focusHand(n) { const el = document.querySelector(`[aria-label='Add to d
 // A leg with a departure time goes in by time. A leg without one goes after the item it leaves from, else before
 // the item it goes to (not for tonight's stop: a dinner there is not where the drive ends), else right after the previous leg, else at the start (leaving last night's stop) or the end
 // (arriving at tonight's stop). Its time is then estimated from its neighbours: [{item} | {leg, start, est}].
-const placeKey = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+// A name to compare by: accents, capitals and punctuation don't count, letters of every script do. "" = nothing to compare.
+const placeKey = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 function samePlaceName(a, b) {
   const x = placeKey(a), y = placeKey(b);
+  if (x && x === y) return true; // 東京 is a whole name in two characters
   return x.length >= 3 && y.length >= 3 && (` ${x} `.includes(` ${y} `) || ` ${y} `.includes(` ${x} `));
 }
 // Does this name mean the saved place itself? "Café near Stirling Castle" has its name, but is another place.

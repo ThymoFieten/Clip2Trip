@@ -70,3 +70,23 @@ test('P1: a booked thing the model leaves out stays on the day; one ticked or un
   assert.deepEqual(v.travel.map((l: any) => l.booked === true), [false], 'unticked meanwhile');
 });
 
+test('P2: names in another script are different places; the same name is still the same place', async () => {
+  const { page, more, day } = await booked('JP', [['清水寺', 34.9949, 135.785], ['浅草寺', 35.7148, 139.7967], ['경복궁', 37.5796, 126.977]]);
+  const add = (title: string) => page.addItemByHand(page.curPlan(), 2, { title });
+  assert.equal((await add('浅草寺')).pin_id, more[1].id);
+  assert.equal((await add('경복궁')).pin_id, more[2].id);
+  assert.equal((await add('金閣寺')).pin_id, null, 'not a saved place');
+  assert.equal((await add('🍜')).pin_id, null);
+  assert.deepEqual((await day(2)).items.map((i: any) => i.title), ['浅草寺', '경복궁', '金閣寺', '🍜']);
+});
+
+test('P2: two route stops with Japanese names each get their own spot', async () => {
+  const spots: Record<string, [number, number]> = { 東京: [35.6769, 139.7639], 京都: [35.0116, 135.7681] };
+  const backend = { geocode: async (q: string) => (spots[q] ? [{ name: q, display: q, lat: spots[q]![0], lng: spots[q]![1], cc: 'JP', type: 'place/city' }] : []), travelTime: async () => ({ legs: [] }) } as unknown as Backend;
+  const stop = (place_name: string, lat: number, lng: number) => ({ place_name, lat, lng, country: 'JP', nights: 2, leg_minutes: 60, leg_km: 10, leg_mode: 'transit' });
+  const { page, plan } = await open('jp', async () => ({ text: JSON.stringify({ options: [{ label: 'A', stops: [stop('東京', 35.6, 139.7), stop('京都', 35.1, 135.7)] }] }) }), backend);
+  plan.stops = [];
+  const r = await page.runRoute(plan, { asks: [] });
+  assert.deepEqual(r.options[0].stops.map((s: any) => [s.lat, s.lng]), [spots['東京'], spots['京都']]);
+});
+
