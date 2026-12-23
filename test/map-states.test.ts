@@ -84,14 +84,14 @@ test('other device: Accept on a changed day asks; "Keep mine" saves over the lat
   state.planUi.day = 1;
   await page.draftDay(1, null);
   const d1 = await doc(1);
-  await state.db.doc(page.dayPath(tripId, 1)).set({ ...d1, rev: d1.rev + 1, variants: [{ ...d1.variants[0], status: 'draft', items: [...d1.variants[0].items, { id: 'k', title: 'Kayak', seq: 1 }] }] });
+  await state.db.doc(page.dayPath(tripId, 1)).set({ ...d1, rev: d1.rev + 1, variants: [{ ...d1.variants[0], items: [...d1.variants[0].items, { id: 'k', title: 'Kayak', seq: 1 }] }] });
   assert.equal(await page.acceptDraft(), null);
   assert.deepEqual(state.planUi.draft.conflict, ['Added there: Kayak.']);
   const r = await page.acceptDraft(); // Keep mine
   assert.ok(r, 'saved over the latest version');
   assert.deepEqual([(await doc(1)).rev, (await doc(1)).variants[0].items.map((i: any) => i.title)], [d1.rev + 2, ['Dig a pool']]);
-  assert.deepEqual(page.dayChanges({ items: [{ title: 'A' }], status: 'draft' }, { items: [{ title: 'B' }], status: 'locked' }), ['Added there: B.', 'Taken out there: A.', 'It was locked there.']);
-  assert.deepEqual(page.dayChanges({ items: [], status: 'draft' }, null), ['The day was cleared there.']);
+  assert.deepEqual(page.dayChanges({ items: [{ title: 'A' }] }, { items: [{ title: 'B' }] }), ['Added there: B.', 'Taken out there: A.']);
+  assert.deepEqual(page.dayChanges({ items: [] }, null), ['The day was cleared there.']);
 });
 
 test('Claude limit: no retry; what Claude finished stays as a draft to finish by hand. Declined: Claude stays off', async () => {

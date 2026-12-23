@@ -411,7 +411,7 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; opaci
 .dayrow .what { min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; }
 .dayrow .what small { display: block; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .dayrow .tags { display: flex; gap: 4px; align-items: center; }
-.pill.locked { color: var(--ok); } .pill.draft { color: var(--muted); } .pill.fork { color: var(--c-viewpoint); } .pill.claude { color: var(--muted); border-style: dashed; }
+.pill.done { color: var(--ok); } .pill.fork { color: var(--c-viewpoint); } .pill.claude { color: var(--muted); border-style: dashed; }
 .pill.warn, .help.warn { color: var(--warn); }
 .daynav { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; }
 .daynav span { flex: 1; text-align: center; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
@@ -3774,7 +3774,7 @@ function normPlan(j) {
     nights: n(s.nights) ?? 1, sleep: str(s.sleep), sleep_kind: str(s.sleep_kind), arrive_by: str(s.arrive_by), note: str(s.note), leg: leg(s.leg) })).sort((a, b) => a.seq - b.seq);
   const pt = (p) => (p && typeof p === "object" && n(p.lat) != null && n(p.lng) != null ? { lat: n(p.lat), lng: n(p.lng) } : null);
   const days = arr(j.days).map((d) => ({ id: str(d.id), day_no: n(d.day_no) || 0, date: ymd(d.date), stop_id: str(d.stop_id), branch: d.branch === "A" || d.branch === "B" ? d.branch : null,
-    branch_label: str(d.branch_label), status: d.status === "locked" ? "locked" : "draft", ...(d.travel_day === true ? { travel_day: true } : {}), tips: str(d.tips), rev: n(d.rev) || 0, recheck: str(d.recheck),
+    branch_label: str(d.branch_label), ...(d.travel_day === true ? { travel_day: true } : {}), tips: str(d.tips), rev: n(d.rev) || 0, recheck: str(d.recheck),
     travel: arr(d.travel).map((l) => ({ from: str(l.from), to: str(l.to), mode: str(l.mode) || "drive", minutes: n(l.minutes) || 0, km: n(l.km), depart: hhmm(l.depart), arrive: hhmm(l.arrive),
       line: str(l.line), cost: n(l.cost), currency: str(l.currency), book_ahead: l.book_ahead === true, book_note: str(l.book_note), booked: l.booked === true,
       est: l.est === true, from_pt: pt(l.from_pt), to_pt: pt(l.to_pt) })),
@@ -3796,7 +3796,7 @@ function backToPlan() { openPanel("plan"); }
 // Trips and their plans live in this page's storage on claude.ai, not on the computer, so the plan can be opened and
 // changed on a phone with the computer off. Reading reels stays on the computer, which copies the pins up.
 //   trips/<id>             a trip: name, countries, members, left-out pins, frame, prefs, phase, stops, wishlist, rev
-//   trips/<id>/days/d<n>   one day: {day_no, date, rev, variants: [{id, branch, branch_label, stop_id, status, tips, travel, items}]}
+//   trips/<id>/days/d<n>   one day: {day_no, date, rev, variants: [{id, branch, branch_label, stop_id, tips, travel, items}]}
 //   pins/<CC>-<k>          the computer's pins, per country in chunks under 256 KB (for phones)
 //   map/people, map/pins (hashes of what was copied); map/moved is left from the one-time move of the computer's trips
 //   locks/<trip id>: empty; who is saving that trip right now (changeDoc)
@@ -4062,7 +4062,7 @@ async function timeNewLegs() {
 async function checkEstLegs(plan) {
   if (estChecking || state.mode !== "sql" || !state.mcp || !plan || !canPlan()) return 0;
   const ok = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng);
-  const open = (l) => l.est && l.check == null && ROUTED[String(l.mode).toLowerCase()] && ok(l.from_pt) && ok(l.to_pt);
+  const open = (l) => l.est && ROUTED[String(l.mode).toLowerCase()] && ok(l.from_pt) && ok(l.to_pt);
   const byDay = new Map();
   for (const v of plan.days) if (v.travel.some(open)) byDay.set(v.day_no, true);
   if (!byDay.size) return 0;
@@ -4505,7 +4505,7 @@ const foldBox = (cls, summary, ...content) => h("details", { class: "fold " + (c
 const bookFold = (note, booked) => {
   const done = !!booked || /^booked\b/i.test(note || ""), rest = (note || "").replace(/^(booked|book ahead|book)\b:?\s*/i, "");
   const label = done ? "Booked" : "Book ahead";
-  return rest ? foldBox("book", `${label}: ${rest}`, rest) : h("span", { class: "pill " + (done ? "locked" : "warn"), text: label });
+  return rest ? foldBox("book", `${label}: ${rest}`, rest) : h("span", { class: "pill " + (done ? "done" : "warn"), text: label });
 };
 // Warnings: one stays a line; more fold into "N things to check" with the first one shown.
 function warnBox(list) {
@@ -4614,8 +4614,7 @@ function optionIndex(plan, variant) {
 const moveItem = (variant, idx, dir) => moveItemTo(variant, idx, idx + dir);
 
 // ---------- Day builder: Claude drafts one day, the planner tweaks and accepts ----------
-// Ask → Claude drafts with page tools (the day's frame, saved places nearby, routed times when the computer is on)
-// → the page checks the answer (answer checks + checkDay) → ghost timeline and line on the map →
+// Ask → Claude drafts in one question (the day's frame and the saved places nearby are in it) → the page checks the answer (answer checks + checkDay) → ghost timeline and line on the map →
 // tweak chips / "ask for a change" (Claude reworks its own draft) → Accept = one day write. Uses the viewer's plan.
 const DRAFT_TIER = "default", MAX_DRAFT_ITEMS = 16, MAX_DRAFT_LEGS = 8;
 // A day that is mostly a drive: at least 2 h behind the wheel and under 1.5 h of planned activities.
@@ -4671,7 +4670,7 @@ function routeLegOfDay(plan, n) {
   const how = to !== "end" ? to.arrive_by : null, max = (plan.trip.prefs || {}).travel_max_min;
   return { mode: leg.mode, minutes: leg.minutes, ...(how ? { how } : {}), travel_day_likely: leg.mode !== "drive" && (leg.minutes >= TRAVEL_DAY_MIN || (!!max && leg.minutes > max)) };
 }
-// The frame of day n, as Claude gets it (get_day).
+// The frame of day n, as Claude gets it in the prompt.
 function dayBrief(plan, n) {
   const t = plan.trip, pr = t.prefs || {}, total = tripDayCount(plan), nights = tripNights(t);
   const tonight = nights == null || n <= nights ? stopForDay(plan, n) : null;
@@ -5129,7 +5128,7 @@ function routeBrief(plan) {
     travellers: tripTravellers(), notes: pr.notes || null, current_route: plan.stops.map(briefStop), days_planned: planned };
 }
 const compactRoute = (o) => ({ label: o.label, stops: o.stops.map(briefStop) });
-// The prompt (the route rules). o: {tools, routed, previous: [options], asks, inline: {brief, areas}}.
+// The prompt (the route rules). o: {routed, previous: [options], asks, inline: {brief, areas}}.
 function routePrompt(o) {
   const L = ["You plan the route of a trip for travellers who saved places from Instagram reels: the order of the areas and the nights per stop (where they sleep). One person plans; you propose, they decide.",
     "Trip: " + JSON.stringify(o.inline.brief), "Areas with saved places: " + JSON.stringify(o.inline.areas)];
@@ -5407,8 +5406,8 @@ async function savePrefs(plan, p) {
 }
 
 // ---------- Bookings checklist ----------
-// Tick off what's booked: `booked` on the item or leg in its day doc (one day write; locked days too, the plan
-// itself doesn't change). row = one of bookingRows.
+// Tick off what's booked: `booked` on the item or leg in its day doc (one day write; the plan itself
+// doesn't change). row = one of bookingRows.
 async function setBooked(plan, row, on) {
   await writeDay(plan, row.day, (copies) => {
     const v = copies.find((c) => (c.branch || null) === (row.branch || null));
@@ -5766,7 +5765,6 @@ function dayChanges(was, now) {
   const added = b.filter((x) => !a.includes(x)), gone = a.filter((x) => !b.includes(x));
   if (added.length) out.push("Added there: " + added.join(", ") + ".");
   if (gone.length) out.push("Taken out there: " + gone.join(", ") + ".");
-  if (was.status !== now.status) out.push(now.status === "locked" ? "It was locked there." : "It was unlocked there.");
   if (!out.length) out.push("Times or details changed there.");
   return out;
 }
@@ -5785,7 +5783,7 @@ async function clearRecheck(plan, dayNo) {
 // its options' stops) and clear the badge, ready for a new draft.
 async function unlockForRedraft(plan, dayNo) {
   const to = routeNight(plan.stops, dayNo);
-  await writeDay(plan, dayNo, (copies) => copies.forEach((c) => { c.status = "draft"; delete c.recheck; if (copies.length === 1 && to) c.stop_id = to.id; }));
+  await writeDay(plan, dayNo, (copies) => copies.forEach((c) => { delete c.recheck; if (copies.length === 1 && to) c.stop_id = to.id; }));
 }
 // Planning by hand (no Claude): add an item to the shown option of a day. f = {title, time (HH:MM or ""), minutes}.
 // A title that is one of the trip's saved places links that place. A day that isn't planned yet starts with it.
@@ -5801,7 +5799,7 @@ async function addItemByHand(plan, dayNo, f) {
   const day = planDays(plan).find((d) => d.day_no === dayNo), shown = day ? shownVariant(day) : null;
   const k = shown ? plan.days.filter((d) => d.day_no === dayNo).indexOf(shown) : 0;
   await writeDay(plan, dayNo, (copies) => {
-    if (!copies[k]) { const st = stopForDay(plan, dayNo); copies.push({ id: uuid4(), day_no: dayNo, date: dayDate(plan, dayNo), branch: null, branch_label: null, stop_id: st ? st.id : null, status: "draft", tips: null, travel: [], items: [] }); }
+    if (!copies[k]) { const st = stopForDay(plan, dayNo); copies.push({ id: uuid4(), day_no: dayNo, date: dayDate(plan, dayNo), branch: null, branch_label: null, stop_id: st ? st.id : null, tips: null, travel: [], items: [] }); }
     const its = copies[k].items, t = toMin(time), was = dayLegs(plan, copies[k]);
     const at = t == null ? its.length : (() => { const i = its.findIndex((it) => toMin(it.start_time) != null && toMin(it.start_time) > t); return i < 0 ? its.length : i; })();
     its.splice(at, 0, item);
@@ -6215,7 +6213,7 @@ function dayState(plan, day) {
   const pr = plan.trip.prefs || {}, v = shownVariant(day);
   return { v, fork: day.variants.length > 1, travel: travelDay(v, pr),
     warn: day.variants.some((x) => checkDay(x.items, x.travel, dayPrefs(x, pr)).length),
-    look: day.variants.some((x) => x.recheck || x.travel.some((l) => l.check != null && Math.abs(l.check - l.minutes) >= 15)) };
+    look: day.variants.some((x) => x.recheck) };
 }
 // The strip of days under the head: one badge per day, dashed while open, a dot for warnings or a re-check.
 function dayStrip(plan, sel) {
@@ -6525,7 +6523,6 @@ function renderPlanDay(body, plan, ui) {
   if (drafting) return;
   body.append(dayMeters(v, pr));
   const warns = checkDay(v.items, v.travel, dayPrefs(v, pr));
-  for (const l of v.travel) if (l.check != null && Math.abs(l.check - l.minutes) >= 15) warns.push(`${l.mode} ${l.from || "?"} → ${l.to || "?"}: planned ${fmtDur(l.minutes)}, the route takes about ${fmtDur(l.check)} (not changed)`);
   if (warns.length) body.append(warnBox(warns));
   const line = dayTimeline(plan, v);
   if (!line.length) body.append(h("p", { class: "help", text: "Nothing planned yet." }));

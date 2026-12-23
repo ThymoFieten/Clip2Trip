@@ -99,7 +99,7 @@ test("day builder: the answer is checked (places by short id, times, order, limi
   assert.deepEqual([look.pin_id, look.source, look.place_name, look.lat], [null, 'claude', 'Shakespeare Cliff', -36.82]);
   assert.deepEqual(v.travel.map((l: any) => [l.mode, l.minutes, l.est]), [['campervan', 15, true]], 'not routed: every leg stays an estimate');
   assert.equal(v.stop_id, state.plan.stops[0].id, "tonight's stop from the route");
-  assert.deepEqual([v.day_no, v.date, v.status, v.tips], [2, '2026-11-02', 'draft', 'Low tide 12:40, check']);
+  assert.deepEqual([v.day_no, v.date, v.tips], [2, '2026-11-02', 'Low tide 12:40, check']);
   assert.ok(r.problems.some((p: string) => /without a title/.test(p)));
   assert.ok(r.problems.some((p: string) => /Cove again.*no valid time/.test(p)));
   assert.ok(r.problems.some((p: string) => /Lookout.*isn't on this trip/.test(p)));
@@ -137,8 +137,8 @@ test('day builder: one question per draft, accept into storage; a rework keeps t
   await page.acceptDraft();
   assert.equal(state.planUi.draft, null);
   const doc = (await state.db.doc(page.dayPath(tripId, 2)).get()).data();
-  assert.deepEqual([doc.rev, doc.date, doc.variants.length, doc.variants[0].status, doc.variants[0].items[0].title, doc.variants[0].items[0].pin_id],
-    [1, '2026-11-02', 1, 'draft', 'Dig a pool', hot.id]);
+  assert.deepEqual([doc.rev, doc.date, doc.variants.length, doc.variants[0].items[0].title, doc.variants[0].items[0].pin_id],
+    [1, '2026-11-02', 1, 'Dig a pool', hot.id]);
   assert.deepEqual(doc.variants[0].asks, ['hot pools please'], 'the wishes stay with the day');
   assert.deepEqual(page.curPlan().days.map((x: any) => x.day_no), [1, 2]);
 
