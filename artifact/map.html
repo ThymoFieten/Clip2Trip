@@ -7365,11 +7365,13 @@ function renderPlanBookings(body, plan, rows) {
 }
 
 // ---------- Settings ----------
-// E: one-off re-check of pins that still carry Claude's estimate. Proposes moves; nothing changes until "Apply".
+// "Improve estimated pins": looks up the pins that stand where the model guessed on OpenStreetMap (no AI). Proposes
+// moves; nothing changes until "Apply".
+const estimatedPins = () => state.pins.filter((p) => !p.manual && p.geo_source !== "osm" && p.country && Number.isFinite(p.lat));
 const recheck = { running: false, done: 0, total: 0, moves: [], kept: 0, failed: 0, ctl: null };
 async function runRecheck() {
   if (recheck.running || state.mode !== "sql") return;
-  const todo = state.pins.filter((p) => !p.manual && p.geo_source !== "osm" && p.country && Number.isFinite(p.lat));
+  const todo = estimatedPins();
   Object.assign(recheck, { running: true, done: 0, total: todo.length, moves: [], kept: 0, failed: 0, cancelled: false });
   renderSettings();
   for (const p of todo) {
@@ -7398,13 +7400,13 @@ async function applyRecheck() {
 const row = (label, hint, ...right) => h("div", { class: "row-i" }, h("div", { class: "k" }, h("b", { text: label }), hint ? h("small", { text: hint }) : null), ...right);
 function recheckRows() {
   const out = [];
-  if (state.mode !== "sql") return [row("Check pin locations", "Needs the Clip2Trip server on this computer")];
   if (recheck.running) return [row(`Checking ${recheck.done} of ${recheck.total}…`, "About a second per pin",
     h("button", { class: "btn small", type: "button", onclick: () => { recheck.cancelled = true; } }, "Stop"))];
   if (recheck.total) {
     const big = recheck.moves.filter((m) => m.km >= 0.5).sort((a, b) => b.km - a.km), take = recheck.moves.filter((m) => !m.skip).length;
     out.push(row(`${recheck.moves.length} of ${recheck.done} found on OpenStreetMap`, `${big.length} would move 500 m or more · ${recheck.kept} not found${recheck.failed ? ` · ${recheck.failed} failed` : ""}`));
     if (big.length) out.push(h("div", { class: "row-i" }, h("ul", { class: "moves", "aria-label": "Proposed moves: untick one to keep the pin" }, ...big.slice(0, 40).map((m) => h("li", {},
+// Empty when there is nothing to improve.
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: !m.skip, onchange: (ev) => { m.skip = !ev.currentTarget.checked; renderSettings(); } }),
         `${m.pin.place_name} · ${m.km < 10 ? m.km.toFixed(1) : Math.round(m.km)} km`))))));
     if (recheck.moves.length) out.push(h("div", { class: "row-i" }, h("div", { class: "k" }),
@@ -7412,9 +7414,27 @@ function recheckRows() {
       h("button", { class: "btn primary small", type: "button", disabled: !take, onclick: (ev) => busy(ev.currentTarget, applyRecheck) }, `Apply ${take}`)));
     return out;
   }
-  const n = state.pins.filter((p) => !p.manual && p.geo_source !== "osm").length;
-  return [row("Check pin locations", n ? `Match ${aiName()}'s estimates to OpenStreetMap` : "All pins are checked",
-    n ? h("button", { class: "btn small", type: "button", onclick: () => runRecheck() }, `Check ${n}`) : null)];
+  const n = estimatedPins().length;
+  if (!n) return out;
+  const what = `${n === 1 ? "1 pin stands" : n + " pins stand"} where ${aiName()} guessed. `;
+  if (state.mode !== "sql") return [row("Improve estimated pins", what + "Improving them needs the Clip2Trip server on this computer")];
+  return [row("Improve estimated pins", what + "This looks them up on OpenStreetMap, without AI, and shows what would move. Nothing moves until you press Apply",
+    h("button", { class: "btn small", type: "button", onclick: () => runRecheck() }, "Look up"))];
+}
+// Appearance: the choice is this browser's own. The map follows (see wireMap).
+function setLook(v) {
+  lsSet(LS_LOOK, v);
+  if (v) document.documentElement.dataset.look = v; else delete document.documentElement.dataset.look;
+}
+function lookRow() {
+  const seg = h("div", { class: "seg look", role: "group", "aria-label": "Appearance" }, ...[["Auto", null], ["Light", "light"], ["Dark", "dark"]].map(([label, v]) =>
+    h("button", { type: "button", "aria-pressed": String((document.documentElement.dataset.look || null) === v), onclick: (ev) => {
+      setLook(v);
+      for (const b of seg.children) b.setAttribute("aria-pressed", String(b === ev.currentTarget));
+    } }, label)));
+  const r = row("Light or dark", "Auto follows your device or the Claude app", seg);
+  r.classList.add("wrap");
+  return r;
 }
 function renderSettings() {
   const body = $("panelBody"); body.replaceChildren();
@@ -7436,7 +7456,8 @@ function renderSettings() {
   const phone = phoneRows();
   if (phone) body.append(h("div", { class: "gh", text: "Phone" }), h("div", { class: "group" }, ...phone));
   if (state.capsResolved) body.append(h("div", { class: "gh", text: "AI" }), h("div", { class: "group" }, ...[aiRow()].flat()));
-  if (state.mode !== "cloud") body.append(h("div", { class: "gh", text: "Pins" }), h("div", { class: "group" }, ...recheckRows()));
+  const pins = state.mode !== "cloud" ? recheckRows() : [];
+  if (pins.length) body.append(h("div", { class: "gh", text: "Pins" }), h("div", { class: "group" }, ...pins));
   if (canKeepPlans()) body.append(h("div", { class: "gh", text: "Trip plans" }), h("div", { class: "group" }, ...planCopyRows()));
   body.append(h("div", { class: "gh", text: "Help" }), h("div", { class: "group" }, mapStatusSection()));
 }
