@@ -1159,7 +1159,7 @@ async function write(changes, opts = {}) {
 async function loadRows() {
   const j = await call("load_map", {}, true);
   if (!Array.isArray(j.reels) || !Array.isArray(j.pins)) throw { code: "tool_error", message: "Unexpected answer from load_map" };
-  return { reels: j.reels, pins: j.pins, meta: { users: j.users || [], trips: j.trips || [] }, reqs: j.requests || [], bots: normBots(j.bots), botReady: typeof j.bot_ready === "boolean" ? j.bot_ready : null, api: Number(j.api) || 1, plans: Array.isArray(j.plans) ? j.plans : [] };
+  return { reels: j.reels, pins: j.pins, meta: { users: j.users || [] }, reqs: j.requests || [], bots: normBots(j.bots), botReady: typeof j.bot_ready === "boolean" ? j.bot_ready : null, api: Number(j.api) || 1, plans: Array.isArray(j.plans) ? j.plans : [] };
 }
 // Page and server are updated apart from each other: say once when they don't fit, and leave out what the server can't do.
 function checkApi(api) {
@@ -1219,7 +1219,6 @@ async function loadData() {
     await loadOutbox(); applyOutbox(); // read here, not saved on the computer yet
     state.host = "up"; applyBaseStyle(); // the computer answers: it can send the street map too
     if (state.db) await loadTripsFromDb(); // trips live in storage
-    else state.trips = (j.trips || []).map(normTrip).filter((t) => t.id && UUID_RE.test(t.id)); // no storage here: read-only list
   } catch (e) {
     if (noHost(e)) { // the copy in storage instead (or, without storage, the "open it on the computer" note)
       state.host = noHostEver(e) ? "none" : "late"; state.loading = false;
@@ -3804,7 +3803,7 @@ function backToPlan() { openPanel("plan"); }
 //   trips/<id>             a trip: name, countries, members, left-out pins, frame, prefs, phase, stops, wishlist, rev
 //   trips/<id>/days/d<n>   one day: {day_no, date, rev, variants: [{id, branch, branch_label, stop_id, tips, travel, items}]}
 //   pins/<CC>-<k>          the computer's pins, per country in chunks under 256 KB (for phones)
-//   map/people, map/pins (hashes of what was copied); map/moved is left from the one-time move of the computer's trips
+//   map/people, map/pins (hashes of what was copied)
 //   locks/<trip id>: empty; who is saving that trip right now (changeDoc)
 // The owner writes everything; an Editor (share menu) only trips/ and locks/; everyone else reads. The page's declared rules
 // say the same (docs/publish-artifact.md). Every plan save goes through changeDoc, so a change made on

@@ -5,6 +5,11 @@
  * count SCHEMA_VERSION up. A database with a lower number is upgraded on the next open, after its rows are saved next
  * to it; one with a higher number was made by a newer Clip2Trip and is refused. test/schema.test.ts fails when TABLES
  * changed and the number did not. Servers from before 2026-12-20 know no number and leave such a database as it is.
+ *
+ * Nothing reads or writes trips, trip_members and trip_exclusions any more: trips live in the map's own storage
+ * (`npm start`: in kv, lib/web/docs.ts). The tables stay, because a database or backup from before 2026-12-11 can still
+ * have rows in them, and a restore leaves out the rows of a table that is not here. Taking them out safely would need
+ * more code than they are.
  */
 import type { PGlite } from '@electric-sql/pglite';
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addPlace, saveDay, saveStops, saveTrip, saveWish } from './helpers/plan-fixture.js';
 import { memStore } from './helpers/mem-store.js';
-import { seededPage, slice } from './helpers/map-page.js';
+import { seededPage } from './helpers/map-page.js';
 
 async function setup() {
   const s = await memStore();
@@ -130,20 +130,4 @@ test('map plan: at the computer, estimated legs get routed times on every day; a
   assert.deepEqual([d2.rev, d2.variants[0].travel[0].minutes], [2, 95], 'an older locked day takes them too');
   assert.match(d2.variants[0].recheck, /^With real travel times: .*long driving day: 95 min/);
   assert.equal(await page.checkEstLegs(state.plan), 0, 'nothing left to check');
-});
-
-test('map: without the page storage, the computer view still lists the trips from the local store', async () => {
-  // Regression: step 8 left the `else` that fills the trip list inside a comment, so a view without `db` showed no trips.
-  const code = slice('async function loadData', '// Keep the chosen person') + '; return loadData;';
-  const tripId = '11111111-2222-4333-8444-555555555555', userId = '66666666-7777-4888-9999-000000000000';
-  const meta = { j: { users: [{ id: userId, name: 'Sam', slot: 1 }], trips: [{ id: tripId, name: 'NZ', country: 'NZ', countries: ['NZ'], owner_id: userId, members: [userId], excluded: [] }] } };
-  const sql = async (q: string) => (q.includes('jsonb_build_object(') && q.includes("'trips'") ? [meta] : []);
-  const state: any = { mode: 'sql', db: null, realDb: null, frames: new Map(), loadError: null };
-  const id = (x: any) => x;
-  const loadData = new Function('state', 'sql', 'MOCK', 'UUID_RE', 'IGSID_RE', 'loadRows', 'normReel', 'normPin', 'normUser', 'normReq', 'normTrip',
-    'useDb', 'renderAll', 'afterLoad', 'loadTripsFromDb', 'noHost', 'applyBaseStyle', 'checkApi', 'loadOutbox', 'applyOutbox', code)(state, sql, null, /^[0-9a-f-]{36}$/i, /^\d+$/, async () => ({ reels: [], pins: [], meta: meta.j, reqs: [], evidence: true }),
-    id, id, id, id, id, (db: any) => { state.db = db; }, () => {}, () => {}, async () => { throw new Error('no storage here'); }, () => false, () => {}, () => {}, async () => {}, () => {});
-  await loadData();
-  assert.equal(state.loadError, null);
-  assert.deepEqual(state.trips.map((t: any) => t.id), [tripId]);
 });

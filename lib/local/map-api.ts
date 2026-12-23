@@ -293,10 +293,6 @@ const Q_LOAD = `select jsonb_build_object(
   'reels', (select coalesce(jsonb_agg(to_jsonb(x) order by x.received_at desc), '[]'::jsonb) from (${Q_REELS}) x),
   'pins', (select coalesce(jsonb_agg(to_jsonb(y) order by y.created_at, y.id), '[]'::jsonb) from (${Q_PINS}) y),
   'users', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'slot', slot) order by slot), '[]'::jsonb) from users),
-  'trips', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'country', t.country, 'countries', t.countries,
-      'owner_id', t.owner_id, 'created_at', t.created_at,
-      'members', (select coalesce(jsonb_agg(m.user_id), '[]'::jsonb) from trip_members m where m.trip_id = t.id),
-      'excluded', (select coalesce(jsonb_agg(e.pin_id), '[]'::jsonb) from trip_exclusions e where e.trip_id = t.id)) order by t.created_at), '[]'::jsonb) from trips t),
   'requests', (select coalesce(jsonb_agg(jsonb_build_object('igsid', igsid, 'username', username, 'name', name, 'status', status,
       'first_at', first_at, 'asked_at', asked_at) order by first_at), '[]'::jsonb) from join_requests),
   'settings', jsonb_build_object('pin_replies', 'off')) as j`;
@@ -308,7 +304,6 @@ interface MapData {
   reels: Row[];
   pins: Row[];
   users: Row[];
-  trips: Row[];
   requests: Row[];
   settings: { pin_replies: 'off' };
 }
