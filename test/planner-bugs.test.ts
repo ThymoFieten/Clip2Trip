@@ -136,3 +136,24 @@ for (const code of ['timeout', 'provider_config', 'session_expired'])
     assert.deepEqual([days, b.status, b.error?.code, b.done], [1, 'limit', code, 0]);
   });
 
+test('P7: an item moves when a live update replaced the plan meanwhile; when the day itself changed, nothing moves', async () => {
+  const { state, page, tripId, day } = await booked();
+  const shown = () => page.planDays(state.plan)[0].variants[0], titles = async () => (await day()).items.map((i: any) => i.title);
+  let v = shown();
+  await page.loadPlan(); // the live update: the same day, new objects
+  await page.moveItem(v, 0, 1);
+  assert.deepEqual(await titles(), ['Lunch', 'Kayak tour']);
+  v = shown();
+  await page.loadPlan();
+  await page.moveItemTo(v, 0, 1);
+  assert.deepEqual(await titles(), ['Kayak tour', 'Lunch']);
+  // Another device put something first: "item 0" is no longer the one that was grabbed.
+  v = shown();
+  const ref = state.db.doc(page.dayPath(tripId, 1)), doc = (await ref.get()).data();
+  doc.variants[0].items.unshift({ id: 'new', seq: -1, title: 'Breakfast' }); doc.rev++;
+  await ref.set(doc); await page.loadPlan();
+  const changed = (e: any) => e.code === 'plain' && /changed meanwhile/.test(e.message);
+  await assert.rejects(page.moveItem(v, 0, 1), changed);
+  await assert.rejects(page.moveItemTo(v, 0, 1), changed);
+  assert.deepEqual(await titles(), ['Breakfast', 'Kayak tour', 'Lunch']);
+});

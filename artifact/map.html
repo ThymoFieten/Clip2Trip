@@ -4606,20 +4606,12 @@ function relinkDay(plan, v, was) {
   const between = pairs.flatMap((x) => { const old = bare ? null : was.pairs.find((y) => samePair(x, y)); return old ? old.legs : [handLeg(x.a, x.b, ride)].filter(Boolean); });
   v.travel = [...was.loose.filter((x) => !x.last).map((x) => x.leg), ...between, ...was.loose.filter((x) => x.last).map((x) => x.leg)];
 }
-async function moveItem(variant, idx, dir) {
-  const plan = curPlan(), list = variant.items, j = idx + dir;
-  if (!plan || j < 0 || j >= list.length) return;
-  const a = Math.min(idx, j), b = Math.max(idx, j);
-  const [tFirst, tSecond] = swapTimes(list[a], list[b]);
-  const k = plan.days.filter((d) => d.day_no === variant.day_no).indexOf(variant);
-  await writeDay(plan, variant.day_no, (vs) => {
-    const its = vs[k].items, x = its[a], y = its[b], was = dayLegs(plan, vs[k]);
-    x.start_time = tFirst; y.start_time = tSecond;
-    its[a] = y; its[b] = x;
-    its.forEach((it, i) => { it.seq = i; });
-    relinkDay(plan, vs[k], was);
-  });
+// Which of the day's options `variant` is. By id: a live update can have replaced the plan's objects while it was on screen.
+function optionIndex(plan, variant) {
+  const own = plan.days.filter((d) => d.day_no === variant.day_no);
+  return variant.id ? own.findIndex((d) => d.id === variant.id) : own.indexOf(variant);
 }
+const moveItem = (variant, idx, dir) => moveItemTo(variant, idx, idx + dir);
 
 // ---------- Day builder: Claude drafts one day, the planner tweaks and accepts ----------
 // Ask → Claude drafts with page tools (the day's frame, saved places nearby, routed times when the computer is on)
@@ -5821,8 +5813,7 @@ async function addItemByHand(plan, dayNo, f) {
 }
 // Take item k out of a day option. Returns the day as it was (for Undo).
 async function removeItem(plan, variant, k) {
-  const own = plan.days.filter((d) => d.day_no === variant.day_no), title = (variant.items[k] || {}).title;
-  const before = daySnap(plan, variant.day_no), vi = variant.id ? own.findIndex((d) => d.id === variant.id) : own.indexOf(variant);
+  const title = (variant.items[k] || {}).title, before = daySnap(plan, variant.day_no), vi = optionIndex(plan, variant);
   await writeDay(plan, variant.day_no, (copies) => {
     const v = copies[vi];
     if (!v || !v.items[k] || v.items[k].title !== title) throw { code: "plain", message: "That day changed meanwhile. Showing the latest plan." };
@@ -6563,7 +6554,7 @@ function dayMeters(v, pr) {
 // by dragging the grip (or its arrow keys); each item's ⋯ menu has the rest.
 function timelineEl(plan, v, line, ghost) {
   const ol = h("ol", { class: "tl" + (ghost ? " ghost" : "") }, line.map((e) => (e.leg ? scheduleLeg(e) : scheduleItem(v, e.item, v.items.indexOf(e.item), ghost))));
-  if (!ghost && canPlan() && v.items.length > 1) dragSort(ol, "li.it", (from, to) => moveItemTo(v, from, to).then(() => { renderPlan(); renderRoute(); timeNewLegs(); }));
+  if (!ghost && canPlan() && v.items.length > 1) dragSort(ol, "li.it", (from, to) => busy(null, () => moveItemTo(v, from, to)).then(() => { renderPlan(); renderRoute(); timeNewLegs(); }));
   return ol;
 }
 // Claude's draft for the open day: the ask, the rows as Claude writes them, then the draft with Accept / Discard.
@@ -6945,8 +6936,10 @@ function moveStopTo(plan, from, to) { editRoute(plan, (r) => { if (from === to |
 async function moveItemTo(variant, from, to) {
   const plan = curPlan(), n = variant.items.length;
   if (!plan || from === to || from < 0 || to < 0 || from >= n || to >= n) return;
-  const k = plan.days.filter((d) => d.day_no === variant.day_no).indexOf(variant);
+  const k = optionIndex(plan, variant), seen = variant.items.map((i) => i.id || i.title).join();
   await writeDay(plan, variant.day_no, (vs) => {
+    // Other items than on screen: the row that was grabbed may be another one now.
+    if (!vs[k] || vs[k].items.map((i) => i.id || i.title).join() !== seen) throw { code: "plain", message: "That day changed meanwhile. Showing the latest plan." };
     const its = vs[k].items, dir = to > from ? 1 : -1, was = dayLegs(plan, vs[k]);
     for (let i = from; i !== to; i += dir) {
       const a = Math.min(i, i + dir), b = Math.max(i, i + dir), [tFirst, tSecond] = swapTimes(its[a], its[b]), x = its[a], y = its[b];
