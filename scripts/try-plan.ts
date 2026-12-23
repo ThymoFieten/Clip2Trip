@@ -1,5 +1,5 @@
 /**
- * npm run try plan: the planning benchmark (lib/llm/plan-bench.ts) on the trips of scripts/try-trips.ts.
+ * npm run try plan: plans the sample trips of scripts/try-trips.ts and checks the plans (lib/llm/plan-bench.ts).
  *   npm run try plan                       the small set (five varied trips), stages wish, route, days, rework, with the test copy's model
  *   npm run try plan all                   every trip (about three times the questions)
  *   npm run try plan claude [model]        Claude through the claude CLI, on your Claude plan (default model: sonnet)
@@ -21,9 +21,6 @@ import type { Provider } from '../lib/llm/index.js';
 import type { UseStore } from '../lib/local/store.js';
 import { TRIPS } from './try-trips.js';
 
-/** The saved results in the repo (docs/planning-benchmark, when there), for a first run in a new test folder. */
-const baseline = (model: string) => { try { return JSON.parse(readFileSync(new URL(`../docs/planning-benchmark/${model}.json`, import.meta.url), 'utf8')); } catch { return null; } };
-
 export async function runPlanBench(words: string[], home: string): Promise<number> {
   const after = (w: string) => { const i = words.indexOf(w); return i >= 0 ? words[i + 1] : undefined; };
   if (words.includes('list')) {
@@ -38,7 +35,7 @@ export async function runPlanBench(words: string[], home: string): Promise<numbe
   const badStage = stages.find((s) => !(s in STAGES));
   if (badStage) { console.error(`No stage "${badStage}". Stages: ${Object.keys(STAGES).join(', ')}`); return 1; }
 
-  // The model: the claude CLI (your Claude plan), else the test copy's own provider (npm run try key / provider).
+  // The model: the claude CLI (your Claude plan), else the test copy's own provider (npm run try provider).
   const { createProvider, patient, readLlmConfig } = await import('../lib/llm/index.js');
   let again: Sample | null = null, provider: Provider | null = null, schemas = true, weekUsed: () => number | null = () => null;
   // Paths as typed: from where npm was started (the test copy runs in its own folder).
@@ -56,7 +53,7 @@ export async function runPlanBench(words: string[], home: string): Promise<numbe
     schemas = false; // like claude.ai's sample: no JSON schema, the page's prompt alone
   } else {
     provider = createProvider(readLlmConfig());
-    if (!provider || provider.keyMissing) { console.error('The benchmark needs a model: run npm run try key (Gemini, free), or npm run try plan claude.'); return 1; }
+    if (!provider || provider.keyMissing) { console.error('The planner test needs a model: run npm run try provider, or npm run try plan claude.'); return 1; }
     provider = patient(provider, { onWait: (ms, e) => console.log(`  (limit reached, waiting ${Math.round(ms / 1000)} s: ${e.message.slice(0, 200)})`) });
   }
 
@@ -72,7 +69,7 @@ export async function runPlanBench(words: string[], home: string): Promise<numbe
     release = () => shared.release();
   }
 
-  const label = `Planning benchmark: ${again ? 'replay of ' + basename(replay!) : provider!.label}${backend ? '' : ', offline'}`;
+  const label = `Planner test: ${again ? 'replay of ' + basename(replay!) : provider!.label}${backend ? '' : ', offline'}`;
   console.log(`${label}\n${trips.length} trip${trips.length === 1 ? '' : 's'}, stages ${stages.join(', ')}; prompts ${promptStamp()}\n`);
   const calls = newCalls(), t0 = Date.now();
   let rows: BenchRow[] = [];
@@ -99,7 +96,7 @@ export async function runPlanBench(words: string[], home: string): Promise<numbe
   const model = provider!.models.default.replace(/[^\w.-]+/g, '_');
   // The last run of the same model, to show what changed (the report says when the prompts were different then).
   const prev = readdirSync(dir).filter((f) => f.startsWith('plan-') && f.endsWith(`-${model}.json`)).sort().map((f) => { try { return JSON.parse(readFileSync(join(dir, f), 'utf8')); } catch { return null; } })
-    .filter((j) => j && Array.isArray(j.rows)).pop() ?? baseline(model);
+    .filter((j) => j && Array.isArray(j.rows)).pop();
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
   const report = benchReport(rows, `${label}, ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`, prev ?? null) +
     `\n${calls.n} calls, ${Math.round(calls.seconds)} s of model time, ${Math.round((Date.now() - t0) / 60000)} min in all.\n` +

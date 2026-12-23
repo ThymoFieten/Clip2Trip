@@ -22,7 +22,7 @@ What the page may use is in [artifact/capabilities.json](../artifact/capabilitie
 The desktop app asks you to confirm each call to a tool that can write (`save_changes`, `pull`). Reads
 (`load_map`, `reel_frames`, `geocode`, `travel_time`, `route_line`, `suggest_places`, `map_files`, `server_info`) run without asking.
 `save_changes` takes only fixed kinds of change (place a reel, move/edit/delete a pin, …); the map sends no SQL.
-The map needs a server from 2026-12-14 or later: an older one gets "Your Clip2Trip server is older than this map".
+If the map says "Your Clip2Trip server is older than this map", update the Clip2Trip folder and restart the Claude app.
 
 **Who can see what.** The artifact is private until you share its link. Whoever can open it, then also sees the copy in
 its storage: your trips, and unless you switch off Settings → **Show map on phone**, all places with their captions, notes
@@ -48,7 +48,7 @@ the button, and travel times stay estimates until you open that trip at your com
   see that it was not changed meanwhile;
 - says whether the capabilities changed, and which `git diff` shows what is new.
 
-After publishing, `npm run prepare-map -- --published <version id>` remembers it in `data/map-published.json`. Publish in the session that
+After publishing, `npm run prepare-map published <version id>` remembers it in `data/map-published.json`. Publish in the session that
 made the change: a new one has to read the page again. To click through that smaller page first, run the browser tests with
 `E2E_PUBLISHED=1`.
 

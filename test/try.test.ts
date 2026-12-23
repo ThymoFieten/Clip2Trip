@@ -133,27 +133,33 @@ test('an answer cut off at the length limit: the missing places are asked for', 
   assert.equal((await run([same, same, same, same, same])).prompts.length, 2);
 });
 
+/** The real script with its own home folder, and decoys of a real setup around it that it must not use. */
+function startTry(home: string, words: string[], env: object, signal: AbortSignal, answers?: string[]) {
+  const child = spawn(process.execPath, ['--import', 'tsx', 'scripts/try.ts', ...words, 'noopen'], {
+    stdio: ['pipe', 'pipe', 'pipe'],
+    signal, // a test that times out stops it too: it holds the database in the temp folder
+    env: { ...process.env, CLIP2TRIP_TRY_HOME: home, CLIP2TRIP_TRY_PORT: '8797', IG_ACCESS_TOKEN: 'IGdecoytoken', LLM_PROVIDER: 'openai', LLM_API_KEY: 'sk-decoy', CLIP2TRIP_DB: join(home, 'REAL'), GROQ_API_KEY: 'gsk_decoy', YTDLP_PATH: process.execPath /* only asked for its --version; CI has no yt-dlp */, CLIP2TRIP_HOME: join(home, 'REALHOME'), ...env },
+  });
+  child.on('error', () => {}); // stopped by the signal
+  child.stdin.end((answers ?? []).map((a) => a + '\n').join(''));
+  let out = '';
+  child.stdout.on('data', (b) => (out += b));
+  child.stderr.on('data', (b) => (out += b));
+  const done = new Promise<number | null>((r) => child.on('close', r));
+  const ready = async () => { for (let i = 0; i < 300 && !/Stop with Ctrl/.test(out) && child.exitCode === null; i++) await new Promise((r) => setTimeout(r, 200)); };
+  return { child, done, ready, text: () => out };
+}
+
 test('npm run try: own folder and settings, nothing of the real setup, starts without a key', { timeout: 90_000 }, async (t) => {
   const home = tmp();
   await loadSeeds(join(home, 'seed'), media('📍 Roys Peak', 1), () => {});
-  const start = (env: object) => {
-    const child = spawn(process.execPath, ['--import', 'tsx', 'scripts/try.ts', 'nokey', 'noopen'], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      signal: t.signal, // a test that times out stops it too: it holds the database in the temp folder
-      env: { ...process.env, CLIP2TRIP_TRY_HOME: home, CLIP2TRIP_TRY_PORT: '8797', IG_ACCESS_TOKEN: 'IGdecoytoken', LLM_PROVIDER: 'openai', LLM_API_KEY: 'sk-decoy', CLIP2TRIP_DB: join(home, 'REAL'), GROQ_API_KEY: 'gsk_decoy', YTDLP_PATH: process.execPath /* only asked for its --version; CI has no yt-dlp */, CLIP2TRIP_HOME: join(home, 'REALHOME'), ...env },
-    });
-    child.on('error', () => {}); // stopped by the signal
-    let out = '';
-    child.stdout.on('data', (b) => (out += b));
-    child.stderr.on('data', (b) => (out += b));
-    const done = new Promise<number | null>((r) => child.on('close', r));
-    return { child, done, text: () => out };
-  };
+  const start = (env: object) => startTry(home, ['nokey'], env, t.signal);
   const p = start({});
   try {
-    for (let i = 0; i < 300 && !/Stop with Ctrl/.test(p.text()) && p.child.exitCode === null; i++) await new Promise((r) => setTimeout(r, 200));
+    await p.ready();
     assert.match(p.text(), /Clip2Trip map: http:\/\/127\.0\.0\.1:8797/);
-    assert.match(p.text(), /Gemini needs an API key[\s\S]*npm run try key/);
+    assert.match(p.text(), /No AI model chosen yet[\s\S]*The AI model needs an API key[^\n]*npm run try provider/);
+    assert.ok(!/Gemini|npm run setup ai|Other models: npm run setup/.test(p.text()), 'no favourite, and not the real setup');
     const html = await (await fetch('http://127.0.0.1:8797/')).text();
     const token = html.match(/"token":\s*"([^"]+)"/)![1]!;
     const tool = async (name: string) => (await fetch('http://127.0.0.1:8797/api/tool', { method: 'POST', headers: { 'content-type': 'application/json', 'x-clip2trip-token': token, origin: 'http://127.0.0.1:8797' }, body: JSON.stringify({ tool: name, args: {} }) })).text();
@@ -174,6 +180,42 @@ test('npm run try: own folder and settings, nothing of the real setup, starts wi
   assert.equal(await q.done, 1);
   assert.match(q.text(), /Remove IG_ACCESS_TOKEN/);
   assert.equal(readFileSync(join(home, '.env'), 'utf8'), 'IG_ACCESS_TOKEN=IGx\n');
+});
+
+test('npm run try provider: every model but a Claude plan, no favourite on Enter, any model name, saved in the test folder', { timeout: 90_000 }, async (t) => {
+  const home = tmp();
+  await loadSeeds(join(home, 'seed'), media('📍 Roys Peak', 1), () => {});
+  const ep = await fakeEndpoint((s) => (s.path.endsWith('/models') ? { json: { data: [{ id: 'first-vision' }, { id: 'my-model' }] } } : { json: chatAnswer('{"colour":"red"}') }));
+  // Enter = no choice; 5 = another service; its address, no key (it is on this computer), the model.
+  const p = startTry(home, ['provider'], {}, t.signal, ['', '5', ep.url + '/v1', '', 'my-model']);
+  try {
+    await p.ready();
+    const list = p.text().split('\n').filter((l) => /^ +\d\. /.test(l));
+    assert.deepEqual(list.map((l) => l.trim().slice(0, 2)), ['1.', '2.', '3.', '4.', '5.'], p.text());
+    for (const [i, w] of ['Gemini', 'ChatGPT', 'Ollama', 'Anthropic API key', 'OpenRouter'].entries()) assert.ok(list[i]!.includes(w), w);
+    assert.match(p.text(), /A Claude plan is not in this list: it only works in a map of your own/);
+    assert.match(p.text(), /Choose 1-5: \n[\s\S]*Type a number from 1 to 5\./);
+    assert.match(p.text(), /AI: .*my-model, reads frames/);
+    const env = readFileSync(join(home, '.env'), 'utf8');
+    assert.match(env, /LLM_PROVIDER=.*openai[\s\S]*my-model/);
+    assert.ok(ep.seen.some((s) => s.body?.model === 'my-model'), 'tested with the image');
+  } finally {
+    p.child.kill();
+    await p.done;
+    await ep.close();
+  }
+  // Nobody there to answer: it stops asking and the map opens without a model.
+  const home2 = tmp();
+  await loadSeeds(join(home2, 'seed'), media('📍 Roys Peak', 1), () => {});
+  const q = startTry(home2, ['provider'], {}, t.signal);
+  try {
+    await q.ready();
+    assert.match(q.text(), /no AI model chosen; run npm run try provider again[\s\S]*No AI model chosen yet[\s\S]*Stop with Ctrl/);
+    assert.ok(!existsSync(join(home2, '.env')) || !/LLM_/.test(readFileSync(join(home2, '.env'), 'utf8')), 'nothing saved');
+  } finally {
+    q.child.kill();
+    await q.done;
+  }
 });
 
 test('the seed list has no doubles', () => {

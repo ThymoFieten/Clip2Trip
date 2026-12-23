@@ -2,19 +2,19 @@
  * npm run try: a separate Clip2Trip to test another AI model with, filled with ten public travel reels.
  * It lives in its own folder (Clip2Trip-test in your home folder): own database, own .env, no Instagram login, so it
  * cannot read or change your real map and cannot send a message to anyone.
- *   npm run try             start it; the first time it downloads the reels and asks for a free Gemini key (hidden)
- *   npm run try key         enter the Gemini key again
- *   npm run try provider    choose another provider or model
+ *   npm run try             start it; the first time it asks which AI model you want and downloads the reels
+ *   npm run try provider    choose again: another model, or a new key ("key" does the same)
  *   npm run try compare     read all reels once with the chosen model and print a table (saves nothing on the map);
  *                           "compare <model>" uses another model of the same provider
- *   npm run try plan        the planning benchmark: varied trips planned with the chosen model, scored (scripts/try-plan.ts)
+ *   npm run try plan        plan sample trips with the chosen model and check the plans (scripts/try-plan.ts)
  *   npm run try reset       put all reels back to "new" (deletes the test pins)
- *   npm run try nokey       start without asking for a key
+ *   npm run try nokey       start without asking for a model
  * Words, not --flags: some versions of npm in PowerShell drop the "--" that flags need.
  */
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { AiSetupIo } from '../lib/llm/setup.js';
 import { setting } from '../lib/local/legacy.js';
 import { tryHome } from '../lib/local/try-home.js';
 
@@ -30,7 +30,7 @@ if ((realpathSync(home) + sep).startsWith(repo.endsWith(sep) ? repo : repo + sep
 for (const k of Object.keys(process.env)) if (/^(IG_|LLM_|REELS_|REELSBOT_|CLIP2TRIP_|GROQ_|TELEGRAM_)/.test(k)) delete process.env[k];
 process.env.CLIP2TRIP_HOME = home;
 process.env.CLIP2TRIP_PORT = port;
-process.env.CLIP2TRIP_KEY_HINT = 'Stop the test window (Ctrl+C) and run: npm run try key.';
+process.env.CLIP2TRIP_KEY_HINT = 'Stop the test window (Ctrl+C) and run: npm run try provider.';
 process.env.CLIP2TRIP_NO_LOGIN = 'This test copy has no Instagram account, on purpose. It only has its own test reels.';
 
 const words = process.argv.slice(2).map((w) => w.replace(/^--/, ''));
@@ -54,7 +54,7 @@ const { fillStore, loadSeeds } = await import('./try-reels.js');
 console.log(`\nClip2Trip test copy in ${home} (your real map is not touched)\n`);
 
 if (has('plan')) {
-  // The planning benchmark: needs no reels and no Instagram, only a model (and the internet for OSM and routing).
+  // The planner test: needs no reels and no Instagram, only a model (and the internet for OSM and routing).
   const { runPlanBench } = await import('./try-plan.js');
   process.exit(await runPlanBench(words, home));
 }
@@ -73,20 +73,45 @@ const noKey = () => {
     return true;
   }
 };
-if (has('key') || has('provider') || (noKey() && !has('nokey') && !has('compare') && process.stdin.isTTY)) {
+/**
+ * Setup's own AI step, without its first choice: Claude on a Claude plan works only in a published map, and this copy
+ * has none. The others move up one number, Enter picks nothing, and nothing points at the real setup.
+ */
+function withoutClaudePlan(io: AiSetupIo): AiSetupIo {
+  const here = (t: string) => t.replace('Setup goes on. ', '').replaceAll('npm run setup', 'npm run try provider');
+  return {
+    ...io,
+    todo: (t) => io.todo(here(t)),
+    say(t) {
+      const choice = /^ {2}(\d)\. (.*)$/.exec(t);
+      if (choice?.[1] === '1') io.say('(A Claude plan is not in this list: it only works in a map of your own that you publish, see npm run setup.)');
+      else if (choice) io.say(`  ${Number(choice[1]) - 1}. ${choice[2]}`);
+      else if (/^Type a number from 1 to \d/.test(t)) io.say(`Type a number from 1 to ${Number(/(\d)\.$/.exec(t)![1]) - 1}.`);
+      else if (!/the map opens in your browser/.test(t)) io.say(here(t));
+    },
+    async ask(q) {
+      const pick = /^(\s*)Choose 1-(\d)/.exec(q);
+      if (!pick) return io.ask(q);
+      const a = await io.ask(`${pick[1]}Choose 1-${Number(pick[2]) - 1}: `);
+      return /^[1-9]$/.test(a) ? String(Number(a) + 1) : '0'; // 0 = no choice: asked again, three times at most
+    },
+  };
+}
+if (has('provider') || has('key') || (noKey() && !has('nokey') && !has('compare') && process.stdin.isTTY)) {
   const ask = createPrompter();
   console.log('AI model');
-  // A key question left empty is fine: the map then opens and says what is missing.
-  await aiStep(
-    { ask: ask.ask, askSecret: ask.askSecret, yes: ask.yes, ok: out('ok    '), todo: out('TODO  '), say: out('      '), save: (v) => saveEnv(v, join(home, '.env')), env: process.env, check: false },
-    has('provider') ? undefined : 'gemini',
-    has('provider'),
-  );
+  const io = { ask: ask.ask, askSecret: ask.askSecret, yes: ask.yes, ok: out('ok    '), todo: out('TODO  '), say: out('      '), save: (v: Record<string, string>) => saveEnv(v, join(home, '.env')), env: process.env, check: false };
+  const r = await aiStep(withoutClaudePlan(io), undefined, true);
   ask.close();
+  // Chosen, but no key yet: the map opens and says what that model still needs.
+  if (!process.env.LLM_PROVIDER && r.provider !== 'claude') process.env.LLM_PROVIDER = r.provider;
   console.log('');
 }
-// No provider chosen yet: show the map as Gemini without a key instead of "Claude in claude.ai".
-if (!process.env.LLM_PROVIDER) process.env.LLM_PROVIDER = 'gemini';
+// Nothing chosen: the map opens and says so where it would name the model (for this start only, not saved).
+if (!has('compare') && [undefined, '', 'claude'].includes(process.env.LLM_PROVIDER)) {
+  console.log('No AI model chosen yet: you can look around, but no reels are read.\n');
+  Object.assign(process.env, { LLM_PROVIDER: 'openai', LLM_BASE_URL: '', LLM_API_KEY: '', LLM_MODEL: 'The AI model', LLM_MODEL_QUICK: '' });
+}
 
 console.log('Test reels (downloaded once)');
 const seeds = await loadSeeds(join(home, 'seed'), (url) => fetchMedia(url));
@@ -104,7 +129,7 @@ if (has('compare')) {
   if (model) Object.assign(process.env, { LLM_MODEL: model, LLM_MODEL_QUICK: '', LLM_VISION: 'auto' });
   const provider = createProvider(readLlmConfig());
   if (!provider || provider.keyMissing) {
-    console.error('The comparison needs a model: run npm run try key first.');
+    console.error('This needs a model: run npm run try provider first.');
     process.exit(1);
   }
   const p = patient(provider, { onWait: (ms, e) => console.log(`  (limit reached, waiting ${Math.round(ms / 1000)} s: ${e.message.slice(0, 260)})`) });

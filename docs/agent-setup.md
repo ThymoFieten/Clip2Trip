@@ -10,7 +10,7 @@ For an agent that can use a terminal and a browser, such as Claude Code. The own
   screenshots or read the page while a token is showing, and don't ask for one in the chat.
 - **Ask first** before you create an account, a Page or an app, accept terms, or give an app access. Say what it is and which
   account it is for.
-- **Setup asks questions, so the owner runs it** in their own terminal. You check with `npm run setup -- --check`: it asks
+- **Setup asks questions, so the owner runs it** in their own terminal. You check with `npm run setup check`: it asks
   and changes nothing.
 - **Setup may end your own session.** With Claude as the AI model, its last step has the owner quit the Claude app. If you run
   inside that app, tell them before: they run setup in a separate terminal window, and come back to you when the app is open again.
@@ -23,7 +23,7 @@ Needs Node 22 or newer. In the project folder:
 
 ```
 npm install
-npm run setup -- --check
+npm run setup check
 ```
 
 Each line says `ok` or `TODO`. Only do what is still to do.
@@ -32,8 +32,8 @@ Each line says `ok` or `TODO`. Only do what is still to do.
 
 1. Instagram, Telegram or both? Telegram takes a few minutes ([telegram-setup.md](telegram-setup.md)). Instagram takes about
    20, and friends can share reels the way they are used to.
-2. Which AI model? Claude (needs the Claude desktop app and a paid Claude plan), Gemini with a free key, their ChatGPT plan, a model on their own
-   computer, or another API key ([all of them](ai-providers.md)).
+2. Which AI model? Their Claude plan (needs the Claude desktop app), their ChatGPT plan, an API key (Gemini, OpenAI, Anthropic and others), or a
+   model on their own computer ([compare them](ai-providers.md)).
 
 ## 3. Instagram, in the browser
 
@@ -62,7 +62,7 @@ What to watch for:
 ## 4. Finish
 
 1. The owner goes through the rest of `npm run setup`: their name and the map. (The AI model is asked first, before the bot.)
-2. Run `npm run setup -- --check` again and go through any `TODO` that is left.
+2. Run `npm run setup check` again and go through any `TODO` that is left.
 3. Ask the owner to send the bot a reel from their own account and press **Update** in the map. The Claude app asks if
    the map may use Clip2Trip: **Always allow**. The place should appear.
 4. Tell them what you made (Page, app), and that the Instagram login has to be renewed about every 90 days.
