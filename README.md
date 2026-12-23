@@ -1,16 +1,27 @@
 # Clip2Trip
 
-![Clip2Trip: send a reel, get a pin, plan the trip](docs/brand/banner.png)
+**You saved 214 travel reels. This turns them into a trip.**
 
-![The map: places from reels in New Zealand, with the card of one of them](docs/images/map.png)
+<a href="docs/video/demo.mp4"><img src="docs/video/demo-loop.webp" width="100%" alt="Demo: reels fly into a chat with a bot, land as pins on a world map and become day-by-day trips in Japan, Iceland and Peru"></a>
 
-Send travel reels and TikToks to a bot on Instagram or Telegram, and they turn into pins on a world map you can plan a
-trip from.
+*[Watch it with sound](docs/video/demo.mp4) (26 s). The app is real and sped up; the people, reels and trips are samples.*
 
-You and your friends share reels with the bot the way you would share them with a person. Press **Update** on the
-map: the reels are pulled onto your own computer, and an AI model looks at each reel's frames and
-caption, names the places in it, and pins them on the map. Pin coordinates come from OpenStreetMap. Each person has
-their own list. A trip merges the lists of its members, and a place that several people saved shows once.
+Send travel reels and TikToks to your own bot on Instagram or Telegram, the way you would send them to a friend. Press
+**Update** on the map: an AI model looks at each reel's frames and caption, names the places in it, and pins them where
+OpenStreetMap says they are. Then plan the trip from those pins, day by day, in any country.
+
+- **Free and open source.** There is nothing to host: it runs on your own computer.
+- **Your choice of AI:** Claude, ChatGPT, Gemini, any other API key, or a model on your own hardware.
+- **Together:** everyone has their own list, and a trip merges the lists of its members.
+
+**Try it first, without a bot:** [ten sample reels, one command](#look-around-first) and a free Gemini key.
+
+<table><tr>
+<td width="72%"><img src="docs/images/plan.jpg" alt="Trip plan for the Iceland ring road: the route on the map, the days and drives beside it"></td>
+<td width="28%"><img src="docs/images/phone.jpg" alt="A day in Kyoto on a phone: times, places and who saved them"></td>
+</tr></table>
+
+## How it works
 
 There is no server to host. The data lives in a small Postgres database on your computer
 ([PGlite](https://pglite.dev)). You choose the model during setup ([docs/ai-providers.md](docs/ai-providers.md)):
@@ -145,3 +156,8 @@ How well the planner plans: [14 trips, scored](docs/planning-benchmark/README.md
 ## License
 
 [MIT](LICENSE)
+
+Demo video: satellite imagery [EOxCloudless 2016](https://cloudless.eox.at) by EOX IT Services GmbH (contains modified
+Copernicus Sentinel data 2016), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), colours adjusted. Terrain:
+[Mapzen terrain tiles](https://registry.opendata.aws/terrain-tiles/). Maps: [OpenFreeMap](https://openfreemap.org),
+© [OpenMapTiles](https://openmaptiles.org), data from [OpenStreetMap](https://www.openstreetmap.org/copyright).

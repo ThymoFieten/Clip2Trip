@@ -10,7 +10,7 @@ retype the name in another font.
 | `icon.svg` / `icon.png` (512 px) | app icon, 48 px and up; the desktop extension uses the PNG |
 | `icon-small.svg` | favicon and anything under 48 px |
 | `avatar.svg` / `avatar.png` (640 px) | profile picture of the Instagram or Telegram bot (cropped round there) |
-| `banner.png` | README header |
+| `banner.png` | preview image when the repo is shared (GitHub: Settings → Social preview) |
 
 Colours are the map's own: teal `#0b6b6f`, aqua `#5cc3bd` (never for text on white), ink `#111b1e`, sea `#d9e4e6`.
 Interface text stays in the system font. Category colours are for pins only. Keep free space around the mark as wide
