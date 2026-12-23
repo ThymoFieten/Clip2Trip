@@ -1229,14 +1229,15 @@ async function loadData() {
   } finally { state.loading = false; }
   afterLoad();
 }
-// Keep the chosen person (or everyone) / trip when they still exist; else the first person. Zoom to a country on the first load.
+// Keep the chosen person (or everyone) / trip when they still exist; else the first person. The first load shows the
+// whole world, or the countries of an open trip.
 function afterLoad() {
   if (state.trip && !tripById(state.trip)) state.trip = null;
   const everyone = !state.person && lsGet(LS_PERSON) === EVERYONE;
   if (!everyone && !userById(state.person)) state.person = state.users.length ? state.users[0].id : null;
   lsSet(LS_TRIP, state.trip); savePerson();
   renderAll();
-  if (!state.fitted && state.pins.length) { state.fitted = true; setCountry(curTrip() ? curTrip().country : topCountry(), false); }
+  if (!state.fitted && state.pins.length) { state.fitted = true; setCountry(tripStart(), false); }
   restoreView(); // once: the card / list / plan day open at the last visit
   watchTrips(); watchDays();
   if (curTrip()) loadPlan().then(() => { renderAll(); return checkEstLegs(curPlan()).then(async (n) => n + await checkRouteLegs(curPlan())); }).then((n) => { if (n) renderAll(); });
@@ -2892,6 +2893,8 @@ function setCountry(code, animate = true) {
   }
   renderChips();
 }
+// Where an open trip starts: its country; null = all its countries, and the world when no trip is open.
+const tripStart = () => { const t = curTrip(); return t && t.countries.length < 2 ? t.country : null; };
 // Country with the most pins in the current view.
 function topCountry() {
   const n = {}; for (const p of visiblePins()) if (p.country) n[p.country] = (n[p.country] || 0) + 1;
@@ -2947,7 +2950,7 @@ function choosePerson(id) {
   if (wasTrip) { state.plan = null; state.planError = null; watchDays(); }
   if (state.panel && state.panel !== "list") closePanel();
   renderAll();
-  if (!visiblePins().some((p) => p.country === state.country)) setCountry(topCountry());
+  if (!visiblePins().some((p) => p.country === state.country)) setCountry(null); // the country on screen stays when they have places there
 }
 // Pick a trip (picking it again leaves it: everyone's pins).
 function chooseTrip(id) {
@@ -2955,14 +2958,14 @@ function chooseTrip(id) {
     state.trip = null; state.person = null; state.plan = null; state.planError = null; lsSet(LS_TRIP, null); savePerson(); watchDays();
     if (state.panel) closePanel();
     renderAll();
-    if (!visiblePins().some((p) => p.country === state.country)) setCountry(topCountry());
+    if (!visiblePins().some((p) => p.country === state.country)) setCountry(null);
     return;
   }
   state.trip = id; lsSet(LS_TRIP, id);
   if (state.panel && state.panel !== "list") closePanel();
   state.plan = null; state.planError = null;
   watchDays();
-  renderAll(); setCountry(curTrip().country);
+  renderAll(); setCountry(tripStart());
   loadPlan().then(() => { renderAll(); return checkEstLegs(curPlan()).then(async (n) => n + await checkRouteLegs(curPlan())); }).then((n) => { if (n) renderAll(); });
 }
 // Countries of the current view, most places first (a trip: its own countries).
