@@ -9,7 +9,7 @@ import { loadMap } from '../lib/local/map-api.js';
 import { memStore } from './helpers/mem-store.js';
 import { BASE, slice } from './helpers/map-page.js';
 
-// TikTok has no DM API we can use (docs/tiktok-research.md), so a TikTok reaches the map as a link pasted into the
+// TikTok has no DM API we can use, so a TikTok reaches the map as a link pasted into the
 // Instagram bot chat: TikTok's Share → Copy link, then paste. These tests follow that path from the DM to the card.
 
 const BOT = '17841400000000001';

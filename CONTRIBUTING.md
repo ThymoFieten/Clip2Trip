@@ -42,6 +42,7 @@ Good to know:
 
 ```
 npm run typecheck
+npm run lint
 npm test
 npm run test:e2e
 ```
@@ -77,7 +78,7 @@ For the browser tests, `test/e2e/world.ts` puts these together into a complete a
 
 - does one thing, and says why;
 - has a test that fails without your change;
-- passes the three commands above;
+- passes the four commands above;
 - updates the guide in `docs/` if a user will notice the difference;
 - shows a screenshot if it changes how the map looks, in light and dark, and on a phone;
 - adds no new package unless there is no simple way without it.

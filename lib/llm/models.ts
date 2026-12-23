@@ -85,10 +85,10 @@ export function kindOf(p: Listed, id: string): { kind: string; version: number }
   // Two parts as one number: 5-10 is newer than 5-9.
   const v = (major: string, minor = '0') => Number(major) * 1000 + Number(minor);
   let m: RegExpExecArray | null;
-  if (p === 'anthropic') return (m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?$/.exec(n)) ? { kind: m[1]!, version: v(m[2]!, m[3]) } : null;
-  if (p === 'openai') return (m = /^gpt-(\d+)(?:\.(\d+))?(?:-([a-z]+))?$/.exec(n)) ? { kind: m[3] ?? '', version: v(m[1]!, m[2]) } : null;
-  if ((m = /^gemini-(\d+)(?:\.(\d+))?-(pro|flash|flash-lite)$/.exec(n))) return { kind: m[3]!, version: v(m[1]!, m[2]) };
-  return (m = /^gemini-([a-z]+)$/.exec(n)) ? { kind: m[1]!, version: 0 } : null; // gemini-helium: a name without a number
+  if (p === 'anthropic') return (m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?$/.exec(n)) !== null ? { kind: m[1]!, version: v(m[2]!, m[3]) } : null;
+  if (p === 'openai') return (m = /^gpt-(\d+)(?:\.(\d+))?(?:-([a-z]+))?$/.exec(n)) !== null ? { kind: m[3] ?? '', version: v(m[1]!, m[2]) } : null;
+  if ((m = /^gemini-(\d+)(?:\.(\d+))?-(pro|flash|flash-lite)$/.exec(n)) !== null) return { kind: m[3]!, version: v(m[1]!, m[2]) };
+  return (m = /^gemini-([a-z]+)$/.exec(n)) !== null ? { kind: m[1]!, version: 0 } : null; // gemini-helium: a name without a number
 }
 
 const usable = (m: ListedModel) => m.sees && m.ends === undefined;

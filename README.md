@@ -138,6 +138,7 @@ Then send the bot a reel and press **Update** on the map.
 
 ```
 npm run typecheck
+npm run lint
 npm test
 npm run test:e2e
 ```
