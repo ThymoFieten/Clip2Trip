@@ -96,7 +96,7 @@ async function build(undo: (() => unknown)[]): Promise<Omit<World, 'close'>> {
     process.chdir(cwd);
   });
   process.chdir(tmp); // the server reads .env again as it runs: never the one of this checkout
-  for (const k of Object.keys(process.env)) if (/^(IG|LLM|GROQ|TELEGRAM|CLIP2TRIP|REELS)_/.test(k)) delete process.env[k];
+  for (const k of Object.keys(process.env)) if (/^(IG|LLM|GROQ|TELEGRAM|CLIP2TRIP)_/.test(k)) delete process.env[k];
   Object.assign(process.env, {
     CLIP2TRIP_DB: join(tmp, 'pglite'), CLIP2TRIP_MAP_CACHE: join(tmp, 'map'), CLIP2TRIP_BACKUPS: join(tmp, 'backups'),
     CLIP2TRIP_CHANNELS: 'telegram', TELEGRAM_BOT_TOKEN: TOKEN,

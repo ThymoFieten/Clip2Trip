@@ -62,7 +62,7 @@ export function toDm(m: ApiMessage, botIds: ReadonlySet<string>, botName: string
   return { ...base, kind: 'empty', links: [], note: null };
 }
 
-/** Row mid for the i-th link of a message (the webhook's convention: `<mid>`, `<mid>#1`, ...). */
+/** Row mid for the i-th link of a message (`<mid>`, `<mid>#1`, ...), so each is stored once. */
 export function linkMid(mid: string, i: number): string {
   return i === 0 ? mid : `${mid}#${i}`;
 }

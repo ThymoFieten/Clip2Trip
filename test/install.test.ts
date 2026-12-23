@@ -7,12 +7,12 @@ import { test } from 'node:test';
 import { appHome, downloadYtdlp, inSyncedFolder, sumFor, ytdlpAsset } from '../lib/local/install.js';
 
 test('install: synced folders are recognised', () => {
-  assert.ok(inSyncedFolder('D:\\OneDrive - Some University\\Personal projects\\ReelsBot\\data\\pglite'));
-  assert.ok(inSyncedFolder('C:\\Users\\me\\OneDrive\\ReelsBot'));
-  assert.ok(inSyncedFolder('/Users/me/Dropbox/ReelsBot/data/pglite'));
-  assert.ok(inSyncedFolder('/Users/me/Library/Mobile Documents/com~apple~CloudDocs/ReelsBot'));
-  assert.ok(!inSyncedFolder('C:\\Users\\me\\AppData\\Local\\ReelsBot\\pglite'));
-  assert.ok(!inSyncedFolder('/home/me/code/onedrive-tools/ReelsBot'), 'a folder merely named like it is fine');
+  assert.ok(inSyncedFolder('D:\\OneDrive - Some University\\Personal projects\\Clip2Trip\\data\\pglite'));
+  assert.ok(inSyncedFolder('C:\\Users\\me\\OneDrive\\Clip2Trip'));
+  assert.ok(inSyncedFolder('/Users/me/Dropbox/Clip2Trip/data/pglite'));
+  assert.ok(inSyncedFolder('/Users/me/Library/Mobile Documents/com~apple~CloudDocs/Clip2Trip'));
+  assert.ok(!inSyncedFolder('C:\\Users\\me\\AppData\\Local\\Clip2Trip\\pglite'));
+  assert.ok(!inSyncedFolder('/home/me/code/onedrive-tools/Clip2Trip'), 'a folder merely named like it is fine');
 });
 
 test('install: app folder per platform, outside sync', () => {

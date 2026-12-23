@@ -9,7 +9,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, wri
 import { basename, join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { Store, type UseStore } from './store.js';
-import { setting } from './legacy.js';
+import { setting } from './util.js';
 
 export const backupsDir = () => setting('BACKUPS') || 'data/backups';
 
@@ -17,7 +17,7 @@ export const backupsDir = () => setting('BACKUPS') || 'data/backups';
 export const KEEP = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const NAME = /^(?:clip2trip|reelsbot)-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z\.(?:json|tar)\.gz$/;
+const NAME = /^clip2trip-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z\.(?:json|tar)\.gz$/;
 
 /** 2026-12-09T14:30:05Z → clip2trip-2026-12-09T14-30-05Z.json.gz (sorts by time). */
 export function backupName(at: Date): string {
@@ -54,7 +54,7 @@ export function listBackups(dir = backupsDir()): BackupInfo[] {
 export function pruneBackups(dir = backupsDir(), keep = KEEP): string[] {
   const gone = listBackups(dir).slice(keep).map((b) => b.path);
   try {
-    for (const f of readdirSync(dir)) if (/^(clip2trip|reelsbot)-/.test(f) && f.endsWith('.tmp')) gone.push(join(dir, f));
+    for (const f of readdirSync(dir)) if (f.startsWith('clip2trip-') && f.endsWith('.tmp')) gone.push(join(dir, f));
   } catch {
     /* no folder */
   }

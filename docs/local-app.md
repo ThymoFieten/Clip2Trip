@@ -189,8 +189,3 @@ This replaces the entry in Claude's settings file. Most people don't need it.
 4. Quit Claude fully and open the map again.
 
 If the map says the server isn't connected, uninstall the extension and run `npm run setup`.
-
-### Coming from ReelsBot
-
-That was the old name. Your data, `.env` and backups keep working. Run `npm run setup` once: it replaces the old entry in the Claude app.
-Then [publish the map again](publish-artifact.md).

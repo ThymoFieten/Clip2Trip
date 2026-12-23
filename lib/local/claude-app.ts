@@ -59,3 +59,6 @@ export function claudeRunning(platform = process.platform): Promise<boolean | nu
     execFile(cmd as string, args as string[], { timeout: 15_000, windowsHide: true, maxBuffer: 4_000_000 }, (e, out) => done(e ? null : isDesktopApp(String(out).split(/\r?\n/), platform)));
   });
 }
+
+/** The app's settings with our server in them under `name`; everything else in there stays. */
+export const withServer = <T extends Record<string, any>>(config: T, name: string, entry: unknown): T => ({ ...config, mcpServers: { ...config.mcpServers, [name]: entry } });

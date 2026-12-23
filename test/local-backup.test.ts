@@ -63,7 +63,7 @@ test('restore refuses while another process has the database, and leaves it alon
 });
 
 test('a backup from before 2026-12-20 (the whole folder as one tar.gz) can still be put back', async () => {
-  const root = tmp(), db = join(root, 'pg'), file = join(root, 'reelsbot-2026-12-01T00-00-00Z.tar.gz');
+  const root = tmp(), db = join(root, 'pg'), file = join(root, 'clip2trip-2026-12-01T00-00-00Z.tar.gz');
   let s = await Store.open(db);
   await s.addUser('Ann', 'ann');
   await s.db.exec('checkpoint');
@@ -94,12 +94,12 @@ test('a broken backup file puts the old folder back', async () => {
 
 test('only the newest backups are kept; temp files are cleaned up', () => {
   const dir = tmp();
-  // Backups from before the rename ("reelsbot-…", here the three oldest) count too: by time, not by name ("c" sorts before "r").
-  for (let d = 1; d <= 5; d++) writeFileSync(join(dir, backupName(new Date(Date.UTC(2026, 11, d))).replace(/^clip2trip(.*)json/, d < 4 ? 'reelsbot$1tar' : '$&')), 'x');
+  // The three oldest are whole-folder backups (.tar.gz), as they were made before 2026-12-20: they count too.
+  for (let d = 1; d <= 5; d++) writeFileSync(join(dir, backupName(new Date(Date.UTC(2026, 11, d))).replace('json', d < 4 ? 'tar' : 'json')), 'x');
   writeFileSync(join(dir, 'clip2trip-2026-12-06T00-00-00Z.json.gz.tmp'), 'half');
   writeFileSync(join(dir, 'notes.txt'), 'mine');
   const gone = pruneBackups(dir, 3);
-  assert.deepEqual(gone.sort(), ['clip2trip-2026-12-06T00-00-00Z.json.gz.tmp', 'reelsbot-2026-12-01T00-00-00Z.tar.gz', 'reelsbot-2026-12-02T00-00-00Z.tar.gz']);
+  assert.deepEqual(gone.sort(), ['clip2trip-2026-12-01T00-00-00Z.tar.gz', 'clip2trip-2026-12-02T00-00-00Z.tar.gz', 'clip2trip-2026-12-06T00-00-00Z.json.gz.tmp']);
   assert.deepEqual(listBackups(dir).map((b) => b.at.toISOString().slice(0, 10)), ['2026-12-05', '2026-12-04', '2026-12-03']);
   assert.ok(existsSync(join(dir, 'notes.txt')), 'other files are left alone');
 });

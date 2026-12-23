@@ -24,7 +24,7 @@ import { dbDir, ROOT, useRepoRoot } from '../lib/local/app.js';
 import { autostartFile, autostartOn, turnOnAutostart } from '../lib/local/autostart.js';
 import { tokenDaysLeft } from '../lib/local/bot-token.js';
 import { chooseChannels, enabledChannels } from '../lib/local/channels/index.js';
-import { claudeRunning, extensionFolder, findConfig } from '../lib/local/claude-app.js';
+import { claudeRunning, extensionFolder, findConfig, withServer } from '../lib/local/claude-app.js';
 import { botAccount, GraphClient, isPageToken } from '../lib/local/instagram.js';
 import { askPageLogin, pageEnv, PAGE_PERMISSIONS } from '../lib/local/page-login.js';
 import { openStoreWaiting } from '../lib/local/store.js';
@@ -37,8 +37,7 @@ import { tryKey } from '../lib/local/try-home.js';
 import { appHome, inSyncedFolder } from '../lib/local/install.js';
 import { ensureYtdlp } from '../lib/local/ytdlp-setup.js';
 import { aiStep } from '../lib/llm/setup.js';
-import { hasOldServer, setting, withServer } from '../lib/local/legacy.js';
-import { errMsg } from '../lib/local/util.js';
+import { errMsg, setting } from '../lib/local/util.js';
 import { commandWords } from '../lib/local/words.js';
 
 useRepoRoot();
@@ -360,15 +359,14 @@ async function register(): Promise<boolean> {
   }
   const want = serverEntry();
   const have = config.mcpServers?.[SERVER];
-  const old = hasOldServer(config);
   // Installed as an extension: an entry here too would have the app run two servers.
   const ext = extensionFolder(dirname(path));
-  if (ext && !have && !old) {
+  if (ext && !have) {
     if (ext.folder && resolve(ext.folder) !== resolve(process.cwd())) say(`Careful: the Clip2Trip extension uses another folder, ${ext.folder}`);
     ok('the Claude app has the Clip2Trip extension');
     return (remindRestart(), true);
   }
-  if (!old && JSON.stringify(have) === JSON.stringify(want)) {
+  if (JSON.stringify(have) === JSON.stringify(want)) {
     ok('the Claude app knows the Clip2Trip server');
     return (remindRestart(), true);
   }
@@ -377,7 +375,6 @@ async function register(): Promise<boolean> {
   say(`The Claude app starts a small Clip2Trip server for the map. To ${have ? 'change' : 'add'} it, setup writes this in its settings file`);
   say(`(${path}; the old version is kept as .bak):`);
   console.log(JSON.stringify({ [SERVER]: want }, null, 2).replace(/^/gm, '          '));
-  if (old) say('and removes the entry "reelsbot", this server under its old name');
   if (!(await yes('        Write this?', true))) return (todo('the Claude app does not know the Clip2Trip server yet'), false);
   mkdirSync(dirname(path), { recursive: true });
   if (existsSync(path)) copyFileSync(path, `${path}.bak`);

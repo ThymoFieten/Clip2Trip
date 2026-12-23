@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { aiStep } from '../lib/llm/setup.js';
 import { ROOT } from '../lib/local/app.js';
 import { autostartFile, autostartScript, turnOnAutostart } from '../lib/local/autostart.js';
-import { extensionFolder, findConfig, isDesktopApp } from '../lib/local/claude-app.js';
+import { extensionFolder, findConfig, isDesktopApp, withServer } from '../lib/local/claude-app.js';
 import { artifactLink, copyText, type MapState, planPublish, publishPrompt } from '../lib/local/publish.js';
 import { slimPage, writePublishPage } from '../lib/local/publish-page.js';
 import { createPrompter } from '../lib/local/prompt.js';
@@ -146,4 +146,10 @@ test('nobody at the keyboard: setup keeps the AI model that works', async () => 
     fetch: (async () => Response.json(chatAnswer('{"colour":"red"}'))) as unknown as typeof fetch,
   });
   assert.deepEqual([r, saved], [{ done: true, provider: 'gemini' }, []]);
+});
+
+test('the Claude app: our server is added or replaced in its settings, everything else stays', () => {
+  const config = { theme: 'x', mcpServers: { clip2trip: { command: 'a' }, other: { command: 'b' } } };
+  assert.deepEqual(withServer(config, 'clip2trip', { command: 'c' }), { theme: 'x', mcpServers: { clip2trip: { command: 'c' }, other: { command: 'b' } } });
+  assert.deepEqual(withServer({}, 'clip2trip', 1), { mcpServers: { clip2trip: 1 } });
 });

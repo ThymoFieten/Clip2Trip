@@ -10,16 +10,12 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { keepOldFolder } from './legacy.js';
 
-/** The app's own folder: %LOCALAPPDATA%\Clip2Trip, ~/Library/Application Support/Clip2Trip, ~/.local/share/clip2trip
- *  (an install from before the rename keeps its old one). */
+/** The app's own folder: %LOCALAPPDATA%\Clip2Trip, ~/Library/Application Support/Clip2Trip, ~/.local/share/clip2trip. */
 export function appHome(env = process.env, platform = process.platform, home = homedir()): string {
-  const [base, name, old] =
-    platform === 'win32' ? [env.LOCALAPPDATA ?? join(home, 'AppData', 'Local'), 'Clip2Trip', 'ReelsBot']
-    : platform === 'darwin' ? [join(home, 'Library', 'Application Support'), 'Clip2Trip', 'ReelsBot']
-    : [env.XDG_DATA_HOME ?? join(home, '.local', 'share'), 'clip2trip', 'reelsbot'];
-  return keepOldFolder(join(base!, name!), join(base!, old!));
+  if (platform === 'win32') return join(env.LOCALAPPDATA ?? join(home, 'AppData', 'Local'), 'Clip2Trip');
+  if (platform === 'darwin') return join(home, 'Library', 'Application Support', 'Clip2Trip');
+  return join(env.XDG_DATA_HOME ?? join(home, '.local', 'share'), 'clip2trip');
 }
 
 /** True when the path is inside a folder a cloud-sync app keeps in step. */

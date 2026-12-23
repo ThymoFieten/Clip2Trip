@@ -15,7 +15,7 @@ interface TimedItem {
 /**
  * Which reel does a note (sent at `note.at`) attach to?
  * Prefers the latest reel at/before the note within the window; otherwise the earliest
- * reel after it within the window (covers out-of-order webhook delivery).
+ * reel after it within the window (someone who writes the note first, or messages that come in out of order).
  */
 export function pickReelForNote<T extends TimedItem>(
   note: TimedItem,

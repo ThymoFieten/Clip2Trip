@@ -15,7 +15,7 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AiSetupIo } from '../lib/llm/setup.js';
-import { setting } from '../lib/local/legacy.js';
+import { setting } from '../lib/local/util.js';
 import { tryHome } from '../lib/local/try-home.js';
 
 const home = tryHome();
@@ -27,7 +27,7 @@ if ((realpathSync(home) + sep).startsWith(repo.endsWith(sep) ? repo : repo + sep
   process.exit(1);
 }
 // Nothing of the real setup may leak in: every setting comes from the test folder's own .env.
-for (const k of Object.keys(process.env)) if (/^(IG_|LLM_|REELS_|REELSBOT_|CLIP2TRIP_|GROQ_|TELEGRAM_)/.test(k)) delete process.env[k];
+for (const k of Object.keys(process.env)) if (/^(IG_|LLM_|CLIP2TRIP_|GROQ_|TELEGRAM_)/.test(k)) delete process.env[k];
 process.env.CLIP2TRIP_HOME = home;
 process.env.CLIP2TRIP_PORT = port;
 process.env.CLIP2TRIP_KEY_HINT = 'Stop the test window (Ctrl+C) and run: npm run try provider.';

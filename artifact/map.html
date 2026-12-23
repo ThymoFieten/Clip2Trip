@@ -827,15 +827,6 @@ const COUNTRIES = {"ID":["Indonesia",[[95.01,-10.92,140.98,5.91]]],"MY":["Malays
 const MOCK = null;
 
 // ---------- Constants ----------
-// Choices this browser saved before the rename ("nzreels.*") move to the new keys once.
-try {
-  for (const k of ["mock", "person", "trip", "claude", "view", "lines"]) {
-    const v = localStorage.getItem("nzreels." + k);
-    if (v === null) continue;
-    if (localStorage.getItem("clip2trip." + k) === null) localStorage.setItem("clip2trip." + k, v);
-    localStorage.removeItem("nzreels." + k);
-  }
-} catch { /* storage blocked */ }
 // The local Clip2Trip server (scripts/mcp.ts), reached through the Claude desktop app.
 const SERVER = "host:clip2trip";
 // Reels are read by Haiku first; the default model only when Haiku names no place we can check (see Evidence).

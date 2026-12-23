@@ -8,7 +8,7 @@
  *   save_changes {changes}      the map's edits as fixed operations, one transaction (lib/local/map-api.ts); no SQL
  *   query / execute_sql   raw SQL, only with CLIP2TRIP_SQL_TOOLS=1 (developers; the map never uses them)
  *   pull {}               new DMs + media; answers within ~40 s (downloads go on in the background), call again while `remaining` > 0
- *   geocode {q, cc}       OpenStreetMap candidates (cached), same shape as the old SQL geocode()
+ *   geocode {q, cc}       OpenStreetMap candidates (cached)
  *   suggest_places {q, cc, near}  place suggestions while typing (Photon, read-only)
  *   travel_time {points, mode, time}  routed times for the map's planner (lib/local/plan.ts; read-only)
  *   route_line {points}             road shapes for drawing the route (read-only)
@@ -35,8 +35,7 @@ import { mapFiles, pruneMapCache } from './mapfiles.js';
 import { routeLine, TRAVEL_MODES, travelTime } from './plan.js';
 import { SharedStore, type UseStore } from './store.js';
 import { maybeUpdateYtdlp, ytdlpVersion } from './ytdlp.js';
-import { setting } from './legacy.js';
-import { errText } from './util.js';
+import { errText, setting } from './util.js';
 
 // Each pull call answers within this (under the 60 s MCP request timeout); the pull itself goes on in between.
 const PULL_WAIT_MS = 40_000;

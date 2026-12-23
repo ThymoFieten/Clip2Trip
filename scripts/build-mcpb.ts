@@ -127,7 +127,7 @@ async function main() {
     execFileSync(npm, ['exec', '--yes', '--package=@anthropic-ai/mcpb@2.1.2', '--', 'mcpb', 'pack', '.', 'clip2trip.mcpb'], { cwd: stage, stdio: 'inherit', shell: process.platform === 'win32' });
     copyFileSync(join(stage, 'clip2trip.mcpb'), out);
     console.log(`\nBuilt ${out} (version ${version}). Install: double-click it (or Claude app → Settings → Extensions), pick the Clip2Trip folder.`);
-    console.log('Remove any "clip2trip" or "reelsbot" entry from claude_desktop_config.json (and the old reelsbot extension), or the app runs two servers.');
+    console.log('Remove any "clip2trip" entry from claude_desktop_config.json, or the app runs two servers.');
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }

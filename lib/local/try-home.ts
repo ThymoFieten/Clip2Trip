@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
-import { keepOldFolder, setting } from './legacy.js';
+import { setting } from './util.js';
 
-export const tryHome = (): string => resolve(setting('TRY_HOME') || keepOldFolder(join(homedir(), 'Clip2Trip-test'), join(homedir(), 'ReelsBot-test')));
+export const tryHome = (): string => resolve(setting('TRY_HOME') || join(homedir(), 'Clip2Trip-test'));
 
 export function tryKey(provider: string, home = tryHome()): string | null {
   try {

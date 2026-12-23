@@ -28,7 +28,7 @@ writeFileSync(net, `globalThis.fetch = async (u) => {
 function setup(name: string, answers: string[], args: string[] = [], env: Record<string, string> = {}) {
   const home = join(dir, name);
   mkdirSync(home, { recursive: true });
-  const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(IG_|LLM_|REELS|CLIP2TRIP_|GROQ_|TELEGRAM_)/.test(k)));
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(IG_|LLM_|CLIP2TRIP_|GROQ_|TELEGRAM_)/.test(k)));
   const child = spawn(process.execPath, ['--import', 'tsx', '--import', pathToFileURL(net).href, 'scripts/setup.ts', ...args], {
     cwd: ROOT,
     env: { ...clean, CLIP2TRIP_HOME: home, CLIP2TRIP_TRY_HOME: join(dir, 'no-try'), YTDLP_PATH: process.execPath, APPDATA: join(home, 'roaming'), LOCALAPPDATA: join(home, 'local'), HOME: home, USERPROFILE: home, ...env },

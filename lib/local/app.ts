@@ -12,8 +12,7 @@ import { enabledChannels, takeCollected } from './channels/index.js';
 import { processPending } from './fetcher.js';
 import { fetchMedia } from './media.js';
 import { useOf, type Store, type UseStore } from './store.js';
-import { setting } from './legacy.js';
-import { errMsg } from './util.js';
+import { errMsg, setting } from './util.js';
 
 /** The repo folder (the desktop app starts the server from an unknown working directory). */
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');

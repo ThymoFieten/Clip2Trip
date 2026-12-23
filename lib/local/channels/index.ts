@@ -8,9 +8,8 @@ import type { Store, UseStore } from '../store.js';
 import { botNameKey, emptyPoll, mergePolls, runChannel, type ChannelDef, type Log, type PollResult } from './channel.js';
 import { instagram } from './instagram.js';
 import { telegram } from './telegram.js';
-import { setting } from '../legacy.js';
 import type { SetupIo } from '../prompt.js';
-import { errMsg } from '../util.js';
+import { errMsg, setting } from '../util.js';
 
 export const CHANNELS: ChannelDef[] = [instagram, telegram];
 

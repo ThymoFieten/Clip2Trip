@@ -14,7 +14,7 @@ import { openUrl } from '../lib/local/open-url.js';
 import { createClip2Trip } from '../lib/local/tools.js';
 import { createProvider, readLlmConfig } from '../lib/llm/index.js';
 import { startWebServer } from '../lib/web/server.js';
-import { setting } from '../lib/local/legacy.js';
+import { setting } from '../lib/local/util.js';
 import { errText } from '../lib/local/util.js';
 
 const logRing = new LogRing();

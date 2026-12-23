@@ -8,7 +8,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { dbDir, useRepoRoot } from '../lib/local/app.js';
 import { captureStderr, LogRing } from '../lib/local/diag.js';
 import { createClip2Trip } from '../lib/local/tools.js';
-import { setting } from '../lib/local/legacy.js';
+import { setting } from '../lib/local/util.js';
 
 console.log = console.error; // nothing may write to stdout except the MCP transport
 const logRing = new LogRing(); // the newest log lines, for server_info (the map's problem report)

@@ -6,7 +6,7 @@ import type { Store } from '../lib/local/store.js';
 import { memStore } from './helpers/mem-store.js';
 import { BASE, slice } from './helpers/map-page.js';
 
-// The map's fixed operations (lib/local/map-api.ts): what used to be SQL built in the page.
+// The map's fixed operations (lib/local/map-api.ts).
 async function reel(s: Store, status = 'new', frames = 3): Promise<string> {
   const [r] = await s.execute(`insert into reels (mid, kind, status) values ('${randomUUID()}', 'ig_reel', '${status}') returning id`);
   if (frames) await s.replaceFrames(r!.id, Array.from({ length: frames }, (_, i) => 'QUJD' + i));

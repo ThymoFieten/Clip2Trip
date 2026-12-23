@@ -3,9 +3,10 @@ import { execFile } from 'node:child_process';
 import { chmodSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { ROOT } from '../lib/local/app.js';
+import { homeDir, ROOT } from '../lib/local/app.js';
 import { reloadToken, rememberEnv } from '../lib/local/bot-token.js';
 import { saveEnv, saveToken } from '../lib/local/token.js';
+import { setting } from '../lib/local/util.js';
 import { commandWords } from '../lib/local/words.js';
 import { tempDir } from './helpers/tmp.js';
 
@@ -17,10 +18,17 @@ test('command words: with or without dashes, and the value after one', () => {
   assert.equal(commandWords(['published']).after('published'), undefined);
 });
 
+test('settings: CLIP2TRIP_<name>, trimmed; an empty one counts as not set', () => {
+  assert.equal(setting('CHANNELS', { CLIP2TRIP_CHANNELS: ' telegram ' }), 'telegram');
+  assert.equal(setting('CHANNELS', { CLIP2TRIP_CHANNELS: ' ' }), undefined);
+  assert.equal(homeDir({ CLIP2TRIP_HOME: ' C:\\new ' }), 'C:\\new');
+  assert.equal(homeDir({}), ROOT);
+});
+
 /** A script run in an empty app folder: its exit code and what it printed. */
 const run = (script: string, args: string[]) => {
   const home = tempDir('clip2trip-words-');
-  const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(IG_|LLM_|REELS|CLIP2TRIP_|GROQ_|TELEGRAM_)/.test(k)));
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(IG_|LLM_|CLIP2TRIP_|GROQ_|TELEGRAM_)/.test(k)));
   return new Promise<{ code: number; out: string }>((done) => execFile(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', 'tsx', `scripts/${script}.ts`, ...args],
     { cwd: ROOT, env: { ...clean, CLIP2TRIP_HOME: home, CLIP2TRIP_TRY_HOME: join(home, 'no-try'), YTDLP_PATH: process.execPath, APPDATA: home, LOCALAPPDATA: home, HOME: home, USERPROFILE: home } },
     (e, out, err) => done({ code: e ? Number(e.code) : 0, out: out + err })));

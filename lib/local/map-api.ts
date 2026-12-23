@@ -2,8 +2,6 @@
  * What the map may read and change in the local store, as fixed operations (no SQL from the page).
  * The MCP server offers them as three tools: `load_map` and `reel_frames` (read-only) and `save_changes`
  * (a list of the changes below, run in ONE transaction, so a batch of processed reels is one consent prompt).
- * Before 2026-12-14 the map sent SQL through `execute_sql` / `query`; those tools are now off unless
- * CLIP2TRIP_SQL_TOOLS=1 (developer use).
  */
 import { z } from 'zod';
 import { JOIN_LAST, WELCOME } from './channels/channel.js';

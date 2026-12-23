@@ -7,10 +7,9 @@ import { parseEnv } from 'node:util';
 import { tokenDaysLeft as daysLeft } from './diag.js';
 import { isPageToken } from './instagram.js';
 import { needsRefresh, refreshToken, saveToken } from './token.js';
-import { setting } from './legacy.js';
-import { errMsg } from './util.js';
+import { errMsg, setting } from './util.js';
 
-const RELOADED = ['IG_ACCESS_TOKEN', 'IG_TOKEN_EXPIRES', 'TELEGRAM_BOT_TOKEN', 'CLIP2TRIP_CHANNELS', 'REELSBOT_CHANNELS', 'CLIP2TRIP_OWNER_NAME'] as const;
+const RELOADED = ['IG_ACCESS_TOKEN', 'IG_TOKEN_EXPIRES', 'TELEGRAM_BOT_TOKEN', 'CLIP2TRIP_CHANNELS', 'CLIP2TRIP_OWNER_NAME'] as const;
 /** Which of them .env has had since this process started: only those are cleared when they are gone from it. */
 const fromFile = new Set<string>();
 

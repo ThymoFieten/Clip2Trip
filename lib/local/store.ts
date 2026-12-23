@@ -408,8 +408,8 @@ export class Store {
   }
 
   /**
-   * Run SQL from the map (one or more statements); rows of the last statement that returned
-   * any fields, JSON-safe. Same role as the Supabase connector's execute_sql.
+   * Run SQL (one or more statements); rows of the last statement that returned any fields, JSON-safe. Backs the
+   * developers' MCP `execute_sql` tool.
    */
   async execute(sql: string): Promise<Row[]> {
     const results = await this.db.exec(sql);

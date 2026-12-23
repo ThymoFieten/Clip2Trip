@@ -5,6 +5,10 @@ export const errText = (e: unknown): string => (e instanceof Error ? e.message :
 /** The same, cut to fit a database column, a toast or a log line. */
 export const errMsg = (e: unknown): string => errText(e).slice(0, 300);
 
+type Setting = 'HOME' | 'CHANNELS' | 'PORT' | 'SQL_TOOLS' | 'TRY_HOME' | 'TRY_PORT' | 'EXTENSION' | 'KEY_HINT' | 'NO_LOGIN' | 'DB' | 'BACKUPS' | 'MAP_CACHE';
+/** CLIP2TRIP_<name> from .env or the environment. An empty value counts as not set. */
+export const setting = (name: Setting, env: NodeJS.ProcessEnv = process.env): string | undefined => env[`CLIP2TRIP_${name}`]?.trim() || undefined;
+
 /** What the web clients need of `fetch` (tests pass a fake). */
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
