@@ -6144,7 +6144,8 @@ function upNext(plan) {
   if (b && b.status === "running") return h("section", { class: "working", "aria-label": "Building the days" }, icon("spark"),
     h("span", { class: "k" }, h("b", { text: `${aiName()} is building the days · ${b.done} of ${b.total}` }), h("small", { text: b.current ? `Now day ${b.current}; each day saves as it comes.` : "First sharing out the places over the days…" })),
     btn("Stop", false, () => b.ctl && b.ctl.abort()));
-  if (b && b.status === "limit") return card("warn", "warn", `${aiName()} stopped building the days`, (b.error && (b.error.code === "rate_limited" || b.error.code === "quota_exhausted") ? "Usage limit reached. " : `${aiName()} isn't available here. `) + `${b.done} built and saved; the rest stay open.`);
+  if (b && b.status === "limit") return card("warn", "warn", `${aiName()} stopped building the days`, (b.error && (b.error.code === "rate_limited" || b.error.code === "quota_exhausted") ? "Usage limit reached. " : b.error && b.error.code === "timeout" ? "It took too long to answer. "
+    : b.error && b.error.code === "provider_config" ? "The model was not found: check it with npm run setup. " : b.error && b.error.code === "session_expired" ? "This page's session ended: reload it. " : `${aiName()} isn't available here. `) + `${b.done} built and saved; the rest stay open.`);
   if (b && b.status === "done" && (b.warned.length || b.left.length)) {
     const days = b.warned.filter((n) => plan.days.some((d) => d.day_no === n));
     return card("warn", "warn", days.length ? `Check day ${days.join(", ")}` : "Some musts are on no day",
@@ -6471,7 +6472,7 @@ async function buildDays() {
     } catch (e) {
       noteClaudeError(e);
       if (e && e.code === "cancelled") break;
-      if (e && (e.code === "rate_limited" || e.code === "quota_exhausted" || e.code === "no_key" || e.code === "plan_unavailable" || e.code === "provider_auth" || CLAUDE_OFF.has(e.code))) { b.status = "limit"; b.error = e; break; }
+      if (e && PLAN_STOP.has(e.code)) { b.status = "limit"; b.error = e; break; }
       if (!(e && e.conflict)) { b.failed.push(n); if (curPlan() === plan) moveOn(plan, outline, n, later(plan, n), dropped); }
     }
   }

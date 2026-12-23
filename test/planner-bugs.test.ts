@@ -127,3 +127,12 @@ test('P5: the trip outline hears which days are travel days', async () => {
   assert.equal(days.find((d: any) => d.day_no === 1).travel_day, undefined);
 });
 
+for (const code of ['timeout', 'provider_config', 'session_expired'])
+  test(`P6: Build days stops after "${code}" instead of asking every day`, async () => {
+    let days = 0;
+    const r = await open('jp', async (p) => { if (p.startsWith('You outline')) return { text: '{"days":[]}' }; days++; throw { code, message: code }; });
+    await r.page.buildDays();
+    const b = r.state.planUi.build;
+    assert.deepEqual([days, b.status, b.error?.code, b.done], [1, 'limit', code, 0]);
+  });
+
