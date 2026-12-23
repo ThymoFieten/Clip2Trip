@@ -8,8 +8,8 @@ Send travel reels and TikToks to a bot on Instagram or Telegram, and they turn i
 trip from.
 
 You and your friends share reels with the bot the way you would share them with a person. Press **Update** on the
-map and the reels are pulled onto your own computer. **Process** then has an AI model look at each reel's frames and
-caption, name the places in it, and pin them on the map. Pin coordinates come from OpenStreetMap. Each person has
+map: the reels are pulled onto your own computer, and an AI model looks at each reel's frames and
+caption, names the places in it, and pins them on the map. Pin coordinates come from OpenStreetMap. Each person has
 their own list. A trip merges the lists of its members, and a place that several people saved shows once.
 
 There is no server to host. The data lives in a small Postgres database on your computer
@@ -30,7 +30,7 @@ Map artifact ──Update──▶ local MCP server `clip2trip` (scripts/mcp.ts,
      │                        ▼
      │                 data/pglite (embedded Postgres)
      │
-     └──Process──▶ Claude reads frames + caption → places → OpenStreetMap → pins
+     └──(same click)──▶ Claude reads frames + caption → places → OpenStreetMap → pins
 ```
 
 ## Features
@@ -79,7 +79,9 @@ Setup takes you through it, tests each answer and goes on where you stopped when
 agent such as Claude Code can do much of the clicking: ask it to follow [docs/agent-setup.md](docs/agent-setup.md).
 
 1. **Tools.** It downloads [yt-dlp](https://github.com/yt-dlp/yt-dlp), which reads the reels.
-2. **The bot** your friends send reels to:
+2. **The AI model** that reads the reels: Claude (needs the Claude desktop app and a paid Claude plan), Gemini (a free key),
+   your ChatGPT plan, a model on your own computer (Ollama, LM Studio), or another API key ([all of them](docs/ai-providers.md)).
+3. **The bot** your friends send reels to:
 
    | | What you need | Time | Good to know |
    |---|---|---|---|
@@ -87,8 +89,7 @@ agent such as Claude Code can do much of the clicking: ask it to follow [docs/ag
    | **Telegram** | a bot from @BotFather ([guide](docs/telegram-setup.md)) | a few minutes | friends need Telegram; unread messages are gone after 24 hours |
 
    You can use both, or add the other one later.
-3. **You**, as the first person on the map.
-4. **The AI model**: Claude (your Claude plan), Gemini (a free key), or [another one](docs/ai-providers.md).
+4. **You**, as the first person on the map.
 5. **The map.** With Claude it is a page in the Claude desktop app, which you
    [publish once](docs/publish-artifact.md) with a prompt that setup gives you. With any other model it opens in your browser with `npm start`.
 

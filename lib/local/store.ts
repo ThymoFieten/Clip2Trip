@@ -482,6 +482,16 @@ export class Store {
     return { ...byName, igsid };
   }
 
+  /** The Instagram account of someone already on the map; false when it is someone else's. The chats are read again. */
+  async setInstagramName(userId: string, username: string): Promise<boolean> {
+    const other = await this.findUserByUsername(username);
+    if (other && other.id !== userId) return false;
+    await this.db.query('update users set ig_username = $1 where id = $2', [normUsername(username), userId]);
+    await this.db.query("delete from join_requests where lower(username) = $1 and igsid not like '%:%'", [normUsername(username)]);
+    await this.db.query(`delete from kv where k like 'conv:%'`);
+    return true;
+  }
+
   /** The owner says this sender is that person: their reels go on that person's list from now on. */
   async linkSender(senderId: string, userId: string, username?: string | null): Promise<void> {
     await this.db.query(

@@ -117,13 +117,14 @@ export async function tellPinned(
 
 // ---- setup --------------------------------------------------------------------------------------------
 
-/** Setup: how do people reach the bot? Asked once (`again`: `npm run setup -- --channels`). */
-export async function chooseChannels(io: SetupIo, again = false): Promise<void> {
+/** Setup: how do people reach the bot? Asked once (`again`: `npm run setup -- --channels`). False = no choice. */
+export async function chooseChannels(io: SetupIo, again = false): Promise<boolean> {
   const names = (defs: ChannelDef[]) => defs.map((d) => d.label).join(' + ');
+  if (io.check && !setting('CHANNELS') && !readyChannels().length) return (io.todo('not chosen yet: Instagram, Telegram or both'), false);
   if (io.check || (setting('CHANNELS') && !again)) {
     io.ok(`people send places through: ${names(enabledChannels())}`);
     if (!io.check) io.say('(to change it: npm run setup -- --channels)');
-    return;
+    return true;
   }
   const options = [...CHANNELS.map((c) => [c]), CHANNELS];
   const ready = readyChannels();
@@ -133,9 +134,14 @@ export async function chooseChannels(io: SetupIo, again = false): Promise<void> 
   for (let tries = 0; tries < 3; tries++) {
     const a = await io.ask(`        1-${options.length}${def >= 0 ? ` (Enter = ${def + 1}, as it is now)` : ''}: `);
     const pick = options[a ? Number(a) - 1 : def];
-    if (!pick) continue;
+    if (!pick) {
+      io.say(`Type ${options.slice(0, -1).map((_, i) => i + 1).join(', ')} or ${options.length}.`);
+      continue;
+    }
     io.save({ CLIP2TRIP_CHANNELS: pick.map((c) => c.id).join(',') });
-    return io.ok(`people send places through: ${names(pick)}`);
+    io.ok(`people send places through: ${names(pick)}`);
+    return true;
   }
-  io.say(`No choice made: using ${names(enabledChannels())}.`);
+  io.todo('no choice made; run npm run setup again to go on here');
+  return false;
 }

@@ -28,7 +28,7 @@ const ollama = () =>
 
 test('Ollama: lists the pulled models, suggests the vision one, tests it, writes .env', async () => {
   const ep = await ollama();
-  const t = io(['3', '2', ep.url, '']); // something else, Ollama, its address, Enter = the suggested model
+  const t = io(['4', ep.url, '']); // Ollama, its address, Enter = the suggested model
   const r = await aiStep(t.x);
   assert.deepEqual(r, { done: true, provider: 'ollama' });
   assert.deepEqual(t.saved, { LLM_PROVIDER: 'ollama', LLM_BASE_URL: ep.url, LLM_API_KEY: '', LLM_MODEL: 'qwen2.5vl:3b', LLM_MODEL_QUICK: '', LLM_VISION: 'yes' });
@@ -44,8 +44,15 @@ test('Claude in claude.ai is choice 1 and the default; nothing to test', async (
   assert.deepEqual(t.saved, { LLM_PROVIDER: 'claude' });
 });
 
+test('every kind of model is in the first list: a ChatGPT plan, this computer, other keys', async () => {
+  const t = io(['']);
+  await aiStep(t.x);
+  const list = t.out.filter((l) => /^ {2}\d\. /.test(l)).join('\n');
+  for (const w of ['Claude plan', 'Gemini', 'ChatGPT', 'Ollama', 'Anthropic', 'OpenRouter', 'LM Studio']) assert.ok(list.includes(w), w);
+});
+
 test('a paid endpoint needs a key; a text-only model is saved as LLM_VISION=no', async () => {
-  const none = io(['3', '4', '', '']);
+  const none = io(['6', '', '']);
   assert.equal((await aiStep(none.x)).done, false);
   assert.ok(none.out.some((l) => l.startsWith('TODO no key')));
   assert.deepEqual(none.saved, {});
@@ -55,7 +62,7 @@ test('a paid endpoint needs a key; a text-only model is saved as LLM_VISION=no',
     if (JSON.stringify(s.body).includes('image_url')) return { status: 400, json: { error: { message: 'image input not supported for this model' } } };
     return { json: chatAnswer('{"ok":true}') };
   });
-  const t = io(['3', '4', ep.url + '/v1', 'sk-abcdefghijklmnopqrstuvwxyz', 'gpt-x']);
+  const t = io(['6', ep.url + '/v1', 'sk-abcdefghijklmnopqrstuvwxyz', 'gpt-x']);
   assert.deepEqual(await aiStep(t.x), { done: true, provider: 'openai' });
   assert.equal(t.saved.LLM_VISION, 'no');
   assert.equal(t.saved.LLM_API_KEY, 'sk-abcdefghijklmnopqrstuvwxyz', 'into .env, nowhere else');
@@ -71,7 +78,7 @@ test('another endpoint (Groq): shows the models that read images and suggests on
     { id: 'qwen/qwen3.8-27b', input_modalities: ['text', 'image'] },
   ];
   const ep = await fakeEndpoint((s) => (s.path.endsWith('/models') ? { json: { data } } : { json: chatAnswer('{"colour":"red"}') }));
-  const t = io(['3', '4', ep.url + '/v1', 'gsk_abcdefghijklmnopqrstuvwxyz', '']); // Enter = the suggested model
+  const t = io(['6', ep.url + '/v1', 'gsk_abcdefghijklmnopqrstuvwxyz', '']); // Enter = the suggested model
   assert.deepEqual(await aiStep(t.x), { done: true, provider: 'openai' });
   assert.equal(t.saved.LLM_MODEL, 'qwen/qwen3.8-27b');
   assert.equal(t.saved.LLM_VISION, 'yes');
@@ -115,10 +122,10 @@ test('a mistyped key is asked again on the spot; an answer that is no choice too
   t.x.fetch = f;
   assert.deepEqual(await aiStep(t.x), { done: true, provider: 'gemini' });
   assert.equal(t.saved.LLM_API_KEY, 'right-key');
-  assert.ok(t.out.includes('Type a number from 1 to 3.'), t.out.join('\n'));
+  assert.ok(t.out.includes('Type a number from 1 to 6.'), t.out.join('\n'));
 
-  const stuck = io(['2', 'wrong-key', '', '', 'wrong-key', '', '', 'wrong-key', '']); // then the default answer: not saved
+  const stuck = io(['2', 'wrong-key', '', '', 'wrong-key', '', '', 'wrong-key', '']); // then the default answer: kept, the key may work in a minute
   stuck.x.fetch = f;
-  assert.deepEqual(await aiStep(stuck.x), { done: false, provider: 'gemini' });
-  assert.deepEqual(stuck.saved, {});
+  assert.deepEqual(await aiStep(stuck.x), { done: false, provider: 'gemini', goOn: true });
+  assert.equal(stuck.saved.LLM_API_KEY, 'wrong-key');
 });

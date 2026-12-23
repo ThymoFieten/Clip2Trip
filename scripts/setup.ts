@@ -2,16 +2,18 @@
  * Guided setup for the local app, step by step. Each step is checked first and skipped when it is
  * already done, so run it again any time something is missing.
  *   1 Tools: Node, packages, yt-dlp (downloaded when missing)
- *   2 The bot: Instagram, Telegram or both, and the login of each (Instagram: one token from the Meta app, or for a
+ *   2 AI model that reads the reels: Claude in claude.ai, or your own (lib/llm). Before the bot: Claude needs its app and
+ *     a paid plan, better known before twenty minutes of work at Meta
+ *   3 The bot: Instagram, Telegram or both, and the login of each (Instagram: one token from the Meta app, or for a
  *     Meta app from before 2026 its values + a 60-day bot login; Telegram: the token from @BotFather)
- *   3 You, as the first person on the map
- *   4 AI model that reads the reels: Claude in claude.ai, or your own (lib/llm)
+ *   4 You, as the first person on the map
  *   5 The map. Claude: connect the `clip2trip` server to the Claude desktop app and publish the map from there;
  *     another model: `npm start` serves it
  * Friends are not added here: they DM the bot, the bot asks their name, you press Accept in the map.
  *   npm run setup                 guided
  *   npm run setup -- --check      checks every step, asks nothing, writes nothing
  *   npm run setup -- --channels   pick Instagram / Telegram again
+ *   npm run setup -- --ai         pick the AI model again
  *   npm run setup -- --page       only write the page to publish (dist/map/index.html), for a new version of your map
  *   npm run setup -- --config <path to claude_desktop_config.json>
  * The Claude config is backed up next to itself (.bak) before it is changed.
@@ -28,7 +30,9 @@ import { askPageLogin, pageEnv, PAGE_PERMISSIONS } from '../lib/local/page-login
 import { openStoreWaiting } from '../lib/local/store.js';
 import { createPrompter, type SetupIo } from '../lib/local/prompt.js';
 import { artifactLink, copyText, publishPrompt, writePublishPage } from '../lib/local/publish.js';
+import { askInstagramName, linkOwnerInstagram } from '../lib/local/owner.js';
 import { interactiveLogin, saveEnv } from '../lib/local/token.js';
+import { tryKey } from '../lib/local/try-home.js';
 import { appHome, inSyncedFolder } from '../lib/local/install.js';
 import { ensureYtdlp } from '../lib/local/ytdlp-setup.js';
 import { aiStep } from '../lib/llm/setup.js';
@@ -52,19 +56,29 @@ const step = (n: number, title: string) => console.log(`\n${n}/5  ${title}`);
 const part = (title: string) => console.log(`\n     ${title}`);
 
 const io: SetupIo = { ask, askSecret, yes, ok, todo, say, save: saveEnv, check: CHECK };
+/** ok = done; later = a TODO that does not hold up the next steps; stop = the next steps need this one. */
+type Result = 'ok' | 'later' | 'stop';
+const GUIDES = 'https://github.com/ThymoFieten/Clip2Trip/blob/main/docs';
 const uses = (id: string) => enabledChannels().some((c) => c.id === id);
 
-/** 2: how people reach the bot, then the login of each channel picked (Instagram: pageLogin below, or metaApp + botLogin). */
-async function channels(): Promise<boolean> {
-  step(2, 'The bot people send reels to');
-  await chooseChannels(io, args.includes('--channels'));
-  if (uses('instagram') && !(oldMetaApp() ? (await metaApp()) && (await botLogin()) : await pageLogin())) return false;
+/** The bot's Instagram username, once a login was checked: the owner may not give it as their own. */
+let igBot: string | null = null;
+
+/**
+ * 3: how people reach the bot, then the login of each channel picked (Instagram: pageLogin below, or metaApp + botLogin).
+ * One channel that is not finished does not hold up the other; setup goes on when at least one works.
+ */
+async function channels(): Promise<Result> {
+  step(3, 'The bot people send reels to');
+  if (!(await chooseChannels(io, args.includes('--channels')))) return 'stop';
+  const works: boolean[] = [];
+  if (uses('instagram')) works.push(oldMetaApp() ? (await metaApp()) && (await botLogin()) : await pageLogin());
   for (const c of enabledChannels()) {
     if (!c.setup) continue;
     part(`${c.label} bot`);
-    if (!(await c.setup(io))) return false;
+    works.push(await c.setup(io));
   }
-  return true;
+  return works.every(Boolean) ? 'ok' : works.some(Boolean) ? 'later' : 'stop';
 }
 
 function serverEntry() {
@@ -115,17 +129,26 @@ function oldMetaApp(): boolean {
   return t ? !isPageToken(t) : !!process.env.IG_APP_ID?.trim();
 }
 
+/** Both are off or narrower on many new accounts. No app can see the second one, so it is said twice. */
+const MESSAGE_SETTINGS = [
+  '   On a phone, as the bot: Settings → Messages and story replies → Message requests (or Message controls). There:',
+  '   turn on "Allow access to messages", and let Everyone send message requests.',
+];
+const EVERYONE = 'Check once that friends can reach it: message requests must be open to Everyone (step a). Setup cannot see that.';
+
 const PAGE_STEPS = [
   'a. Make an Instagram account for the bot and switch it to a professional account. Keep it public.',
+  ...MESSAGE_SETTINGS,
   'b. Make a Facebook Page and link the bot\'s Instagram account to it.',
   'c. https://developers.facebook.com/apps → Create app. Use case: "Manage messaging & content on Instagram".',
   '   Business portfolio: the one of the Page. No need to publish the app.',
   'd. Use cases → Customize → API setup with Facebook login → Add required messaging permissions.',
+  '   Not "Unified login", which Meta recommends there: with it, shared reels arrive empty.',
   'e. https://developers.facebook.com/tools/explorer → pick your app, tick these permissions, Generate Access Token:',
   `   ${PAGE_PERMISSIONS.join(', ')}`,
   'f. https://developers.facebook.com/tools/debug/accesstoken → paste it, Debug, then Extend Access Token at the bottom.',
   '   Copy the new token: that is the one setup asks for.',
-  'With pictures: docs/meta-setup.md',
+  `With pictures: ${GUIDES}/meta-setup.md`,
 ];
 
 /** The bot's login of a new Meta app: one token, turned into the token of the bot's Facebook Page. */
@@ -134,6 +157,7 @@ async function pageLogin(): Promise<boolean> {
   if (process.env.IG_ACCESS_TOKEN?.trim()) {
     try {
       const me = await botAccount(new GraphClient(process.env.IG_ACCESS_TOKEN.trim()));
+      igBot = me.username;
       const left = tokenDaysLeft();
       ok(`logged in as @${me.username ?? '?'}${left !== null ? ` (log in again within ${left} days)` : ''}`);
       return true;
@@ -150,6 +174,8 @@ async function pageLogin(): Promise<boolean> {
       if (!login) return (todo('not logged in as the bot yet; run npm run setup again to go on here'), false);
       saveEnv(pageEnv(login));
       ok(`logged in as @${login.username}, through the Page "${login.page}"; saved to .env`);
+      igBot = login.username;
+      say(EVERYONE);
       return true;
     } catch (e) {
       say(`That did not work: ${errMsg(e)}`);
@@ -166,12 +192,13 @@ const TESTER_HINT = [
 ];
 const META_STEPS = [
   'a. Make an Instagram account for the bot. Settings → Account type and tools → Switch to professional account. Keep it public.',
+  ...MESSAGE_SETTINGS,
   'b. https://developers.facebook.com/apps → Create app. Use case: "Manage messaging & content on Instagram".',
   'c. Use cases → that use case → Customize → API setup with Instagram login.',
   'd. Generate access tokens → Add account → log in as the bot.',
   `e. Business login settings → OAuth redirect URIs: add ${DEFAULT_REDIRECT} and save. (It never has to load: after`,
   '   the login you paste the address from the browser bar here. If Meta refuses it, any https address works.)',
-  'More about each step: docs/meta-setup.md, "An older Meta app"',
+  `More about each step: ${GUIDES}/meta-setup.md, "An older Meta app"`,
 ];
 
 const META_VALUES = [
@@ -216,6 +243,7 @@ async function botLogin(): Promise<boolean> {
   part('Instagram: log in as the bot');
   const check = async () => {
     const me = await botAccount(new GraphClient(process.env.IG_ACCESS_TOKEN!.trim()));
+    igBot = me.username;
     const left = tokenDaysLeft();
     const d = left !== null ? ` (token: ${left} days left, renewed by every Update)` : '';
     ok(`logged in as @${me.username ?? '?'}${d}`);
@@ -232,6 +260,7 @@ async function botLogin(): Promise<boolean> {
     try {
       await interactiveLogin(ask, (l) => console.log(l));
       await check();
+      say(EVERYONE);
       return true;
     } catch (e) {
       const why = errMsg(e);
@@ -246,9 +275,9 @@ async function botLogin(): Promise<boolean> {
   }
 }
 
-/** 3: the owner as person 1. Everyone else joins by DMing the bot. */
+/** 4: the owner as person 1. Everyone else joins by DMing the bot. */
 async function you(): Promise<boolean> {
-  step(3, 'You on the map');
+  step(4, 'You on the map');
   if (CHECK && !existsSync(dbDir())) return (todo('nobody on the map yet'), false); // opening it would make it
   let store;
   try {
@@ -262,11 +291,13 @@ async function you(): Promise<boolean> {
     else {
       if (CHECK) return (todo('nobody on the map yet'), false);
       const name = await ask('        Your first name (as shown on the map): ');
-      const handle = uses('instagram') ? await ask('        Your own Instagram username (the account you will send reels from): ') : null;
-      if (!name || handle === '') return (todo(`${handle === null ? 'name' : 'name and username'} needed; run npm run setup again`), false);
+      if (!name) return (todo('name needed; run npm run setup again'), false);
+      const handle = uses('instagram') ? await askInstagramName(io, igBot) : null;
+      if (uses('instagram') && !handle) return (todo('your Instagram username is needed; run npm run setup again'), false);
       const u = await store.addUser(name, handle);
       ok(`added ${u.name}${u.ig_username ? ` (@${u.ig_username})` : ''}`);
     }
+    if (uses('instagram')) await linkOwnerInstagram(io, store, igBot);
     for (const c of enabledChannels()) if (c.ready(process.env)) await c.linkOwner?.(io, store);
     const waiting = (await store.listJoinRequests()).filter((r) => r.status === 'new').length;
     say('Friends: they send the bot any DM, the bot asks their name, and you press Accept in the map\'s inbox.');
@@ -277,10 +308,10 @@ async function you(): Promise<boolean> {
   }
 }
 
-/** 4: who reads the reels: Claude in claude.ai (default), or a model of your own (docs/ai-providers.md). */
+/** 2: who reads the reels: Claude in claude.ai (default), or a model of your own (docs/ai-providers.md). */
 async function aiModel() {
-  step(4, 'AI model (reads the reels, plans the days)');
-  return aiStep({ ...io, env: process.env });
+  step(2, 'AI model (reads the reels, plans the days)');
+  return aiStep({ ...io, env: process.env, claudeApp: () => !!configPath(), knownKey: tryKey }, undefined, args.includes('--ai'));
 }
 
 /** 5 (another model than Claude): the map runs in your browser, served by this computer. */
@@ -302,15 +333,20 @@ async function standalone(): Promise<boolean> {
 /** 5 (Claude): the `clip2trip` entry in the Claude desktop app's config, the app restarted, the map published. */
 async function viaClaudeApp(): Promise<boolean> {
   step(5, 'The map, in the Claude desktop app');
-  return (await register()) && (await publish());
+  const known = await register();
+  return (known || CHECK) && (await publish()) && known; // a check names both
+}
+
+function configPath(): string | null {
+  const i = args.indexOf('--config');
+  return (i >= 0 ? args[i + 1] : undefined) ?? findConfig();
 }
 
 async function register(): Promise<boolean> {
-  const i = args.indexOf('--config');
-  const path = (i >= 0 ? args[i + 1] : undefined) ?? findConfig();
+  const path = configPath();
   if (!path) {
     todo('the Claude desktop app is not on this computer. Install it from https://claude.ai/download, open it once and sign in.');
-    say('Then run npm run setup again. Rather not? Setup asks for another AI model when you answer "n" to keeping Claude.');
+    say('Then run npm run setup again. Rather not? Choose another AI model with npm run setup -- --ai');
     return false;
   }
   let config: Record<string, any> = {};
@@ -328,9 +364,13 @@ async function register(): Promise<boolean> {
   const ext = extensionFolder(dirname(path));
   if (ext && !have && !old) {
     if (ext.folder && resolve(ext.folder) !== resolve(process.cwd())) say(`Careful: the Clip2Trip extension uses another folder, ${ext.folder}`);
-    return (ok('the Claude app has the Clip2Trip extension'), true);
+    ok('the Claude app has the Clip2Trip extension');
+    return (remindRestart(), true);
   }
-  if (!old && JSON.stringify(have) === JSON.stringify(want)) return (ok('the Claude app knows the Clip2Trip server'), true);
+  if (!old && JSON.stringify(have) === JSON.stringify(want)) {
+    ok('the Claude app knows the Clip2Trip server');
+    return (remindRestart(), true);
+  }
   if (CHECK) return (todo('the Claude app does not know the Clip2Trip server yet'), false);
 
   say(`The Claude app starts a small Clip2Trip server for the map. To ${have ? 'change' : 'add'} it, setup writes this in its settings file`);
@@ -347,8 +387,15 @@ async function register(): Promise<boolean> {
   return true;
 }
 
+/** Until the map is published nothing shows that the app was restarted after its settings changed. */
+function remindRestart(): void {
+  if (!CHECK && !process.env.CLIP2TRIP_MAP_URL?.trim()) say('Not quit and opened the Claude app again since it was added? Do that first: closing the window is not enough.');
+}
+
 /** The app reads its settings file only when it starts, and closing its window does not stop it. */
 async function restartClaude(): Promise<void> {
+  say('Is this terminal inside the Claude app? Then quitting it ends setup too. That is fine: what you did is saved. Quit it, open');
+  say(`it again, and run npm run setup in a ${process.platform === 'win32' ? 'Command Prompt' : 'terminal'} window of its own.`);
   const quit = process.platform === 'darwin' ? 'Quit the Claude app (Cmd+Q)' : 'Quit the Claude app: right-click its icon next to the clock → Quit. Closing the window is not enough';
   for (let i = 0; i < 5; i++) {
     const running = await claudeRunning();
@@ -371,6 +418,7 @@ async function publish(): Promise<boolean> {
   say(`1. In the Claude desktop app, open Code, start a new session and choose this folder: ${ROOT}`);
   say(`2. Paste this and send it${copied ? ' (it is on your clipboard already)' : ''}:`);
   console.log(`\n${prompt.replace(/^/gm, '          ')}\n`);
+  say('Claude reads the whole page first. That takes a while and a good part of a small plan\'s limit; if it stops there, ask it to go on later.');
   say('3. Claude answers with a link. Published it before? Then paste that link.');
   for (let i = 0; i < 3; i++) {
     const a = await ask('        The link (Enter = later): ');
@@ -393,16 +441,31 @@ console.log(`Clip2Trip setup${CHECK ? ' (check only)' : ''}. Steps that are done
 let done = false;
 let viaClaude = true;
 try {
-  // A check goes on past what is missing, to name all of it; setup itself stops there.
-  let good = await tools();
-  for (const next of [channels, you, async () => {
+  // A check goes on past what is missing, to name all of it; setup itself stops where the next steps need this one.
+  let all = true, go = true;
+  const run = async (next: () => Promise<Result | boolean>) => {
+    if (!go && !CHECK) return;
+    const r = await next();
+    if (r !== true && r !== 'ok') all = false;
+    if (r === false || r === 'stop') go = false;
+  };
+  let chosen = true;
+  await run(tools);
+  await run(async () => {
     const ai = await aiModel();
     viaClaude = ai.provider === 'claude';
-    return ai.done;
-  }, () => (viaClaude ? viaClaudeApp() : standalone())]) {
-    if (good || CHECK) good = (await next()) && good;
-  }
-  done = good;
+    chosen = ai.done || !!ai.goOn;
+    return ai.done ? 'ok' : ai.goOn ? 'later' : 'stop';
+  });
+  await run(channels);
+  await run(you);
+  await run(async () => {
+    if (chosen) return viaClaude ? viaClaudeApp() : standalone();
+    step(5, 'The map');
+    todo('comes after the AI model: with Claude you publish the map once, with another model `npm start` shows it');
+    return false;
+  });
+  done = all;
 } finally {
   rl?.close();
 }
@@ -410,8 +473,9 @@ const bot = enabledChannels().map((c) => c.label).join(' or ');
 const daily = uses('telegram') ? (viaClaude ? '\nOpen the Claude app at least once a day: Telegram deletes what the bot has not picked up within 24 hours.' : '\nKeep npm start running, or start it at least once a day: Telegram deletes what the bot has not picked up within 24 hours.') : '';
 console.log(
   !done
-    ? `\nNot finished: see the TODO ${CHECK ? 'lines' : 'line'} above, then run \`npm run setup\`${CHECK ? '' : ' again. It goes on where you are now'}.`
+    ? `\nNot finished: see the TODO lines above, then run \`npm run setup\`${CHECK ? '' : ' again. It goes on where you are now'}.`
     : `\nAll set. ${viaClaude ? 'Open your map in the Claude desktop app (under Artifacts).' : 'Run `npm start` and open the address it prints.'}\n` +
         `Then send the bot a reel on ${bot} and press Update in the map. No reel at hand? The map gives you one to try.\n` +
+        (viaClaude ? 'The first time, the Claude app asks if the map may use Clip2Trip: choose Always allow.\n' : '') +
         `Friends just send the bot something, and you let them in from the map's inbox.${daily}`,
 );

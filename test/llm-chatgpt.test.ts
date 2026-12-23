@@ -261,7 +261,7 @@ test('setup: ChatGPT signs in, picks the account\'s models, tests them and write
   process.env.CLIP2TRIP_CHATGPT_FILE = ai.file;
   try {
     ai.respond = () => new Response(answered('{"colour":"red"}'));
-    const answers = ['3', '1', '', ''], out: string[] = [], env: Record<string, string> = {};
+    const answers = ['3', '', ''], out: string[] = [], env: Record<string, string> = {};
     const next = async () => answers.shift() ?? '';
     const log = (t: string) => void out.push(t);
     const io: AiSetupIo = { ask: next, askSecret: next, yes: async (_q, d = true) => d, ok: log, todo: log, say: log, save: (v) => Object.assign(env, v), env: {}, check: false, fetch: ai.fetch, open: ai.open };

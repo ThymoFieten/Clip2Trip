@@ -280,7 +280,7 @@ const STEPS = [
   'a. In Telegram, open a chat with @BotFather (the one with the blue tick) and send /newbot.',
   'b. Give the bot a name, then a username ending in "bot". This is what your friends will look for.',
   'c. BotFather answers with a token like 123456789:AAF... Anyone who has it can read the bot: keep it to yourself.',
-  'Details: docs/telegram-setup.md',
+  'Details: https://github.com/ThymoFieten/Clip2Trip/blob/main/docs/telegram-setup.md',
 ];
 
 /** Setup: a working token in .env, and a bot no other service is reading. */

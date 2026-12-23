@@ -1,7 +1,7 @@
 # Choosing the AI model
 
 Clip2Trip needs a model for two jobs: reading each reel (frames, caption, note, voiceover) to find the places in it,
-and drafting trip days and routes in the Plan tab. You pick the model in `npm run setup`. Run setup again
+and drafting trip days and routes in the Plan tab. You pick the model in `npm run setup`. Run `npm run setup -- --ai`
 to switch.
 
 | Choice | Cost | Runs where | Map opens in | Reads frames |

@@ -13,7 +13,7 @@ model). Below, "the Claude app" is about the first; with `npm start` the same th
 ## Every day
 
 Open the map (in the Claude desktop app under Artifacts, or at the address `npm start` prints) and press **Update**. It pulls new DMs and their video frames (the server keeps downloading in the background and the map checks in every ~40 s until all are in),
-then **Process N new reels** lets Claude place them. Claude does not rate its own certainty: for every place
+and Claude reads and places them as they come in. **Process** in the inbox is only for reels that were left waiting. Claude does not rate its own certainty: for every place
 it says where the name comes from (the 📍 tag, the caption, the sender's note, the voiceover, text on screen,
 or "recognised from the images") and quotes the words. The map checks each quote against the reel's text.
 A reel is pinned automatically only when a checked name is also found on OpenStreetMap; anything else waits
@@ -140,7 +140,7 @@ link, "Pinned N places") live in `runChannel` and need no changes. Sender ids st
 ## Setup, in detail
 
 `npm run setup` skips what is done, so run it again any time. `npm run setup -- --check` only looks and lists everything that is
-missing; `npm run setup -- --channels` asks again whether people use Instagram, Telegram or both.
+missing; `npm run setup -- --channels` asks again whether people use Instagram, Telegram or both, and `-- --ai` which AI model reads the reels.
 
 - **Which folder.** Run it from the folder you will keep: the Claude app starts the server from there.
 - **yt-dlp** is required. Setup downloads the official build into the app folder (`%LOCALAPPDATA%\Clip2Trip`, `~/Library/Application

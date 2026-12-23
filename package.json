@@ -20,10 +20,10 @@
     "ig-login": "node --disable-warning=ExperimentalWarning --import tsx scripts/ig-login.ts",
     "chatgpt-login": "node --disable-warning=ExperimentalWarning --import tsx scripts/chatgpt-login.ts",
     "reels": "node --disable-warning=ExperimentalWarning --import tsx scripts/reels.ts",
-    "setup": "node --disable-warning=ExperimentalWarning --import tsx scripts/setup.ts",
+    "setup": "node scripts/check.cjs && node --disable-warning=ExperimentalWarning --import tsx scripts/setup.ts",
     "mcp": "node --disable-warning=ExperimentalWarning --import tsx scripts/mcp.ts",
-    "start": "node --disable-warning=ExperimentalWarning --import tsx scripts/web.ts",
-    "try": "node --disable-warning=ExperimentalWarning --import tsx scripts/try.ts",
+    "start": "node scripts/check.cjs && node --disable-warning=ExperimentalWarning --import tsx scripts/web.ts",
+    "try": "node scripts/check.cjs && node --disable-warning=ExperimentalWarning --import tsx scripts/try.ts",
     "build-mcpb": "node --disable-warning=ExperimentalWarning --import tsx scripts/build-mcpb.ts"
   },
   "dependencies": {

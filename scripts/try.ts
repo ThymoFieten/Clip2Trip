@@ -13,12 +13,12 @@
  * Words, not --flags: some versions of npm in PowerShell drop the "--" that flags need.
  */
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { keepOldFolder, setting } from '../lib/local/legacy.js';
+import { setting } from '../lib/local/legacy.js';
+import { tryHome } from '../lib/local/try-home.js';
 
-const home = resolve(setting('TRY_HOME') || keepOldFolder(join(homedir(), 'Clip2Trip-test'), join(homedir(), 'ReelsBot-test')));
+const home = tryHome();
 const port = setting('TRY_PORT') || '8791';
 const repo = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
 mkdirSync(home, { recursive: true });
@@ -80,6 +80,7 @@ if (has('key') || has('provider') || (noKey() && !has('nokey') && !has('compare'
   await aiStep(
     { ask: ask.ask, askSecret: ask.askSecret, yes: ask.yes, ok: out('ok    '), todo: out('TODO  '), say: out('      '), save: (v) => saveEnv(v, join(home, '.env')), env: process.env, check: false },
     has('provider') ? undefined : 'gemini',
+    has('provider'),
   );
   ask.close();
   console.log('');
@@ -130,3 +131,4 @@ if (added) console.log(`${added} reels are waiting in the inbox: open the map an
 // The same server as npm start, on its own port and folder.
 process.argv = [...process.argv.slice(0, 2), ...(has('noopen') ? [] : ['--open'])];
 await import('./web.js');
+console.log('Ready for a map of your own? Stop this one with Ctrl+C, then run: npm run setup\n');
