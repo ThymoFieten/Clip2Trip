@@ -14,7 +14,8 @@
 import { joinNotes, NOTE_WINDOW_MS, pickNotesForReel, pickReelForNote } from '../../notes.js';
 import { canReply, linkMid, nameFrom, type Dm } from '../inbox.js';
 import type { SetupIo } from '../prompt.js';
-import { useOf, type LocalReel, type LocalUser, type Store, type UseStore } from '../store.js';
+import { useOf, type UseStore } from '../shared-store.js';
+import type { LocalReel, LocalUser, Store } from '../store.js';
 import { errMsg } from '../util.js';
 
 export type Log = (line: string) => void;

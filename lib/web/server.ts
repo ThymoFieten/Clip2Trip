@@ -23,7 +23,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { redact } from '../local/diag.js';
 import { listenHere } from '../local/listen.js';
-import type { SharedStore, UseStore } from '../local/store.js';
+import type { SharedStore, UseStore } from '../local/shared-store.js';
 import { LlmError, type Capabilities, type Provider } from '../llm/types.js';
 import { docStore } from './docs.js';
 import { cookieOf, nearby, PAIR_PAGE, PHONE_PORT_STEP, phoneAddresses, phoneToken, qrPath, readPhone, sameSecret, savePhone, type PhoneAddress, type PhoneLink } from './phone.js';

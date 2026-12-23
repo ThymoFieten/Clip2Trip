@@ -3,7 +3,8 @@
  * (Nominatim, Photon as fallback, answers cached in geocode_cache, at most 1 request per second).
  * Returns up to 6 candidates: [{name, names[], display, lat, lng, type, cc, src}], or [].
  */
-import { useOf, type Store, type UseStore } from './store.js';
+import { useOf, type UseStore } from './shared-store.js';
+import type { Store } from './store.js';
 import { politeFetch, UA, type FetchLike } from './util.js';
 
 export interface Candidate {

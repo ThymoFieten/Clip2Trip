@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { test as nodeTest } from 'node:test';
 import type { Page } from 'playwright-core';
 import { saveChanges } from '../../lib/local/map-api.js';
-import { useOf } from '../../lib/local/store.js';
+import { useOf } from '../../lib/local/shared-store.js';
 import { docStore } from '../../lib/web/docs.js';
 import { loadPage } from '../helpers/map-page.js';
 import { fixtureTrips, saveDay, saveStops, saveTrip } from '../helpers/plan-fixture.js';

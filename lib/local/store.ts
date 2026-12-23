@@ -1,14 +1,16 @@
 /**
  * Local store: real Postgres embedded in Node (PGlite), one folder on the user's own computer.
  * The tables are in schema.ts.
- * Only one process may open the folder at a time (a lock file guards it); long-running processes use
- * SharedStore, which holds it only during a burst of calls.
+ * Only one process may open the folder at a time (lock.ts); long-running processes use SharedStore (shared-store.ts),
+ * which holds it only during a burst of calls.
  */
 import { PGlite } from '@electric-sql/pglite';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { exportRows, importRows, type Export } from './export.js';
+import { exportRows, type Export } from './export.js';
+import { lockPath, pidAlive, takeLock, type Lock } from './lock.js';
+import { bumpRev } from './rev.js';
 import { ensureSchema } from './schema.js';
 
 type ReelKind = 'ig_reel' | 'ig_post' | 'note' | 'unsupported';
@@ -82,227 +84,6 @@ export function plain(v: unknown): any {
   return v;
 }
 
-function lockPath(dir: string): string {
-  return `${resolve(dir)}.lock`;
-}
-
-/** `<dir>.rev`: changes whenever a process that wrote to the database closes it (see readRev). */
-function revPath(dir: string): string {
-  return `${dir}.rev`;
-}
-
-/**
- * The database's change stamp: a new value after every close that followed a write. While it stays
- * the same, a read gives the same answer, so a frequent poll (`npm start`, lib/web/docs.ts) can be
- * answered without opening the database. '' when there is no stamp yet.
- */
-export function readRev(dir: string): string {
-  try {
-    return readFileSync(revPath(dir), 'utf8');
-  } catch {
-    return '';
-  }
-}
-
-function bumpRev(dir: string): void {
-  try {
-    writeFileSync(revPath(dir), `${Date.now()}-${process.pid}-${Math.random().toString(36).slice(2, 8)}`);
-  } catch {
-    /* a missing stamp only costs a cache miss */
-  }
-}
-
-function pidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e: any) {
-    return e?.code === 'EPERM';
-  }
-}
-
-/** A holder touches its lock file this often, ... */
-const LOCK_BEAT_MS = 15_000;
-/** ... so a lock file untouched for this long is suspect: its holder crashed, or the computer slept. */
-export const LOCK_STALE_MS = 120_000;
-/** A suspect lock whose process is alive is taken only after watching it this long without a touch (three heartbeats). */
-export const LOCK_WATCH_MS = 3 * LOCK_BEAT_MS;
-
-export class StoreBusyError extends Error {}
-
-/** A lock this process holds. The file stays a bare PID (servers before 2026-12-20 read it as a number); it is known by its file id. */
-interface Lock {
-  /** The lock file is still the one this process made. */
-  mine(): boolean;
-  /** Stop the heartbeat and delete the file, if it is still ours. */
-  free(): void;
-}
-
-/** Locks this process holds: the PID in the file can't tell two opens in one process apart. */
-const held = new Set<string>();
-/** Suspect locks of living processes: what they looked like, and since when. */
-const watched = new Map<string, { look: string; since: number }>();
-
-const fileId = (path: string): string => {
-  const st = statSync(path, { bigint: true });
-  return `${st.ino}:${st.birthtimeNs}`;
-};
-const busy = () => new StoreBusyError('The database is busy in another Clip2Trip process (usually the Claude desktop app). Try again in a moment.');
-
-/**
- * Create the lock file atomically ('wx'), so two processes starting together cannot both get it. A lock left by a
- * dead process is removed. One whose process is alive is never taken at first sight, however old its heartbeat:
- * after the computer slept, its holder is still writing. Only when it stays untouched for LOCK_WATCH_MS while this
- * process watches (a PID given to another program) is it removed.
- */
-export function takeLock(lock: string, now = Date.now()): Lock {
-  if (held.has(lock)) throw busy();
-  for (let tries = 0; tries < 5; tries++) {
-    try {
-      writeFileSync(lock, String(process.pid), { flag: 'wx' });
-      return ownLock(lock);
-    } catch (e: any) {
-      if (e?.code !== 'EEXIST') throw e;
-    }
-    let content = '', touched = 0, id = '';
-    try {
-      content = readFileSync(lock, 'utf8');
-      touched = statSync(lock).mtimeMs;
-      id = fileId(lock);
-    } catch {
-      continue; // removed in between: try again
-    }
-    const pid = Number(content);
-    if (pid && pid !== process.pid && pidAlive(pid)) {
-      if (now - touched <= LOCK_STALE_MS) {
-        watched.delete(lock);
-        throw busy();
-      }
-      const look = `${id} ${touched}`;
-      const w = watched.get(lock);
-      if (w?.look !== look) watched.set(lock, { look, since: now });
-      if (w?.look !== look || now - w.since < LOCK_WATCH_MS) throw busy();
-    }
-    watched.delete(lock);
-    try {
-      if (fileId(lock) === id) rmSync(lock, { force: true }); // looked at again, so a fresh lock is not deleted
-    } catch {
-      /* already gone */
-    }
-  }
-  throw new StoreBusyError('Could not take the database lock. Try again in a moment.');
-}
-
-function ownLock(lock: string): Lock {
-  held.add(lock);
-  const id = fileId(lock);
-  const mine = () => {
-    try {
-      return fileId(lock) === id;
-    } catch {
-      return false;
-    }
-  };
-  const beat = setInterval(() => {
-    const now = new Date();
-    try {
-      if (mine()) utimesSync(lock, now, now);
-    } catch {
-      /* removed: nothing to keep alive */
-    }
-  }, LOCK_BEAT_MS);
-  beat.unref();
-  return {
-    mine,
-    free() {
-      clearInterval(beat);
-      if (mine()) rmSync(lock, { force: true });
-      held.delete(lock);
-    },
-  };
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/** Store.open, retrying while another process has the database (up to `waitMs`). */
-export async function openStoreWaiting(dir: string, waitMs = 60_000, retryMs = 200): Promise<Store> {
-  const until = Date.now() + waitMs;
-  for (;;) {
-    try {
-      return await Store.open(dir);
-    } catch (e) {
-      if (!(e instanceof StoreBusyError) || Date.now() >= until) throw e;
-      await sleep(retryMs);
-    }
-  }
-}
-
-/**
- * One store for a long-running process that shares the database with other processes (the Claude
- * desktop app starts several `clip2trip` MCP servers). Opened on first use, closed again after
- * `idleMs` without calls, so the lock is held only during a burst of calls; a busy database is
- * waited for (up to `waitMs`). Calls in the same process share the open store.
- */
-/** Run fn with the database open: a Store itself, or a SharedStore's `use` (opened per call, so the lock is free in between). */
-export type UseStore = <T>(fn: (s: Store) => Promise<T>, opts?: { /** fn only reads */ read?: boolean }) => Promise<T>;
-export const useOf = (s: Store | UseStore): UseStore => (typeof s === 'function' ? s : (fn) => fn(s));
-
-export class SharedStore {
-  private storeP: Promise<Store> | null = null;
-  private closing: Promise<void> = Promise.resolve();
-  private users = 0;
-  private timer: ReturnType<typeof setTimeout> | null = null;
-  /** Something other than a read used the store since it was opened: closing it changes the stamp (readRev). */
-  private wrote = false;
-
-  constructor(
-    private readonly dir: string,
-    private readonly opts: { idleMs?: number; waitMs?: number; retryMs?: number } = {},
-  ) {}
-
-  /** The database's change stamp (readRev). */
-  stamp(): string {
-    return readRev(this.dir);
-  }
-
-  /** `read`: fn only reads (Store.query), so closing afterwards leaves the change stamp alone. */
-  async use<T>(fn: (s: Store) => Promise<T>, opts: { read?: boolean } = {}): Promise<T> {
-    if (this.timer) clearTimeout(this.timer), (this.timer = null);
-    if (!opts.read) this.wrote = true;
-    this.users++;
-    try {
-      if (!this.storeP) {
-        const p = this.closing.then(() => openStoreWaiting(this.dir, this.opts.waitMs ?? 60_000, this.opts.retryMs ?? 200));
-        this.storeP = p;
-        p.catch(() => {
-          if (this.storeP === p) this.storeP = null;
-        });
-      }
-      const s = await this.storeP;
-      if (s.lostLock()) {
-        this.storeP = null; // opened again by the next call, once the database is free
-        this.closing = s.close();
-        throw new Error('This process lost its hold on the database while it was open. Nothing was saved by this call: try again.');
-      }
-      return await fn(s);
-    } finally {
-      if (--this.users === 0 && this.storeP) this.timer = setTimeout(() => void this.release(), this.opts.idleMs ?? 1_000);
-    }
-  }
-
-  /** Close now if nothing is running (also used on shutdown). */
-  async release(): Promise<void> {
-    if (this.timer) clearTimeout(this.timer), (this.timer = null);
-    if (this.users > 0 || !this.storeP) return this.closing;
-    const p = this.storeP;
-    const wrote = this.wrote;
-    this.storeP = null;
-    this.wrote = false;
-    this.closing = p.then((s) => s.close({ wrote })).catch(() => {});
-    return this.closing;
-  }
-}
-
 export class Store {
   private constructor(
     readonly db: PGlite,
@@ -356,45 +137,6 @@ export class Store {
   async export(): Promise<Export> {
     await this.db.exec('vacuum');
     return exportRows(this.db);
-  }
-
-  /**
-   * Replace the database folder with a backup: rows (Export), or a whole folder as the backups before 2026-12-20
-   * were (PGlite's own dump, tar.gz). Takes the lock (fails while another process has the database), moves the
-   * current folder aside to `<dir>.before-restore-<stamp>` (kept, never deleted), then fills a fresh folder. If that
-   * fails, the old folder is put back.
-   */
-  static async restore(dir: string, from: Export | Uint8Array<ArrayBuffer>, stamp: string): Promise<{ previous: string | null }> {
-    const lock = takeLock(lockPath(dir));
-    let previous: string | null = null;
-    try {
-      if (existsSync(dir)) {
-        const aside = `${dir}.before-restore-${stamp}`;
-        try {
-          renameSync(dir, aside);
-        } catch (e: any) {
-          throw new Error(`Could not move ${dir} aside (${e?.code ?? e}). Quit the Claude app (tray icon) and anything else using that folder (OneDrive can hold it while syncing), then try again.`);
-        }
-        previous = aside;
-      }
-      try {
-        const db = from instanceof Uint8Array ? new PGlite(dir, { loadDataDir: new Blob([from]) }) : new PGlite(dir);
-        if (from instanceof Uint8Array) await db.query('select 1');
-        else {
-          await ensureSchema(db);
-          await importRows(db, from);
-        }
-        await db.close();
-      } catch (e) {
-        rmSync(dir, { recursive: true, force: true });
-        if (previous) renameSync(previous, dir), (previous = null);
-        throw e;
-      }
-      return { previous };
-    } finally {
-      bumpRev(dir);
-      lock.free();
-    }
   }
 
   private async one<T>(sql: string, params: unknown[] = []): Promise<T | null> {

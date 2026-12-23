@@ -33,7 +33,7 @@ import { geocode, suggestPlaces } from './geocode.js';
 import { API, CHANGES, FRAMES_ARGS, LOAD_ARGS, loadMap, loadPlanCopy, PLAN, reelFrames, saveChanges } from './map-api.js';
 import { mapFiles, pruneMapCache } from './mapfiles.js';
 import { routeLine, TRAVEL_MODES, travelTime } from './plan.js';
-import { SharedStore, type UseStore } from './store.js';
+import { SharedStore, type UseStore } from './shared-store.js';
 import { maybeUpdateYtdlp, ytdlpVersion } from './ytdlp.js';
 import { errText, setting } from './util.js';
 

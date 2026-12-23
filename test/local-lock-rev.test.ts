@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { LOCK_STALE_MS, LOCK_WATCH_MS, openStoreWaiting, readRev, SharedStore, Store, StoreBusyError, takeLock } from '../lib/local/store.js';
+import { LOCK_STALE_MS, LOCK_WATCH_MS, StoreBusyError, takeLock } from '../lib/local/lock.js';
+import { readRev } from '../lib/local/rev.js';
+import { openStoreWaiting, SharedStore } from '../lib/local/shared-store.js';
+import { Store } from '../lib/local/store.js';
 import { tempDir } from './helpers/tmp.js';
 
 const tmp = () => join(tempDir('reels-lock-'), 'pg');

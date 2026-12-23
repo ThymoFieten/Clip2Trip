@@ -12,7 +12,7 @@
  */
 import { dbDir, pull, useRepoRoot } from '../lib/local/app.js';
 import { backupsDir, KEEP, listBackups, restoreBackup, sizeText, writeBackup } from '../lib/local/backup.js';
-import { openStoreWaiting } from '../lib/local/store.js';
+import { openStoreWaiting } from '../lib/local/shared-store.js';
 import { ytdlpVersion } from '../lib/local/ytdlp.js';
 import { errMsg } from '../lib/local/util.js';
 import { commandWords } from '../lib/local/words.js';

@@ -6,7 +6,7 @@
  *   npm start                 start, print the address
  *   npm start -- --open       also open it in the browser
  *   npm start -- --port 9000
- * Can run next to the Claude desktop app: they share the database (lib/local/store.ts SharedStore).
+ * Can run next to the Claude desktop app: they share the database (lib/local/shared-store.ts).
  */
 import { dbDir, useRepoRoot } from '../lib/local/app.js';
 import { captureStderr, LogRing, redact } from '../lib/local/diag.js';

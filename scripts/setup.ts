@@ -27,7 +27,7 @@ import { chooseChannels, enabledChannels } from '../lib/local/channels/index.js'
 import { claudeRunning, extensionFolder, findConfig, withServer } from '../lib/local/claude-app.js';
 import { botAccount, GraphClient, isPageToken } from '../lib/local/instagram.js';
 import { askPageLogin, pageEnv, PAGE_PERMISSIONS } from '../lib/local/page-login.js';
-import { openStoreWaiting } from '../lib/local/store.js';
+import { openStoreWaiting } from '../lib/local/shared-store.js';
 import { createPrompter, type SetupIo } from '../lib/local/prompt.js';
 import { artifactLink, copyText, publishPrompt } from '../lib/local/publish.js';
 import { writePublishPage } from '../lib/local/publish-page.js';

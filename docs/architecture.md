@@ -82,7 +82,8 @@ A Claude plan doesn't go through here, because the page asks claude.ai directly.
   [map-api.ts](../lib/local/map-api.ts) checks each one and runs them together or not at all.
 - **Keys stay in the server.** They never reach the page or the log.
 - **Only this computer.** The web server answers nobody else, unless you turn on **Show map on phone**. Then only phones that scanned the code get in.
-- **One writer at a time.** The Claude app and `npm start` can both be open. They share the database by taking turns ([store.ts](../lib/local/store.ts)).
+- **One writer at a time.** The Claude app and `npm start` can both be open. They share the database by taking turns ([lock.ts](../lib/local/lock.ts),
+  [shared-store.ts](../lib/local/shared-store.ts)).
 
 ## Where to find things
 

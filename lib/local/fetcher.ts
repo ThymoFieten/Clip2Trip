@@ -5,7 +5,8 @@
 import { runChannel, type Log, type PollResult } from './channels/channel.js';
 import { instagramChannel, type InboxApi } from './channels/instagram.js';
 import type { Media } from './media.js';
-import { useOf, type LocalReel, type LocalReelPatch, type Store, type UseStore } from './store.js';
+import { useOf, type UseStore } from './shared-store.js';
+import type { LocalReel, LocalReelPatch, Store } from './store.js';
 import { errMsg } from './util.js';
 
 /** A download near the end of a round still gets this long. */

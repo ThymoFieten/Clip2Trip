@@ -12,7 +12,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createSocket } from 'node:dgram';
 import { isIPv4 } from 'node:net';
 import { networkInterfaces } from 'node:os';
-import type { UseStore } from '../local/store.js';
+import type { UseStore } from '../local/shared-store.js';
 
 const PHONE_ON = 'phone_access';
 const PHONE_KEY = 'phone_key';

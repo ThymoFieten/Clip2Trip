@@ -7,7 +7,7 @@
  * is saved and the answer says `conflict`.
  */
 import { z } from 'zod';
-import type { UseStore } from '../local/store.js';
+import type { UseStore } from '../local/shared-store.js';
 
 export const DOC_PREFIX = 'doc:';
 const REV = 'doc_rev';

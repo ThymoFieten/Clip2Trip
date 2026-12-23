@@ -18,7 +18,7 @@ import { basename, join, resolve } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { benchmark, benchReport, DEFAULT_STAGES, newCalls, overall, promptStamp, providerSample, replaySample, STAGES, type Backend, type BenchRow, type Sample, type StageName } from '../lib/llm/plan-bench.js';
 import type { Provider } from '../lib/llm/index.js';
-import type { UseStore } from '../lib/local/store.js';
+import type { UseStore } from '../lib/local/shared-store.js';
 import { TRIPS } from './try-trips.js';
 
 export async function runPlanBench(words: string[], home: string): Promise<number> {
@@ -60,7 +60,7 @@ export async function runPlanBench(words: string[], home: string): Promise<numbe
   let backend: Backend | null = null, release = async () => {};
   if (!words.includes('offline')) {
     const { dbDir } = await import('../lib/local/app.js');
-    const { SharedStore } = await import('../lib/local/store.js');
+    const { SharedStore } = await import('../lib/local/shared-store.js');
     const { geocode } = await import('../lib/local/geocode.js');
     const { travelTime } = await import('../lib/local/plan.js');
     const shared = new SharedStore(dbDir());

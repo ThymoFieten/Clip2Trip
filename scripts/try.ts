@@ -47,7 +47,7 @@ const { createProvider, patient, readLlmConfig } = await import('../lib/llm/inde
 const { aiStep } = await import('../lib/llm/setup.js');
 const { fetchMedia } = await import('../lib/local/media.js');
 const { createPrompter } = await import('../lib/local/prompt.js');
-const { SharedStore } = await import('../lib/local/store.js');
+const { SharedStore } = await import('../lib/local/shared-store.js');
 const { saveEnv } = await import('../lib/local/token.js');
 const { fillStore, loadSeeds } = await import('./try-reels.js');
 

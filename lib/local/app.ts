@@ -11,7 +11,8 @@ import { COUNTS as POLL_COUNTS, emptyPoll, mergePolls, runChannel, type PollResu
 import { enabledChannels, takeCollected } from './channels/index.js';
 import { processPending } from './fetcher.js';
 import { fetchMedia } from './media.js';
-import { useOf, type Store, type UseStore } from './store.js';
+import { useOf, type UseStore } from './shared-store.js';
+import type { Store } from './store.js';
 import { errMsg, setting } from './util.js';
 
 /** The repo folder (the desktop app starts the server from an unknown working directory). */

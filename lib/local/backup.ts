@@ -8,7 +8,9 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { Store, type UseStore } from './store.js';
+import { restoreStore } from './restore.js';
+import type { UseStore } from './shared-store.js';
+import { Store } from './store.js';
 import { setting } from './util.js';
 
 export const backupsDir = () => setting('BACKUPS') || 'data/backups';
@@ -95,7 +97,7 @@ export async function backupIfDue(
 export async function restoreBackup(file: string, dbDir: string, now = new Date()): Promise<{ previous: string | null }> {
   const stamp = now.toISOString().slice(0, 19).replace(/:/g, '-');
   const bytes = readFileSync(file);
-  return Store.restore(dbDir, /\.json(\.gz)?$/.test(file) ? JSON.parse((file.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString('utf8')) : new Uint8Array(bytes), stamp);
+  return restoreStore(dbDir, /\.json(\.gz)?$/.test(file) ? JSON.parse((file.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString('utf8')) : new Uint8Array(bytes), stamp);
 }
 
 export const sizeText = (bytes: number) => (bytes < 1e6 ? `${Math.round(bytes / 1e3)} KB` : `${(bytes / 1e6).toFixed(1)} MB`);

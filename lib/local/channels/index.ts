@@ -4,7 +4,8 @@
  * they use every channel that has a login, Instagram when none has.
  */
 import { reloadToken } from '../bot-token.js';
-import type { Store, UseStore } from '../store.js';
+import type { UseStore } from '../shared-store.js';
+import type { Store } from '../store.js';
 import { botNameKey, emptyPoll, mergePolls, runChannel, type ChannelDef, type Log, type PollResult } from './channel.js';
 import { instagram } from './instagram.js';
 import { telegram } from './telegram.js';

@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { backupIfDue, backupName, listBackups, pruneBackups, restoreBackup, writeBackup } from '../lib/local/backup.js';
-import { SharedStore, Store, StoreBusyError } from '../lib/local/store.js';
+import { StoreBusyError } from '../lib/local/lock.js';
+import { SharedStore } from '../lib/local/shared-store.js';
+import { Store } from '../lib/local/store.js';
 import { tempDir } from './helpers/tmp.js';
 
 const tmp = () => tempDir('reels-backup-');
