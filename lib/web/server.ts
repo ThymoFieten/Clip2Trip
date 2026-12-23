@@ -113,7 +113,7 @@ export interface WebServer {
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
 /** The map as a page of its own: the skeleton claude.ai wraps an artifact in, then the runtime, then map.html. */
-function standalonePage(boot: string): string {
+export function standalonePage(boot: string, map = read('../../artifact/map.html')): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -123,7 +123,7 @@ body{margin:0;font:14px system-ui,sans-serif;background:#fafaf8}img{max-width:10
 </head><body>
 <script>${boot}</script>
 <script>${read('../../artifact/runtime/standalone.js')}</script>
-${read('../../artifact/map.html')}
+${map}
 </body></html>
 `;
 }

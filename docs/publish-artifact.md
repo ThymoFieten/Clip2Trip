@@ -41,6 +41,14 @@ the whole page: there is no way to share one trip and hide another. AI drafts ru
 the button, and travel times stay estimates until you open that trip at your computer.
 
 **A new version of the map** (after an update of Clip2Trip, or your own change to `map.html`): ask Claude, in a session in the same way, to
-publish `dist/map/index.html` as a new version of your map's link, so the link stays the same. `npm run setup` writes that file when no
-link is saved yet; `npm run setup -- --page` always does.
+"run `npm run prepare-map` and publish the map to my link" and give it the link, so it stays the same. That command
+
+- writes the page to `dist/map/index.html`: `map.html` without comments and spare spaces, about 30% smaller;
+- says which version is live and its SHA-256. The artifact's `list_files` gives the live one, so nobody has to read the live page to
+  see that it was not changed meanwhile;
+- says whether the capabilities changed, and which `git diff` shows what is new.
+
+After publishing, `npm run prepare-map -- --published <version id>` remembers it in `data/map-published.json`. Publish in the session that
+made the change: a new one has to read the page again. To click through that smaller page first, run the browser tests with
+`E2E_PUBLISHED=1`.
 

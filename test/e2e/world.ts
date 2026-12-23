@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
@@ -6,7 +6,8 @@ import { createProvider, readLlmConfig, RED_JPEG } from '../../lib/llm/index.js'
 import { LogRing } from '../../lib/local/diag.js';
 import { Store } from '../../lib/local/store.js';
 import { createClip2Trip } from '../../lib/local/tools.js';
-import { startWebServer } from '../../lib/web/server.js';
+import { slimPage } from '../../lib/local/publish-page.js';
+import { standalonePage, startWebServer } from '../../lib/web/server.js';
 import { chatAnswer, fakeEndpoint } from '../helpers/fake-llm.js';
 import { fakeTelegram, text, TOKEN } from '../helpers/fake-telegram.js';
 
@@ -69,6 +70,9 @@ async function launch(): Promise<Browser> {
 }
 
 export async function startWorld(): Promise<World> {
+  // E2E_PUBLISHED=1: the smaller copy that goes to claude.ai (npm run prepare-map) instead of map.html itself. Made before
+  // the chdir below: esbuild's process keeps the folder it started in, and Windows then can't delete that.
+  const published = process.env.E2E_PUBLISHED ? slimPage(readFileSync(new URL('../../artifact/map.html', import.meta.url), 'utf8')) : null;
   const tmp = mkdtempSync(join(tmpdir(), 'clip2trip-e2e-'));
   const env = { ...process.env }, realFetch = globalThis.fetch, cwd = process.cwd();
   process.chdir(tmp); // the server reads .env again as it runs: never the one of this checkout
@@ -126,6 +130,7 @@ export async function startWorld(): Promise<World> {
   const provider = createProvider(readLlmConfig({ LLM_PROVIDER: 'openai', LLM_BASE_URL: ep.url, LLM_API_KEY: 'sk-test', LLM_MODEL: 'fake-vision', LLM_VISION: 'yes', LLM_MAX_IMAGES: '3' }));
   const bot = createClip2Trip({ version: 'test', logRing: new LogRing(), runtime: 'test' });
   const web = await startWebServer({ server: bot.server, shared: bot.shared, provider, port: 0, log: () => {},
+    ...(published ? { page: (boot: string) => standalonePage(boot, published) } : {}),
     // A phone comes in on a network name, not on 127.0.0.1: plain http there has fewer browser features, as on real Wi-Fi.
     phone: { port: 0, bind: '127.0.0.1', addresses: async () => [{ kind: 'wifi', address: 'phone.test' }, { kind: 'tailscale', address: '100.100.1.2' }] } });
   const browser = await launch();

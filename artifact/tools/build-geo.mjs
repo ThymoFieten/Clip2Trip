@@ -3,16 +3,13 @@
 //   WORLD_GEO   whole world at low detail (Natural Earth 110m, simplified), one feature per country, properties.c = ISO alpha-2
 //   COUNTRIES   { "NZ": ["New Zealand", [[lngMin, latMin, lngMax, latMax], ...]], ... } from Natural Earth 10m.
 //               Box 0 is the main land mass (used to fit the view); every box counts when checking a pin.
-//   DETAIL_GEO  { "NZ": "<MultiPolygon coordinates as a JSON string>" } high-detail shapes (10m, simplified),
-//               only for the countries given with --detail. The page parses one only when that country is tapped.
 //
 // Sources (jsdelivr): world-atlas@2 countries-110m.json + countries-10m.json (TopoJSON, ISO numeric ids),
 // i18n-iso-countries@7 codes.json (alpha-2 <-> numeric) + langs/en.json (names).
 //
 // Usage:
-//   node artifact/tools/build-geo.mjs [--src dir] [--detail NZ,JP] [--tol 0.0015] [--write]
+//   node artifact/tools/build-geo.mjs [--src dir] [--write]
 // --src: a folder that already holds those four files (same names); otherwise they are fetched.
-// --detail: countries that get a high-detail shape. Add a country here once it has pins, then rebuild.
 // --write replaces the GEO block in artifact/map.html; otherwise the block is printed to stdout.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -21,11 +18,8 @@ import path from "node:path";
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
-const TOL = Number(opt("--tol", "0.0015"));          // detail shapes, degrees
 const WORLD_TOL = Number(opt("--world-tol", "0.2")); // low-detail world, degrees
-const MIN_AREA = Number(opt("--min-area", "0.0004")); // deg^2, drops specks from detail shapes
 const BOX_MIN_AREA = 0.05, BOX_GAP = 2, MAX_BOXES = 8;
-const DETAIL = opt("--detail", "NZ").split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
 const SRC = opt("--src", null);
 
 async function load(pkg, file) {
@@ -132,9 +126,9 @@ for (const c of polygons(w110)) {
 }
 const world = { type: "FeatureCollection", features };
 
-// Boxes + detail shapes from 10m
-const countries = {}, detail = {};
-const r2 = round(2), r3 = round(3);
+// Boxes from 10m
+const countries = {};
+const r2 = round(2);
 for (const c of polygons(w10)) {
   const a2 = a2Of(c);
   if (!a2 || a2 === "AQ" || countries[a2]) continue;
@@ -142,21 +136,13 @@ for (const c of polygons(w10)) {
   if (!groups.length) continue;
   const keep = groups.filter((g, i) => i === 0 || g.area >= BOX_MIN_AREA).slice(0, MAX_BOXES);
   countries[a2] = [nameOf(a2, c.name), keep.map((g) => [r2(g.box[0]), r2(g.box[1]), r2(g.box[2]), r2(g.box[3])])];
-  if (DETAIL.includes(a2)) {
-    // Only the main land mass and its nearby islands (for NZ: North, South and Stewart Island, not the Chathams).
-    const out = groups[0].items.filter((it) => it.area >= MIN_AREA).map((it) => simplifyPoly(it.rings, TOL, r3)).filter((p) => p.length);
-    out.sort((a, b) => area(b[0]) - area(a[0]));
-    detail[a2] = JSON.stringify(out);
-  }
 }
-for (const code of DETAIL) if (!detail[code]) console.error(`warning: no detail shape for ${code}`);
 
 const block = [
   "const WORLD_GEO = " + JSON.stringify(world) + ";",
   "const COUNTRIES = " + JSON.stringify(countries) + ";",
-  "const DETAIL_GEO = " + JSON.stringify(detail) + ";",
 ].join("\n");
-console.error(`world features=${features.length} countries=${Object.keys(countries).length} detail=${Object.keys(detail).join(",")} bytes=${block.length}`);
+console.error(`world features=${features.length} countries=${Object.keys(countries).length} bytes=${block.length}`);
 
 if (flag("--write")) {
   const here = path.dirname(fileURLToPath(import.meta.url));

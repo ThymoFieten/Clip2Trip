@@ -29,7 +29,8 @@ import { botAccount, GraphClient, isPageToken } from '../lib/local/instagram.js'
 import { askPageLogin, pageEnv, PAGE_PERMISSIONS } from '../lib/local/page-login.js';
 import { openStoreWaiting } from '../lib/local/store.js';
 import { createPrompter, type SetupIo } from '../lib/local/prompt.js';
-import { artifactLink, copyText, publishPrompt, writePublishPage } from '../lib/local/publish.js';
+import { artifactLink, copyText, publishPrompt } from '../lib/local/publish.js';
+import { writePublishPage } from '../lib/local/publish-page.js';
 import { askInstagramName, linkOwnerInstagram } from '../lib/local/owner.js';
 import { interactiveLogin, saveEnv } from '../lib/local/token.js';
 import { tryKey } from '../lib/local/try-home.js';

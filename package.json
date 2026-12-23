@@ -15,6 +15,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build-page": "node artifact/tools/build-page.mjs",
+    "prepare-map": "node --disable-warning=ExperimentalWarning --import tsx scripts/prepare-map.ts",
     "test": "node --import tsx --test test/*.test.ts",
     "test:e2e": "node --import tsx --test --test-force-exit test/e2e/*.test.ts",
     "ig-login": "node --disable-warning=ExperimentalWarning --import tsx scripts/ig-login.ts",
