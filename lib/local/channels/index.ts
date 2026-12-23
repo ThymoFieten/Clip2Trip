@@ -4,9 +4,8 @@
  * they use every channel that has a login, Instagram when none has.
  */
 import { reloadToken } from '../bot-token.js';
-import { sendPinnedReplies, type PinnedReplies } from '../pinned.js';
 import type { Store, UseStore } from '../store.js';
-import { botNameKey, emptyPoll, mergePolls, runChannel, type Channel, type ChannelDef, type Log, type PollResult } from './channel.js';
+import { botNameKey, emptyPoll, mergePolls, runChannel, type ChannelDef, type Log, type PollResult } from './channel.js';
 import { instagram } from './instagram.js';
 import { telegram } from './telegram.js';
 import { setting } from '../legacy.js';
@@ -90,29 +89,6 @@ export function startCollecting(use: UseStore, log: Log = console.error): void {
   };
   void run();
   setInterval(() => void run(), COLLECT_EVERY_MS).unref();
-}
-
-// ---- "Pinned N places" --------------------------------------------------------------------------------
-
-/** Tell each sender on their own channel (pinned.ts). Senders of a channel that is not in use are left alone. */
-export async function tellPinned(
-  db: Store | UseStore,
-  opts: { log?: Log; now?: () => number; defs?: ChannelDef[] } = {},
-): Promise<PinnedReplies> {
-  const log = opts.log ?? console.error;
-  const defs = opts.defs ?? readyChannels();
-  if (!defs.length) return { sent: 0, reels: 0, failed: 0 };
-  const open = new Map<string, Promise<Channel>>();
-  const defOf = (senderId: string) => defs.find((d) => d.owns(senderId));
-  return sendPinnedReplies(
-    db,
-    async (to, text) => {
-      const def = defOf(to)!;
-      if (!open.has(def.id)) open.set(def.id, def.open(log));
-      await (await open.get(def.id)!).send(to, text);
-    },
-    { log, now: opts.now, windowOf: (id) => defOf(id)?.pinnedWindowMs ?? null, maxWindowMs: Math.max(...defs.map((d) => d.pinnedWindowMs)) },
-  );
 }
 
 // ---- setup --------------------------------------------------------------------------------------------

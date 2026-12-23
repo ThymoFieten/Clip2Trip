@@ -86,7 +86,7 @@ test('move, edit, delete and Pin locations', async () => {
   assert.deepEqual(await s.execute(`select status from reels where id = '${r2}'`), [{ status: 'skipped' }], 'last pin gone: skipped');
 });
 
-test('claims, join requests, settings, and loadMap / reelFrames', async () => {
+test('claims, join requests, and loadMap / reelFrames', async () => {
   const s = await memStore();
   await s.setKv('conv:1', 'x');
   const r = await reel(s), done = await reel(s, 'placed');
@@ -112,13 +112,13 @@ test('claims, join requests, settings, and loadMap / reelFrames', async () => {
   await saveChanges(s, [{ type: 'accept_join', user_id: uid, igsid: '222', name: ' Vera ', username: 'Vera' }, { type: 'join_status', igsid: '333', status: 'ignored' }]);
   assert.deepEqual(await s.execute(`select id, name, slot, ig_username from users`), [{ id: uid, name: 'Vera', slot: 1, ig_username: 'vera' }]);
   assert.equal(await s.getKv('conv:1'), null, 'chats are read again');
-  await saveChanges(s, [{ type: 'set_setting', key: 'pin_replies', value: 'off' }]);
+  await assert.rejects(saveChanges(s, [{ type: 'set_setting', key: 'pin_replies', value: 'on' }]));
 
   const m = await loadMap(s);
   assert.equal(m.reels.length, 2);
   assert.deepEqual(m.users.map((u) => u.name), ['Vera']);
   assert.deepEqual(m.requests.map((q) => [q.igsid, q.status]), [['333', 'ignored']]);
-  assert.deepEqual(m.settings, { pin_replies: 'off' });
+  assert.deepEqual(m.settings, { pin_replies: 'off' }, 'the switch in a map published before 2026-12-23 stays off');
   assert.equal(m.reels.find((x) => x.id === r)!.has_frames, true);
 
   assert.deepEqual(await reelFrames(s, { reel_id: r }), { count: 3, frames: [] });

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before } from 'node:test';
 import { writeFileSync } from 'node:fs';
-import { loadMap } from '../../lib/local/map-api.js';
 import { TOKEN } from '../helpers/fake-telegram.js';
 import type { Page } from 'playwright-core';
 import { btn, clicks, fits, KIM, menu, noErrors, openPlace, panel, pin, ROBIN, SAM, see, toast, worldWith } from './steps.js';
@@ -143,14 +142,8 @@ test('a place: edit, move, delete; a reload shows the same', async () => {
   assert.deepEqual(p, { manual: true, geo_source: 'manual' });
 });
 
-test('settings: bot replies, the model, a report without secrets', async () => {
+test('settings: the model, a report without secrets', async () => {
   await desk.locator('#settingsBtn').click();
-  const sw = panel(desk).getByRole('switch', { name: 'Reply when a reel is pinned' });
-  assert.equal(await sw.isChecked(), true);
-  await sw.click();
-  await desk.waitForFunction(() => !document.querySelector<HTMLInputElement>('#panel [aria-label="Reply when a reel is pinned"]')?.checked);
-  for (let i = 0; i < 50 && (await w.store(loadMap)).settings.pin_replies !== 'off'; i++) await desk.waitForTimeout(100);
-  assert.equal((await w.store(loadMap)).settings.pin_replies, 'off');
   await desk.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await panel(desk).locator('summary', { hasText: 'Troubleshooting' }).click();
   await btn(desk, 'Copy report').click();

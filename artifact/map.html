@@ -983,7 +983,7 @@ const state = {
   mode: "pending", // pending | mock | sql | cloud | none
   host: null, // the computer's server: null = not tried yet, "up", "late" (no answer yet, asked again), "none" (a phone)
   mcp: null, sample: null, sampleLimits: null, imagesOff: false, capsResolved: false,
-  reels: [], pins: [], frames: new Map(), users: [], trips: [], requests: [], bots: [], botReady: null, settings: {}, // requests: people who DMed the bot and want to join; bots: where to find it
+  reels: [], pins: [], frames: new Map(), users: [], trips: [], requests: [], bots: [], botReady: null, // requests: people who DMed the bot and want to join; bots: where to find it
   person: lsGet(LS_PERSON) === EVERYONE ? null : lsGet(LS_PERSON), trip: lsGet(LS_TRIP), // one person's list (null = everyone), or one trip (then person is ignored)
   country: null, fitted: false, // the country the map is zoomed to (null = whole world)
   filt: { cats: new Set() },
@@ -1168,7 +1168,7 @@ async function write(changes, opts = {}) {
 async function loadRows() {
   const j = await call("load_map", {}, true);
   if (!Array.isArray(j.reels) || !Array.isArray(j.pins)) throw { code: "tool_error", message: "Unexpected answer from load_map" };
-  return { reels: j.reels, pins: j.pins, meta: { users: j.users || [], trips: j.trips || [] }, reqs: j.requests || [], bots: normBots(j.bots), botReady: typeof j.bot_ready === "boolean" ? j.bot_ready : null, settings: j.settings || {}, api: Number(j.api) || 1, plans: Array.isArray(j.plans) ? j.plans : [] };
+  return { reels: j.reels, pins: j.pins, meta: { users: j.users || [], trips: j.trips || [] }, reqs: j.requests || [], bots: normBots(j.bots), botReady: typeof j.bot_ready === "boolean" ? j.bot_ready : null, api: Number(j.api) || 1, plans: Array.isArray(j.plans) ? j.plans : [] };
 }
 // Page and server are updated apart from each other: say once when they don't fit, and leave out what the server can't do.
 function checkApi(api) {
@@ -1217,9 +1217,9 @@ async function loadData() {
   useDb(state.realDb);
   state.loading = true; renderAll();
   try {
-    const { reels, pins, meta: j, reqs, bots, botReady, settings, api, plans } = await loadRows();
+    const { reels, pins, meta: j, reqs, bots, botReady, api, plans } = await loadRows();
     checkApi(api); state.planCopies = plans;
-    state.settings = settings; state.bots = bots; state.botReady = botReady;
+    state.bots = bots; state.botReady = botReady;
     state.requests = reqs.filter((r) => r && typeof r === "object").map(normReq).filter((r) => IGSID_RE.test(r.igsid));
     state.users = (j.users || []).map(normUser).filter((u) => u.id && UUID_RE.test(u.id));
     state.reels = reels.filter((r) => r && typeof r === "object").map(normReel).filter((r) => r.id && UUID_RE.test(r.id));
@@ -7459,8 +7459,6 @@ function renderSettings() {
   }
   body.append(h("h2", { class: "sr", text: "Settings" }), h("div", { class: "gh", text: "Data" }), data);
   body.append(h("div", { class: "gh", text: "Appearance" }), h("div", { class: "group" }, lookRow()));
-  const bot = pinRepliesRow();
-  if (bot) body.append(h("div", { class: "gh", text: "Bot" }), h("div", { class: "group" }, bot));
   const inv = inviteRow();
   if (inv) body.append(h("div", { class: "gh", text: "People" }), h("div", { class: "group" }, inv));
   const phone = phoneRows();
@@ -7646,25 +7644,6 @@ function mapStatusSection() {
   }
   d.append(inner);
   return d;
-}
-// DEPRECATED (2026-12-21): the bot tells a sender once their reel is pinned (the server sends, lib/local/pinned.ts); kv
-// pin_replies = 'off' stops it. Read results can now wait in the outbox until the next click or Update, so the reply may
-// come late or, past Instagram's reply window, not at all. Kept working for now; to be removed.
-const pinReplies = { on: null };
-function pinRepliesRow() {
-  if (state.mode !== "sql" && state.mode !== "mock") return null;
-  if (pinReplies.on === null) {
-    pinReplies.on = (state.settings || {}).pin_replies !== "off";
-  }
-  const cb = h("input", { type: "checkbox", class: "switch", role: "switch", checked: pinReplies.on, "aria-label": "Reply when a reel is pinned" });
-  cb.addEventListener("change", () => {
-    const on = cb.checked;
-    busy(cb, async () => {
-      await write([{ type: "set_setting", key: "pin_replies", value: on ? "on" : "off" }]);
-      pinReplies.on = on;
-    }).finally(() => { cb.checked = pinReplies.on; });
-  });
-  return row("Reply when pinned (deprecated)", "One DM per sender: “Pinned 3 places on the map”. May come late or not at all; this goes away later.", cb);
 }
 
 // ---------- Misc UI ----------

@@ -61,8 +61,6 @@ export class TelegramError extends Error {
     message: string,
     /** Telegram's error_code; 0 when no answer came. */
     readonly code: number,
-    /** Trying again cannot work (the person blocked the bot). */
-    readonly permanent = false,
   ) {
     super(message);
   }
@@ -121,7 +119,7 @@ export class TelegramClient {
       if (code === 409) throw new TelegramError('Another program is reading this Telegram bot. Give Clip2Trip a bot of its own.', code);
       if (code === 401 || code === 404)
         throw new TelegramError('Telegram does not accept the bot token (was it replaced in @BotFather?). Run `npm run setup` in the Clip2Trip folder with the new one.', code);
-      throw new TelegramError(`Telegram: ${text}`, code, code === 403 || (code === 400 && /chat not found/i.test(text)));
+      throw new TelegramError(`Telegram: ${text}`, code);
     }
   }
 
@@ -263,10 +261,8 @@ export const telegram: ChannelDef = {
   id: 'telegram',
   label: 'Telegram',
   about: 'people send messages to a Telegram bot. Free, no Meta account, a few minutes. Everyone needs Telegram.',
-  owns: (senderId) => senderId.startsWith(PREFIX),
   chatLink: (username) => `https://t.me/${username}`,
   ready: (env) => !!env.TELEGRAM_BOT_TOKEN?.trim(),
-  pinnedWindowMs: WEEK_MS,
   background: true,
   async open() {
     if (!process.env.TELEGRAM_BOT_TOKEN?.trim()) throw new Error('No Telegram bot yet. Run `npm run setup` in the Clip2Trip folder once.');

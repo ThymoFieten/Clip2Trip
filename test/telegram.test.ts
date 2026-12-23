@@ -4,14 +4,12 @@ import { test } from 'node:test';
 import { pull } from '../lib/local/app.js';
 import { runChannel } from '../lib/local/channels/channel.js';
 import type { SetupIo } from '../lib/local/prompt.js';
-import { chooseChannels, collect, enabledChannels, takeCollected, tellPinned } from '../lib/local/channels/index.js';
-import { instagram } from '../lib/local/channels/instagram.js';
+import { chooseChannels, collect, enabledChannels, takeCollected } from '../lib/local/channels/index.js';
 import {
-  JOIN_WELCOME_TELEGRAM, LINK_ASK_TELEGRAM, linkOwner, setupTelegram, telegram, telegramChannel, TelegramClient, telegramDm, TelegramError,
+  JOIN_WELCOME_TELEGRAM, LINK_ASK_TELEGRAM, linkOwner, setupTelegram, telegramChannel, TelegramClient, telegramDm, TelegramError,
 } from '../lib/local/channels/telegram.js';
 import { LogRing, redact } from '../lib/local/diag.js';
 import { loadMap, saveChanges } from '../lib/local/map-api.js';
-import { startPinnedReplies } from '../lib/local/pinned.js';
 import type { Store } from '../lib/local/store.js';
 import { memStore } from './helpers/mem-store.js';
 import { fakeTelegram, msg, T0, text, TOKEN } from './helpers/fake-telegram.js';
@@ -284,7 +282,7 @@ test('two server copies: one reads, the other waits for its turn; a dead one is 
   assert.ok(await s.takeLease('lease:telegram', -1));
 });
 
-// ---- which channels, pinned replies, the whole pull --------------------------------------------------
+// ---- which channels, the whole pull --------------------------------------------------
 
 /** Run with these env vars and Telegram answering through the global fetch; everything else on the web fails. */
 async function withEnv<T>(env: Record<string, string>, tg: ReturnType<typeof fakeTelegram>, fn: () => Promise<T>): Promise<T> {
@@ -343,30 +341,6 @@ test('collected in the background: stored at once, reported by the next Update o
   });
   await s.setKv('collected', JSON.stringify({ unknown: [{ id: 'telegram:99', username: 'x', name: null }] }));
   assert.deepEqual((await takeCollected(s)).unknown, [], 'already let in or ignored');
-});
-
-test('pinned replies go out on the channel the reel came from, each with its own time limit', async () => {
-  const { s, robin } = await withRobin();
-  await startPinnedReplies(s, T0);
-  const sent: string[] = [];
-  const fake = (def: any) => ({ ...def, open: async () => ({ send: async (to: string, t: string) => {
-    if (to === 'telegram:666') throw new TelegramError('Telegram: Forbidden: bot was blocked by the user', 403, true);
-    sent.push(`${def.id} ${to} ${t}`);
-  } }) });
-  const place = async (m: string, sender: string, ageH: number) => {
-    const r = await s.insertReel({ mid: m, kind: 'ig_reel', status: 'placed', sender_id: sender, user_id: robin.id, received_at: new Date(T0 - ageH * HOUR).toISOString() });
-    await s.execute(`insert into pins (reel_id, place_name) values ('${r!.id}', 'Place ${m}')`);
-  };
-  await place('ig-new', '3', 2);
-  await place('ig-old', '3', 30);
-  await place('tg-old', 'telegram:7', 30);
-  await place('tg-ancient', 'telegram:7', 24 * 9);
-  await place('tg-blocked', 'telegram:666', 1);
-  const run = (defs: any[]) => tellPinned(s, { defs: defs.map(fake), now: () => T0, ...quiet });
-  assert.equal((await run([instagram])).sent, 1, 'Telegram not in use: left alone');
-  assert.deepEqual(await run([instagram, telegram]), { sent: 1, reels: 1, failed: 1 });
-  assert.deepEqual(sent, ['instagram 3 📍 Pinned on the map: Place ig-new', 'telegram telegram:7 📍 Pinned on the map: Place tg-old']);
-  assert.deepEqual(await run([instagram, telegram]), { sent: 0, reels: 0, failed: 0 }, 'a blocked bot is not tried again');
 });
 
 // ---- setup -------------------------------------------------------------------------------------------

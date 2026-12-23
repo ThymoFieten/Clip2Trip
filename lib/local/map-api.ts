@@ -110,7 +110,6 @@ const CHANGE = z.discriminatedUnion('type', [
   z.object({ type: z.literal('release_claims'), page }),
   /** Copies of trip plans (they live in the map's own storage), so a lost trip can be put back: one a day, the newest 5 per trip. */
   z.object({ type: z.literal('keep_plans'), plans: z.array(PLAN).min(1).max(100) }),
-  z.object({ type: z.literal('set_setting'), key: z.literal('pin_replies'), value: z.enum(['on', 'off']) }),
 ]);
 export type Change = z.output<typeof CHANGE>;
 // Caps far above real use: one change over a cap would fail a whole batch (all or nothing).
@@ -274,9 +273,6 @@ async function apply(q: Q, c: Change): Promise<void> {
         await q(`delete from kv where k in (select k from kv where k like $1 order by k desc offset ${PLAN_COPIES})`, [`plan:${p.id}:%`]);
       }
       return;
-    case 'set_setting':
-      await q(`insert into kv (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v`, [c.key, c.value]);
-      return;
   }
 }
 
@@ -291,6 +287,7 @@ const Q_REELS =
    from reels where kind in ('ig_reel','ig_post','note','unsupported')
      and (id in (select reel_id from pins) or id in (select id from reels order by received_at desc limit 500))`;
 const Q_PINS = `select p.*, r.user_id from pins p left join reels r on r.id = p.reel_id`;
+// `settings` is only for a published map from before 2026-12-23: it has a switch for a bot reply that no longer exists.
 const Q_LOAD = `select jsonb_build_object(
   'api', ${API},
   'plans', (select coalesce(jsonb_agg(jsonb_build_object('key', substr(k, 6), 'id', v::jsonb->'id', 'name', v::jsonb->'name', 'stamp', v::jsonb->'stamp',
@@ -304,7 +301,7 @@ const Q_LOAD = `select jsonb_build_object(
       'excluded', (select coalesce(jsonb_agg(e.pin_id), '[]'::jsonb) from trip_exclusions e where e.trip_id = t.id)) order by t.created_at), '[]'::jsonb) from trips t),
   'requests', (select coalesce(jsonb_agg(jsonb_build_object('igsid', igsid, 'username', username, 'name', name, 'status', status,
       'first_at', first_at, 'asked_at', asked_at) order by first_at), '[]'::jsonb) from join_requests),
-  'settings', jsonb_build_object('pin_replies', coalesce((select v from kv where k = 'pin_replies'), 'on'))) as j`;
+  'settings', jsonb_build_object('pin_replies', 'off')) as j`;
 
 interface MapData {
   api: number;
@@ -315,7 +312,7 @@ interface MapData {
   users: Row[];
   trips: Row[];
   requests: Row[];
-  settings: { pin_replies: 'on' | 'off' };
+  settings: { pin_replies: 'off' };
 }
 
 /** Everything the map shows, in one read (~330 KB for ~300 pins). */

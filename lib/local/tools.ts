@@ -17,8 +17,6 @@
  *   server_info                     version, folder, yt-dlp, token days left, the AI provider (never its key) and the newest
  *                                   log lines, secrets removed (lib/local/diag.ts; the map's Settings → Map status → Copy report; read-only)
  * Trips and their plans live in the map artifact's own storage, not here (standalone: lib/web/docs.ts).
- * Pinned replies: once the map has written nothing for 3 min, the bot tells each sender which
- *   of their reels were pinned (lib/local/pinned.ts; inside the 24 h window, off via kv pin_replies = 'off').
  * Channels: Instagram, Telegram or both (lib/local/channels). Telegram is also read in the background (no downloads).
  * Backups: one a day (lib/local/backup.ts), checked when the server starts and after each pull.
  * Token: refreshed when due at start, every 6 h while running, and on each pull (lib/local/app.ts botToken).
@@ -29,12 +27,11 @@ import { describeLlm } from '../llm/config.js';
 import { dbDir, pull, PullRounds } from './app.js';
 import { botToken, reloadToken } from './bot-token.js';
 import { backupIfDue, sizeText } from './backup.js';
-import { botLinks, botReady, enabledChannels, startCollecting, tellPinned } from './channels/index.js';
+import { botLinks, botReady, enabledChannels, startCollecting } from './channels/index.js';
 import { type LogRing, redact, tokenDaysLeft } from './diag.js';
 import { geocode, suggestPlaces } from './geocode.js';
 import { API, CHANGES, FRAMES_ARGS, LOAD_ARGS, loadMap, loadPlanCopy, PLAN, reelFrames, saveChanges } from './map-api.js';
 import { mapFiles, pruneMapCache } from './mapfiles.js';
-import { PIN_REPLY_QUIET_MS, startPinnedReplies } from './pinned.js';
 import { routeLine, TRAVEL_MODES, travelTime } from './plan.js';
 import { SharedStore, type UseStore } from './store.js';
 import { maybeUpdateYtdlp, ytdlpVersion } from './ytdlp.js';
@@ -55,7 +52,7 @@ export interface Clip2Trip {
   server: McpServer;
   /** The database, shared with other copies of this server (the desktop app runs two; `npm start` may run too). */
   shared: SharedStore;
-  /** Backup, token refresh, pinned-reply baseline: once, after the server is connected. */
+  /** Backup, token refresh, reading the bot's messages: once, after the server is connected. */
   startBackground(): void;
   shutdown(): Promise<void>;
 }
@@ -78,27 +75,6 @@ export function createClip2Trip(o: Clip2TripOptions): Clip2Trip {
       .finally(() => (backingUp = null));
   }
 
-  let pinTimer: ReturnType<typeof setTimeout> | null = null;
-  let pinRunning = false;
-  /** (Re)start the quiet timer: the senders are told once the map has written nothing and pulled nothing for a while. */
-  function pinRepliesLater(): void {
-    if (pinTimer) clearTimeout(pinTimer);
-    pinTimer = setTimeout(() => void pinReplies(), PIN_REPLY_QUIET_MS);
-  }
-  async function pinReplies(): Promise<void> {
-    pinTimer = null;
-    if (pinRunning) return;
-    pinRunning = true;
-    try {
-      const r = await tellPinned(use);
-      if (r.sent || r.failed) console.error(`[pinned] told ${r.sent} sender(s) about ${r.reels} reel(s)${r.failed ? `, ${r.failed} failed` : ''}`);
-    } catch (e) {
-      console.error(`[pinned] ${errText(e)}`);
-    } finally {
-      pinRunning = false;
-    }
-  }
-
   const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });
   const fail = (e: unknown) => {
     const msg = redact(errText(e));
@@ -116,7 +92,7 @@ export function createClip2Trip(o: Clip2TripOptions): Clip2Trip {
   server.registerTool(
     'load_map',
     {
-      description: 'Everything the map shows: reels, pins, people, join requests, where to find the bot and the bot-reply setting; with `plan`: one kept copy of a trip plan. Read-only.',
+      description: 'Everything the map shows: reels, pins, people, join requests, and where to find the bot; with `plan`: one kept copy of a trip plan. Read-only.',
       inputSchema: LOAD_ARGS.shape,
       annotations: { readOnlyHint: true },
     },
@@ -141,15 +117,11 @@ export function createClip2Trip(o: Clip2TripOptions): Clip2Trip {
     {
       description:
         'Save the map\'s edits to your places, all at once or not at all: placed reels, moved/edited/deleted pins, ' +
-        'reel status, join requests, copies of trip plans, the bot-reply setting. Only these fixed kinds of change.',
+        'reel status, join requests and copies of trip plans. Only these fixed kinds of change.',
       inputSchema: { changes: CHANGES },
       annotations: { readOnlyHint: false },
     },
-    answer(async ({ changes }) => {
-      const r = await shared.use((s) => saveChanges(s, changes));
-      pinRepliesLater();
-      return r;
-    }),
+    answer(({ changes }) => shared.use((s) => saveChanges(s, changes))),
   );
 
   // Raw SQL, for developers only (Claude Code sessions on this repo): CLIP2TRIP_SQL_TOOLS=1. The map never needs it.
@@ -202,9 +174,7 @@ export function createClip2Trip(o: Clip2TripOptions): Clip2Trip {
         }
       }
       if (!ytdlpOk && !(ytdlpOk = !!(await ytdlpVersion()))) throw new Error('yt-dlp is not installed or not found. Run `npm run setup` in the Clip2Trip folder (it can download it), then restart the Clip2Trip server (quit and reopen the Claude app, or stop and rerun `npm start`).');
-      pinRepliesLater(); // never in the middle of an Update run
       const r = await rounds.next();
-      pinRepliesLater();
       if (!r.running) dailyBackup();
       pruneMapCache(mapCache).then((r) => r.deleted && console.error(`[clip2trip] map cache: deleted ${r.deleted} old files`)).catch(() => {});
       maybeUpdateYtdlp().then((r) => r === 'updated' && console.error('[clip2trip] yt-dlp updated')).catch(() => {});
@@ -319,14 +289,10 @@ export function createClip2Trip(o: Clip2TripOptions): Clip2Trip {
     startBackground() {
       dailyBackup();
       refreshTokenIfDue();
-      // Only the first-run baseline here, no send: another server copy gets no map calls, and a send from it
-      // could split one run's message in two. Reels pinned just before a quit go out after the next map activity.
-      startPinnedReplies(use).catch((e) => console.error(`[pinned] ${errText(e)}`));
       setInterval(refreshTokenIfDue, 6 * 3600 * 1000).unref();
       startCollecting(use); // now and every 15 min: Telegram keeps messages, and Instagram allows answers, for 24 h only
     },
     async shutdown() {
-      if (pinTimer) clearTimeout(pinTimer);
       await backingUp;
       await shared.release();
     },

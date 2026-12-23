@@ -71,13 +71,10 @@ export interface ChannelDef {
   label: string;
   /** One line for the choice in setup. */
   about: string;
-  owns(senderId: string): boolean;
   /** A link that opens a chat with the bot, for the map's invite. */
   chatLink(username: string): string;
   /** Its login is in the environment. */
   ready(env: NodeJS.ProcessEnv): boolean;
-  /** "Pinned N places" goes out for messages at most this old. */
-  pinnedWindowMs: number;
   open(log: Log): Promise<Channel>;
   /** A clearer error for the owner. */
   explain?(e: unknown): unknown;

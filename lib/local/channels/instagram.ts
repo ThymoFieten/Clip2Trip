@@ -136,10 +136,8 @@ export const instagram: ChannelDef = {
   id: 'instagram',
   label: 'Instagram',
   about: 'people DM an Instagram account you make for the bot. Needs a Facebook Page and a free Meta developer app (about 20 minutes).',
-  owns: (senderId) => /^\d+$/.test(senderId),
   chatLink: (username) => `https://ig.me/m/${username}`, // Meta's own "open a chat" link
   ready: (env) => !!env.IG_ACCESS_TOKEN?.trim(),
-  pinnedWindowMs: REPLY_WINDOW_MS,
   background: true, // the bot may only answer within 24 h, so a friend's question can't wait for the next Update
   open: async (log) => instagramChannel(graphInbox(new GraphClient(await botToken(log)))),
   // 190 = invalid or expired token: say what to do instead of Instagram's wording.
