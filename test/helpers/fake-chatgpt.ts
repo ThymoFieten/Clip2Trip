@@ -1,6 +1,5 @@
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { get } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AUTHORIZE_URL, CHATGPT_API, JWKS_URL, REVOKE_URL, TOKEN_URL } from '../../lib/llm/chatgpt-auth.js';
@@ -85,8 +84,7 @@ export function fakeChatgpt() {
       const first = q.get('client_id') === 'dynamic_agent_client';
       const params: Record<string, string | undefined> = { code: 'the-code', scope: st.scope, state: q.get('state')!, client_id: first ? 'oaiapp_1' : undefined, iss: 'https://auth.openai.com', ...st.callback };
       for (const [k, v] of Object.entries(params)) if (v !== undefined) back.searchParams.set(k, v);
-      // Not fetch: it refuses some ports (6000, 5060, ...) that Windows can hand out to the listener.
-      await new Promise<void>((ok, no) => get(back, (res) => res.resume().on('end', ok)).on('error', no));
+      await (await fetch(back)).text();
     },
     to: (url: string) => st.calls.filter((c) => c.url === url),
     clean: () => rmSync(dir, { recursive: true, force: true }),

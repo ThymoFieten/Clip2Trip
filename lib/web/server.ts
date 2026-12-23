@@ -22,6 +22,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { redact } from '../local/diag.js';
+import { listenHere } from '../local/listen.js';
 import type { SharedStore, UseStore } from '../local/store.js';
 import { LlmError, type Capabilities, type Provider } from '../llm/types.js';
 import { docStore } from './docs.js';
@@ -341,11 +342,7 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
 
   const http = createServer(listener(() => null));
   http.requestTimeout = 0; // a slow local model can take minutes; the provider has its own timeout
-  await new Promise<void>((ok, bad) => {
-    http.once('error', bad);
-    http.listen(o.port, '127.0.0.1', () => ok());
-  });
-  const port = (http.address() as { port: number }).port;
+  const port = await listenHere(http, o.port);
   allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
   try {
     const was = await readPhone(use);

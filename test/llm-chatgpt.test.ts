@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { Server } from 'node:net';
 import { afterEach, beforeEach, test } from 'node:test';
 import { redact } from '../lib/local/diag.js';
 import { openCommand } from '../lib/local/open-url.js';
@@ -122,6 +123,18 @@ test('a callback with another state is ignored; nobody signing in ends in a time
   await assert.rejects(login({ open: wrong, timeoutMs: 100 }), code('timeout'));
   assert.equal(status, 404);
   assert.equal(ai.to(TOKEN_URL).length, 0);
+});
+
+test('a port the browser would refuse is given back for another one', async (t) => {
+  const real = Server.prototype.address;
+  let asked = 0;
+  // The system's first pick looks like 6000 (X11), one of the ports browsers refuse.
+  t.mock.method(Server.prototype, 'address', function (this: Server) {
+    return asked++ ? real.call(this) : { address: '127.0.0.1', family: 'IPv4', port: 6000 };
+  });
+  assert.deepEqual(await login(), { email: 'me@example.com' });
+  assert.equal(asked, 2);
+  assert.notEqual(new URL(ai.visits[0]!.get('redirect_uri')!).port, '6000');
 });
 
 test('without permission to use the plan: not usable, and the next sign-in asks for it', async () => {

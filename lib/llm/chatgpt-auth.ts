@@ -14,6 +14,7 @@ import { createServer, type Server } from 'node:http';
 import { dirname, join } from 'node:path';
 import { redact } from '../local/diag.js';
 import { appHome } from '../local/install.js';
+import { listenHere } from '../local/listen.js';
 import { LlmError } from './types.js';
 
 const ISSUER = 'https://auth.openai.com';
@@ -231,13 +232,10 @@ async function listen(state: string, timeoutMs: number): Promise<{ redirectUri: 
     );
     if (mine) done(u.searchParams);
   });
-  await new Promise<void>((ok, no) => {
-    http.once('error', no);
-    http.listen(0, '127.0.0.1', ok);
-  });
+  const port = await listenHere(http);
   const timer = setTimeout(() => bad(new LlmError('timeout', `Nobody finished the sign-in in the browser. ${PLAN_HINT}`)), timeoutMs);
   return {
-    redirectUri: `http://127.0.0.1:${(http.address() as { port: number }).port}${CALLBACK}`,
+    redirectUri: `http://127.0.0.1:${port}${CALLBACK}`,
     result,
     close: () => {
       clearTimeout(timer);
