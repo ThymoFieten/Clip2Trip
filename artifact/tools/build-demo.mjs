@@ -5,7 +5,8 @@
 //   npm run build-demo -- --links   only checks that the videos are still online and name their places (needs yt-dlp)
 //   npm run build-demo -- --roads   first fetches the trip's roads again (after a change of its route)
 import { execFile } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mock, pins, reels, routeLegs } from "../demo/data.mjs";
 
@@ -24,13 +25,21 @@ async function fetchRoads() {
   writeFileSync(ROADS, JSON.stringify(out) + "\n");
 }
 
+/** As ytdlpBin() in lib/local/ytdlp.ts: Node started from PowerShell doesn't find winget's yt-dlp by its short name. */
+function ytdlp() {
+  const winget = join(process.env.LOCALAPPDATA || "", "Microsoft", "WinGet", "Links", "yt-dlp.exe");
+  return process.env.YTDLP_PATH?.trim() || (process.platform === "win32" && existsSync(winget) ? winget : "yt-dlp");
+}
+
 async function checkLinks() {
-  const todo = [...reels], run = (url) => new Promise((ok) => execFile("yt-dlp", ["--encoding", "utf-8", "--skip-download", "--no-warnings", "--print", "description", url], { timeout: 40_000 }, (e, out) => ok(e ? null : out)));
+  const bin = ytdlp(), noStart = await new Promise((ok) => execFile(bin, ["--version"], { timeout: 40_000 }, (e) => ok(e)));
+  if (noStart) { console.log(`Can't check the videos: yt-dlp doesn't start (${noStart.code || noStart.message}). Install it, or put its full path in YTDLP_PATH.`); process.exitCode = 1; return; }
+  const todo = [...reels], run = (url) => new Promise((ok) => execFile(bin, ["--encoding", "utf-8", "--skip-download", "--no-warnings", "--print", "description", url], { timeout: 40_000 }, (e, out, err) => ok(e ? { why: (err || e.message).trim().split("\n").at(-1).slice(0, 200) } : { text: out })));
   let bad = 0;
   await Promise.all([1, 2, 3].map(async () => {
     for (let r; (r = todo.shift());) {
-      const text = await run(r.permalink), gone = pins.filter((p) => p.reel_id === r.id && !(text || "").includes(p.evidence_quote)).map((p) => p.evidence_quote);
-      if (text === null || gone.length) { bad++; console.log(`${r.permalink}: ${text === null ? "can't be opened" : "caption doesn't have: " + gone.join(", ")}`); }
+      const { text, why } = await run(r.permalink), gone = pins.filter((p) => p.reel_id === r.id && !(text || "").includes(p.evidence_quote)).map((p) => p.evidence_quote);
+      if (why || gone.length) { bad++; console.log(`${r.permalink}: ${why ? "can't be opened: " + why : "caption doesn't have: " + gone.join(", ")}`); }
     }
   }));
   console.log(`${reels.length - bad} of ${reels.length} videos are fine`);
