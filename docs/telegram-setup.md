@@ -14,7 +14,7 @@ Use a bot of its own: only one program at a time can read a Telegram bot.
 
 ## 2. Tell Clip2Trip
 
-Run `npm run setup` in the Clip2Trip folder. (Adding Telegram later? `npm run setup -- --channels`.)
+Run `npm run setup` in the Clip2Trip folder. (Adding Telegram later? `npm run setup channels`.)
 
 1. Pick **Telegram**, or **Instagram + Telegram**. With Telegram only, setup skips the Meta app and the Instagram
    login.
@@ -64,7 +64,7 @@ least once a day while people are sending. With another AI model than Claude, ke
 hours, the next Update says so, with the dates, and the map's Settings → Map status lists it too.
 
 Instagram is more forgiving here: messages stay readable, however long the computer was off (Meta promises only the
-newest 20 per chat; in our test all 77 in a chat could be read).
+newest 20 per chat, but usually more can be read).
 
 ## When something is wrong
 
@@ -75,4 +75,4 @@ newest 20 per chat; in our test all 77 in a chat could be read).
 | The bot is connected to another service (a webhook) | `npm run setup` offers to disconnect it. |
 | "Telegram was skipped: …" after an Update | Instagram still came in. The rest of the message says what Telegram answered. |
 
-To stop using Telegram, run `npm run setup -- --channels` and pick Instagram. Places that came in stay on the map.
+To stop using Telegram, run `npm run setup channels` and pick Instagram. Places that came in stay on the map.
