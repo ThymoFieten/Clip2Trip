@@ -42,8 +42,8 @@ Map artifact ──Update──▶ local MCP server `clip2trip` (scripts/mcp.ts,
 - People, trips and countries as filters; you can fix a pin by hand.
 - A trip planner in the map's **Plan** tab: dates, preferences, a wishlist, the route and a timed plan per day,
   drafted with your AI model and adjusted by hand.
-- The map on your phone: a switch in Settings. With Claude it works anywhere; with another model on your own Wi-Fi, or from
-  anywhere with Tailscale ([how](docs/ai-providers.md#the-map-on-your-phone)).
+- The map on your phone: a switch in Settings. With Claude it works anywhere, also with your computer off (reading new reels
+  still needs the computer). With another model your computer must be on, and the phone on the same Wi-Fi or connected through Tailscale ([how](docs/ai-providers.md#the-map-on-your-phone)).
 - Optional voiceover transcripts through the [Groq](https://groq.com) free tier (Whisper).
 
 ## Getting started
