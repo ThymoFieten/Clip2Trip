@@ -3,7 +3,7 @@
  * Login gives a 1-hour token; it is exchanged for a 60-day one, which can be refreshed
  * (any time after it is 24 h old) for another 60 days. Tokens are never logged.
  */
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { SCOPES } from './instagram.js';
 import type { FetchLike } from './util.js';
 
@@ -101,17 +101,19 @@ export function setEnvLines(text: string, values: Record<string, string>): strin
 
 /**
  * Rewrite .env through a temp file + rename, so another process reading it (the desktop app runs
- * several servers) never sees half a file. Falls back to a direct write if the rename is refused.
+ * several servers) never sees half a file. Falls back to a direct write if the rename is refused. The
+ * file holds logins, so only its owner may read it (Mac and Linux; on Windows the user's folder is private already).
  */
 function writeEnvFile(file: string, text: string): void {
   const tmp = `${file}.${process.pid}.tmp`;
   try {
-    writeFileSync(tmp, text);
+    writeFileSync(tmp, text, { mode: 0o600 });
     renameSync(tmp, file);
   } catch {
-    writeFileSync(file, text);
+    writeFileSync(file, text, { mode: 0o600 });
     rmSync(tmp, { force: true });
   }
+  if (process.platform !== 'win32') chmodSync(file, 0o600);
 }
 
 export function saveToken(t: LongToken, file = '.env'): void {
