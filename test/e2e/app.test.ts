@@ -184,6 +184,26 @@ test('a place: edit, move, delete; a reload shows the same', async () => {
   assert.deepEqual(p, { manual: true, geo_source: 'manual' });
 });
 
+test('a solo trip: one person is enough, nobody is not', async () => {
+  await menu(desk, '#scopeBtn', 'New trip');
+  await panel(desk).getByLabel('Name', { exact: true }).fill('Solo trip');
+  await panel(desk).getByLabel('Country').selectOption('NZ');
+  for (const who of ['Robin', 'Kim']) await panel(desk).getByLabel(who).uncheck();
+  await see(desk, 'Pick who is going.');
+  await btn(desk, 'Create trip').click();
+  await toast(desk, 'A trip has 1 to 10 people');
+  await panel(desk).getByLabel('Robin').check();
+  await see(desk, /places? in New Zealand from 1 list\./);
+  await btn(desk, 'Create trip').click();
+  await toast(desk, 'Trip created');
+  await desk.locator('#planBtn').click();
+  await see(desk, 'When and where?');
+  await btn(desk, 'Details').click();
+  await btn(desk, /Delete trip/).click();
+  await btn(desk, 'Delete trip').click();
+  await toast(desk, 'Trip deleted');
+});
+
 test('a trip: create it, set the dates, start and end', async () => {
   await menu(desk, '#scopeBtn', 'New trip');
   await panel(desk).getByLabel('Name', { exact: true }).fill('Coast trip');
