@@ -103,3 +103,15 @@ test('P3: "Today" is the date where the trip is, not the date in Greenwich', asy
   assert.equal(today('2026-11-03T05:00:00Z'), 'Today: day 2 · Hahei');
 });
 
+test('P4: "Try again" passes the wishes on one by one, so the newest is never cut off', async () => {
+  const { state, page } = await booked();
+  const prompts = answers(state, [{ start_time: '13:00', minutes: 60, title: 'Lunch', kind: 'meal' }]);
+  const long = 'We like to take it slow, with a long breakfast and time to swim, '.repeat(4).trim();
+  await page.draftDay(1, long, false);
+  await page.draftDay(1, 'No hiking, sore knee.', true);
+  await page.draftDay(1, state.planUi.draft.asks, false); // what the button does
+  assert.deepEqual(state.planUi.draft.asks, [long, 'No hiking, sore knee.']);
+  assert.ok(prompts.at(-1)!.includes('No hiking, sore knee.'));
+  assert.ok(page.STOPS_ASK.length <= 300, 'a wish is cut at 300 characters, the page\'s own too');
+});
+

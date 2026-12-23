@@ -4628,10 +4628,9 @@ async function moveItem(variant, idx, dir) {
 const DRAFT_TIER = "default", MAX_DRAFT_ITEMS = 16, MAX_DRAFT_LEGS = 8;
 // A day that is mostly a drive: at least 2 h behind the wheel and under 1.5 h of planned activities.
 const LONG_DRIVE_MIN = 120, THIN_BUSY_MIN = 90;
-const STOPS_ASK = "This day is mostly a drive. Break it up with stops on the way: viewpoints, short walks, waterfalls, " +
-  "small towns or other points of interest, and a good café or lunch stop, about every 1.5 to 2 h. Use the saved places " +
-  "along the drive first (places_along), then well-known stops nobody saved. Keep where the day starts and where they sleep, " +
-  "and keep the planned items that still fit.";
+const STOPS_ASK = "This day is mostly a drive. Add stops on the way, about every 1.5 to 2 h: viewpoints, short walks, small towns, " +
+  "a good café or lunch. First the saved places along the drive, then well-known ones. Keep where the day starts, where " +
+  "they sleep and the planned items that still fit."; // under 300 characters, where a wish is cut
 const dayDate = (plan, n) => (plan.trip.start_date ? new Date(Date.parse(plan.trip.start_date) + (n - 1) * 86400000).toISOString().slice(0, 10) : null);
 function tripDayCount(plan) {
   const nights = tripNights(plan.trip), last = plan.days.reduce((m, d) => Math.max(m, d.day_no), 0);
@@ -4840,7 +4839,7 @@ function draftPrompt(n, o) {
   // Every wish so far, not only the newest: "add a lunch stop" must not undo "no hiking, sore knee".
   if (asks.length > 1 && o.previous) L.push("Earlier wishes for this day, which still apply: " + asks.slice(0, -1).join(" / "));
   if (asks.length) L.push("Wishes come before the musts and before what was planned: drop or replace every stop that goes against one, also a must, also when it could be kept short (rain or \"indoor\": parks, open-air shrines, gardens, viewpoints and walks are outdoors). Name a dropped must in tips, so it can go on another day.");
-  if (asks.length) L.push(o.previous ? "Change it as asked now: " + asks[asks.length - 1] : "The planner's wishes for this day: " + asks.join(" / "));
+  if (asks.length) L.push(o.previous ? "Change it as asked now: " + asks[asks.length - 1] : "The planner's wishes for this day" + (asks.length > 1 ? " (the newest last)" : "") + ": " + asks.join(" / "));
   if (o.fix && o.fix.length) L.push("Your previous proposal has problems the map found. Fix them and keep the rest: " + o.fix.map((f) => clip(f, 200)).join(" / "));
   L.push("Reply with ONLY one JSON object, no other text:",
     '{"summary":"one line","items":[{"start_time":"HH:MM","minutes":0,"title":"","kind":"activity|meal|other","place_id":"id or null","place_name":"","lat":0,"lng":0,"optional":false,"cost":null,"currency":null,"book_ahead":false,"book_note":null}],' +
@@ -5000,7 +4999,8 @@ function draftCopy(e) {
   if (code === "cancelled") return "Stopped.";
   return `${aiName()} couldn't draft the day (` + (code || "error") + ")" + (e && e.message ? ": " + clip(e.message, 160) : ".");
 }
-// Start (or redo / rework) a draft for day n. ask: the planner's words; keep: rework the draft on screen.
+// Start (or redo / rework) a draft for day n. ask: the planner's words, added to the day's wishes so far (a list = all
+// the wishes, to ask the same again); keep: rework the draft on screen.
 async function draftDay(n, ask, keep) {
   const plan = curPlan(), ui = state.planUi;
   if (!plan || !ui || !state.sample || !canPlan()) return;
@@ -5008,7 +5008,7 @@ async function draftDay(n, ask, keep) {
   const prev = keep && ui.draft && ui.draft.day === n && ui.draft.result && ui.draft.result.variant ? ui.draft : null;
   if (ui.draft && ui.draft.ctl) ui.draft.ctl.abort();
   const had = prev ? prev.asks : (current && current.asks) || []; // the wishes this day was planned with
-  const d = ui.draft = { day: n, status: "thinking", text: "", started: Date.now(), ctl: new AbortController(), asks: had.concat(ask ? [ask] : []).slice(-6), before: prev,
+  const d = ui.draft = { day: n, status: "thinking", text: "", started: Date.now(), ctl: new AbortController(), asks: (Array.isArray(ask) ? ask : had.concat(ask ? [ask] : [])).slice(-6), before: prev,
     base: prev ? prev.base : current ? clone(current) : null }; // the day as it was when drafting began (for "changed on your other device")
   const show = () => { if (state.planUi === ui && ui.draft === d && state.panel === "plan" && ui.day === n) { renderPlan(); renderRoute(); renderPins(); } };
   show();
@@ -6578,7 +6578,7 @@ function renderDraftBox(body, plan, day, v) {
     if (d && d.error && (d.error.code === "rate_limited" || d.error.code === "quota_exhausted")) {
       body.append(h("section", { class: "next warn", "aria-label": `${aiName()}'s limit` }, h("span", { class: "ico", "aria-hidden": "true" }, icon("warn")),
         h("span", { class: "k" }, h("b", { text: `${aiName()} can't draft right now` }), h("small", { text: "Usage limit reached. Plan this day by hand below." })),
-        h("button", { class: "btn small", type: "button", onclick: () => draftDay(n, null, false) }, "Try again")));
+        h("button", { class: "btn small", type: "button", onclick: () => draftDay(n, d.asks, false) }, "Try again")));
       return false;
     }
     if (d && d.error) body.append(h("p", { class: "help warn", text: d.error.code === "plain" ? d.error.message : draftCopy(d.error) }));
@@ -6611,12 +6611,12 @@ function renderDraftBox(body, plan, day, v) {
     body.append(h("section", { class: "next warn", "aria-label": "Changed on another device" }, h("span", { class: "ico", "aria-hidden": "true" }, icon("warn")),
       h("span", { class: "k" }, h("b", { text: `Day ${n} changed on your other device` }), h("small", { text: d.conflict.join(" ") + " This draft was made from the older version." }))),
       h("div", { class: "accbar" },
-        state.claudeOff ? null : h("button", { class: "btn small", type: "button", onclick: () => draftDay(n, d.asks.join(" Then: ") || null, false) }, "Redraft"),
+        state.claudeOff ? null : h("button", { class: "btn small", type: "button", onclick: () => draftDay(n, d.asks, false) }, "Redraft"),
         h("button", { class: "btn ghost small", type: "button", onclick: discard }, "Discard mine"),
         h("button", { class: "btn primary small", type: "button", onclick: accept() }, "Keep mine")));
   } else body.append(h("div", { class: "accbar" }, h("span", { class: "k", text: v && v.items.length ? "Replaces the day as planned." : "Nothing is saved until you accept." }),
     h("button", { class: "btn ghost small", type: "button", onclick: discard }, "Discard"),
-    h("button", { class: "btn small", type: "button", onclick: () => draftDay(n, d.asks.join(" Then: ") || null, false) }, "Try again"),
+    h("button", { class: "btn small", type: "button", onclick: () => draftDay(n, d.asks, false) }, "Try again"),
     h("button", { class: "btn primary small", type: "button", onclick: accept() }, "Accept")));
   return true;
 }
