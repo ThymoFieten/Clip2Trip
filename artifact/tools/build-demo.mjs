@@ -2,10 +2,12 @@
 // The demo on GitHub Pages: the real map (artifact/map.html) with sample reels and one trip in it, as a single static page.
 // No server, no AI, nothing is saved. The street map comes straight from OpenFreeMap.
 //   npm run build-demo              writes dist/demo/index.html
+//   npm run build-demo -- --links   only checks that the videos are still online and name their places (needs yt-dlp)
 //   npm run build-demo -- --roads   first fetches the trip's roads again (after a change of its route)
+import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { mock, routeLegs } from "../demo/data.mjs";
+import { mock, pins, reels, routeLegs } from "../demo/data.mjs";
 
 const at = (p) => fileURLToPath(new URL(p, import.meta.url));
 const ROADS = at("../demo/roads.json");
@@ -20,6 +22,19 @@ async function fetchRoads() {
     await new Promise((ok) => setTimeout(ok, 1100)); // the public router allows one request a second
   }
   writeFileSync(ROADS, JSON.stringify(out) + "\n");
+}
+
+async function checkLinks() {
+  const todo = [...reels], run = (url) => new Promise((ok) => execFile("yt-dlp", ["--encoding", "utf-8", "--skip-download", "--no-warnings", "--print", "description", url], { timeout: 40_000 }, (e, out) => ok(e ? null : out)));
+  let bad = 0;
+  await Promise.all([1, 2, 3].map(async () => {
+    for (let r; (r = todo.shift());) {
+      const text = await run(r.permalink), gone = pins.filter((p) => p.reel_id === r.id && !(text || "").includes(p.evidence_quote)).map((p) => p.evidence_quote);
+      if (text === null || gone.length) { bad++; console.log(`${r.permalink}: ${text === null ? "can't be opened" : "caption doesn't have: " + gone.join(", ")}`); }
+    }
+  }));
+  console.log(`${reels.length - bad} of ${reels.length} videos are fine`);
+  if (bad) process.exitCode = 1;
 }
 
 /** The page as it goes online. Throws when map.html no longer has the lines the demo changes. */
@@ -59,6 +74,7 @@ ${map}
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  if (process.argv.includes("--links")) { await checkLinks(); process.exit(); }
   if (process.argv.includes("--roads")) await fetchRoads();
   mkdirSync(at("../../dist/demo"), { recursive: true });
   writeFileSync(at("../../dist/demo/index.html"), demoPage());

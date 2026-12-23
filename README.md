@@ -14,7 +14,7 @@ OpenStreetMap says they are. Then plan the trip from those pins, day by day, in 
 - **Your choice of AI:** Claude, ChatGPT, Gemini, any other API key, or a model on your own hardware.
 - **Together:** everyone has their own list, and a trip merges the lists of its members.
 
-**[Try the demo](https://thymofieten.github.io/Clip2Trip/)**: the real map with sample reels and a trip round Iceland. Nothing to install.
+**[Try the demo](https://thymofieten.github.io/Clip2Trip/)**: the real map with places from public travel TikToks and a trip round Iceland. Nothing to install.
 
 <table><tr>
 <td width="72%"><img src="docs/images/plan.jpg" alt="Trip plan for the Iceland ring road: the route on the map, the days and drives beside it"></td>
