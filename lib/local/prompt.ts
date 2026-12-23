@@ -51,7 +51,7 @@ export function createPrompter(
   });
 
   async function read(q: string, secret: boolean): Promise<string> {
-    if (closed && !lines.length) output.write(q);
+    if (closed) output.write(q); // answers may still be queued; Node 26 refuses to prompt on a closed readline
     else {
       rl.setPrompt(q);
       rl.prompt();
