@@ -62,7 +62,11 @@ computer only.
 ## Setting up each one
 
 Setup asks for what it needs, suggests a model and tests it with one tiny image. Press Enter for the suggestion, or type the name of any other
-model. Names change often, so look at the provider's own list.
+model.
+
+For Gemini, the Anthropic API and OpenAI, setup gets the provider's current list: the newest model of each kind, and "Show all" for the
+rest. A newer model is never chosen for you, because it can cost more. `npm run setup check` tells you when there is a newer one, or when yours is
+no longer there. For Anthropic and OpenAI it also says when yours is going away; Google's list doesn't show that.
 
 ### Your Claude plan
 
