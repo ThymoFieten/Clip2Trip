@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Only rules that find mistakes, nothing about how code looks. Errors fail `npm run lint`, warnings don't.
+  "categories": { "correctness": "error" },
+  "env": { "browser": true, "node": true, "es2024": true },
+  "rules": {
+    "no-unused-vars": ["warn", { "ignoreRestSiblings": true, "caughtErrors": "none", "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+    "no-useless-escape": "warn",
+    // `a ? b() : c()` and `x && y()` as a statement are how this code is written.
+    "no-unused-expressions": ["warn", { "allowShortCircuit": true, "allowTernary": true, "allowTaggedTemplates": true }],
+    // A matter of taste.
+    "unicorn/prefer-string-starts-ends-with": "off",
+    // Meant: such an expression strips control characters.
+    "no-control-regex": "off"
+  }
+}

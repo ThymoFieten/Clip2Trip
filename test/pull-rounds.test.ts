@@ -52,7 +52,7 @@ test('a slow pull is spread over several calls; the counts add up to the whole p
   const again = rounds.next(); // the next Update starts a new pull
   await sleep(5);
   assert.equal(c.runs(), 2);
-  c.release(), await sleep(5), c.release(), await sleep(5), c.release();
+  for (let i = 0; i < 3; i++) { c.release(); await sleep(5); }
   await again;
 });
 
