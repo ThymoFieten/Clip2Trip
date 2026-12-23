@@ -58,3 +58,54 @@ test('an open trip opens on its countries: one, or all of them', async () => {
     assert.ok(d > min && d < max, `${name}: ${d} degrees`);
   }
 });
+
+test('Appearance: Auto follows the device and the app, Light and Dark win from both, and this browser remembers it', async () => {
+  const q = await w.open(); // a light device
+  await loaded(q);
+  const set = async (name: string) => { await q.locator('#panel').getByRole('group', { name: 'Appearance' }).getByRole('button', { name }).click(); };
+  const bg = () => q.evaluate(() => getComputedStyle(document.body).getPropertyValue('--surface').trim());
+  const base = (end: string) => q.waitForFunction(`baseKey.endsWith("-${end}") && mapStyled`);
+  const app = (t: string | null) => q.evaluate((v) => { if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme; }, t); // as claude.ai does
+  const LIGHT = '#ffffff', DARK = '#161f22';
+  await q.locator('#settingsBtn').click();
+  assert.equal(await bg(), LIGHT); await base('light');
+  await set('Dark'); assert.equal(await bg(), DARK); await base('dark');
+  await app('light'); assert.equal(await bg(), DARK);
+  await q.reload(); await loaded(q);
+  assert.equal(await bg(), DARK, 'remembered'); await base('dark');
+  await q.locator('#settingsBtn').click();
+  assert.equal(await q.locator('.seg.look [aria-pressed="true"]').innerText(), 'Dark');
+  await q.emulateMedia({ colorScheme: 'dark' });
+  await set('Light'); assert.equal(await bg(), LIGHT); await base('light');
+  await app('dark'); assert.equal(await bg(), LIGHT);
+  await set('Auto'); assert.equal(await bg(), DARK, "the app's theme"); await base('dark');
+  await app(null); assert.equal(await bg(), DARK, "the device's");
+  await q.emulateMedia({ colorScheme: 'light' }); assert.equal(await bg(), LIGHT); await base('light');
+  // Dark and straight back: the dark street map that was still loading must not win.
+  await q.evaluate('setLook("dark"); new Promise((r) => setTimeout(r, 0)).then(() => setLook("light"))');
+  await q.waitForTimeout(1500);
+  assert.equal(await q.evaluate('baseKey.endsWith("-light")'), true);
+  assert.deepEqual((q as any).errors, []);
+  await q.close();
+});
+
+test('"Improve estimated pins" is only there when a pin stands on a guess, and moves nothing before Apply', async () => {
+  const settings = async () => { await p.reload(); await loaded(p); await p.locator('#settingsBtn').click(); await p.locator('#panel').getByText('Troubleshooting').waitFor(); };
+  await settings();
+  assert.equal(await p.locator('#panel').getByText('Improve estimated pins').count(), 0);
+  assert.equal(await p.locator('#panel .gh').getByText('Pins', { exact: true }).count(), 0, 'no empty heading');
+  await w.store(async (s) => { await s.execute(`update pins set geo_source = 'claude' where place_name = 'Cathedral Cove'`); });
+  await settings();
+  await p.locator('#panel').getByText(/1 pin stands where .* guessed/).waitFor();
+  await p.locator('#panel').getByRole('button', { name: 'Look up' }).click();
+  await p.locator('#panel').getByText(/of 1 found on OpenStreetMap/).waitFor();
+  assert.equal(await w.store(async (s) => (await s.execute(`select geo_source from pins where place_name = 'Cathedral Cove'`))[0]!.geo_source), 'claude');
+});
+
+test('a new trip on an empty choice asks for the country, never New Zealand by itself', async () => {
+  await p.evaluate('state.pins = []; state.country = null; openPanel("newtrip")');
+  assert.equal(await p.locator('#tripCountry').inputValue(), '');
+  await p.locator('#panel').getByText("Choose where you're going.").waitFor();
+  await p.locator('#panel').getByRole('button', { name: 'Create trip' }).click();
+  assert.equal(await p.locator('#tripCountry').evaluate((e: HTMLSelectElement) => e.validity.valueMissing), true);
+});
