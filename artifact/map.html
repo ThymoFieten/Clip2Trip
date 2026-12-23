@@ -3685,9 +3685,10 @@ function renderNewTrip() {
   $("panelEyebrow").textContent = "New trip";
   const withPins = [...new Set(state.pins.map((p) => p.country).filter(Boolean))].sort((a, b) => countryName(a).localeCompare(countryName(b)));
   const others = Object.keys(COUNTRIES).filter((c) => !withPins.includes(c)).sort((a, b) => countryName(a).localeCompare(countryName(b)));
-  const start = state.country || topCountry() || withPins[0] || "NZ";
+  const start = state.country || topCountry() || withPins[0] || null; // null: nothing on the map yet, so they choose
   const name = h("input", { id: "tripName", type: "text", maxlength: "80", placeholder: "Road trip 2026", value: "" });
-  const country = h("select", { id: "tripCountry" },
+  const country = h("select", { id: "tripCountry", required: true },
+    start ? null : h("option", { value: "", selected: true, disabled: true }, "Choose a country"),
     withPins.length ? h("optgroup", { label: "Countries with places" }, withPins.map((c) => h("option", { value: c, selected: c === start }, countryName(c)))) : null,
     h("optgroup", { label: "All countries" }, others.map((c) => h("option", { value: c, selected: c === start }, countryName(c)))));
   const boxes = state.users.map((u) => h("input", { type: "checkbox", value: u.id, checked: u.id === state.person || state.users.length <= 2 }));
@@ -3695,7 +3696,7 @@ function renderNewTrip() {
   const picked = () => boxes.filter((b) => b.checked).map((b) => b.value);
   const update = () => {
     const ids = picked(), n = loadTrip({ country: country.value, countries: [country.value], members: ids, excluded: [] }).size;
-    preview.textContent = !ids.length ? "Pick who is going." : ids.length > MAX_PEOPLE ? `At most ${MAX_PEOPLE} people.` : `${n} ${n === 1 ? "place" : "places"} in ${countryName(country.value)} from ${ids.length} ${ids.length === 1 ? "list" : "lists"}.`;
+    preview.textContent = !country.value ? "Choose where you're going." : !ids.length ? "Pick who is going." : ids.length > MAX_PEOPLE ? `At most ${MAX_PEOPLE} people.` : `${n} ${n === 1 ? "place" : "places"} in ${countryName(country.value)} from ${ids.length} ${ids.length === 1 ? "list" : "lists"}.`;
   };
   country.addEventListener("change", update); boxes.forEach((b) => b.addEventListener("change", update));
   const form = h("form", { class: "form", onsubmit: (ev) => {
@@ -5151,7 +5152,7 @@ function routePrompt(o) {
   const asks = (o.asks || []).filter(Boolean).map((a) => clip(a, 300));
   if (asks.length > 1 && o.previous) L.push("Earlier wishes for the route, which still apply: " + asks.slice(0, -1).join(" / "));
   if (asks.length) L.push(o.previous ? "Change it as asked now: " + asks[asks.length - 1] : "The planner's wishes for the route: " + asks.join(" / "));
-  L.push('Reply with ONLY one JSON object: {"summary": "one line", "options": [{"label": "short name", "tradeoff": "one line", "stops": [{"place_name": "...", "lat": 0, "lng": 0, "country": "NZ", "nights": 2, "sleep": "...", "sleep_kind": "camp", "arrive_by": null, "note": null, "leg_minutes": 0, "leg_km": 0, "leg_mode": "drive", "est": true}], "end_leg": {"minutes": 0, "km": 0, "mode": "drive", "est": true}}]}. The first option is your pick.');
+  L.push('Reply with ONLY one JSON object: {"summary": "one line", "options": [{"label": "short name", "tradeoff": "one line", "stops": [{"place_name": "...", "lat": 0, "lng": 0, "country": "<two-letter code>", "nights": 2, "sleep": "...", "sleep_kind": "camp", "arrive_by": null, "note": null, "leg_minutes": 0, "leg_km": 0, "leg_mode": "drive", "est": true}], "end_leg": {"minutes": 0, "km": 0, "mode": "drive", "est": true}}]}. The first option is your pick.');
   return L.join("\n");
 }
 // Claude sometimes writes the word "null" instead of null: such text counts as empty.
