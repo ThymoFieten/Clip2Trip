@@ -59,7 +59,7 @@ create table if not exists pins (
 alter table pins add column if not exists evidence       text;
 alter table pins add column if not exists evidence_quote text;
 -- How the model read the reel (the map's trace): prompt version, model, tier, calls, seconds, images, tokens, and the
--- places it named before any correction. npm run reels report holds the map as it is now against it.
+-- places it named before any correction. npm run reels -- report holds the map as it is now against it.
 alter table reels add column if not exists read jsonb;
 create table if not exists trips (
   id       uuid primary key default gen_random_uuid(),
