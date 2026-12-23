@@ -147,7 +147,7 @@ async function claudeReady(io: AiSetupIo): Promise<AiStepResult | 'other'> {
 
 /**
  * `only`: that provider with its default models; asks nothing but the key (the test instance, scripts/try.ts).
- * `change`: choose again, also when the saved model works (npm run setup -- --ai).
+ * `change`: choose again, also when the saved model works (npm run setup ai).
  */
 export async function aiStep(io: AiSetupIo, only?: ProviderId, change = false): Promise<AiStepResult> {
   let cfg;
@@ -162,7 +162,7 @@ export async function aiStep(io: AiSetupIo, only?: ProviderId, change = false): 
   if (io.check && !set) return (io.todo('not chosen yet: the AI model that reads the reels'), { done: false, provider: 'claude' });
 
   // Already chosen: test it; only a model that does not answer is asked about.
-  const howToChange = () => { if (!io.check) io.say('(to change it: npm run setup -- --ai)'); };
+  const howToChange = () => { if (!io.check) io.say('(to change it: npm run setup ai)'); };
   if (!only && cfg && set && !change) {
     if (cfg.provider === 'claude') {
       io.ok('Claude in claude.ai reads the reels (LLM_PROVIDER=claude)');

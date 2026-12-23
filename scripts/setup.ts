@@ -10,12 +10,12 @@
  *   5 The map. Claude: connect the `clip2trip` server to the Claude desktop app and publish the map from there;
  *     another model: `npm start` serves it
  * Friends are not added here: they DM the bot, the bot asks their name, you press Accept in the map.
- *   npm run setup                 guided
- *   npm run setup -- --check      checks every step, asks nothing, writes nothing
- *   npm run setup -- --channels   pick Instagram / Telegram again
- *   npm run setup -- --ai         pick the AI model again
- *   npm run setup -- --page       only write the page to publish (dist/map/index.html), for a new version of your map
- *   npm run setup -- --config <path to claude_desktop_config.json>
+ *   npm run setup            guided
+ *   npm run setup check      checks every step, asks nothing, writes nothing
+ *   npm run setup channels   pick Instagram / Telegram again
+ *   npm run setup ai         pick the AI model again
+ *   npm run setup page       only write the page to publish (dist/map/index.html), for a new version of your map
+ *   npm run setup config <path to claude_desktop_config.json>
  * The Claude config is backed up next to itself (.bak) before it is changed.
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -39,10 +39,11 @@ import { ensureYtdlp } from '../lib/local/ytdlp-setup.js';
 import { aiStep } from '../lib/llm/setup.js';
 import { hasOldServer, setting, withServer } from '../lib/local/legacy.js';
 import { errMsg } from '../lib/local/util.js';
+import { commandWords } from '../lib/local/words.js';
 
 useRepoRoot();
-const args = process.argv.slice(2);
-const CHECK = args.includes('--check');
+const words = commandWords();
+const CHECK = words.has('check');
 const SERVER = 'clip2trip';
 const ok = (t: string) => console.log(`  ok    ${t}`);
 const todo = (t: string) => console.log(`  TODO  ${t}`);
@@ -71,7 +72,7 @@ let igBot: string | null = null;
  */
 async function channels(): Promise<Result> {
   step(3, 'The bot people send reels to');
-  if (!(await chooseChannels(io, args.includes('--channels')))) return 'stop';
+  if (!(await chooseChannels(io, words.has('channels')))) return 'stop';
   const works: boolean[] = [];
   if (uses('instagram')) works.push(oldMetaApp() ? (await metaApp()) && (await botLogin()) : await pageLogin());
   for (const c of enabledChannels()) {
@@ -166,7 +167,7 @@ async function pageLogin(): Promise<boolean> {
       todo(`the saved token does not work: ${errMsg(e)}`);
       if (CHECK) return false;
     }
-  } else if (CHECK) return (todo('no bot login yet (run npm run setup without --check)'), false);
+  } else if (CHECK) return (todo('no bot login yet (run npm run setup without "check")'), false);
   for (const l of PAGE_STEPS) say(l);
   console.log('');
   for (let left = 5; ; left--) {
@@ -213,7 +214,7 @@ async function metaApp(): Promise<boolean> {
   part('Instagram: the Meta app (lets the bot read its DMs)');
   const missing = META_VALUES.filter(([k]) => !process.env[k]?.trim());
   if (!missing.length) return (ok('app ID, secret and redirect address in .env'), true);
-  if (CHECK) return (todo(`missing in .env: ${missing.map(([k]) => k).join(', ')} (run npm run setup without --check)`), false);
+  if (CHECK) return (todo(`missing in .env: ${missing.map(([k]) => k).join(', ')} (run npm run setup without "check")`), false);
   for (const l of META_STEPS) say(l);
   console.log('');
   if (!(await metaValues(missing))) return false;
@@ -312,7 +313,7 @@ async function you(): Promise<boolean> {
 /** 2: who reads the reels: Claude in claude.ai (default), or a model of your own (docs/ai-providers.md). */
 async function aiModel() {
   step(2, 'AI model (reads the reels, plans the days)');
-  return aiStep({ ...io, env: process.env, claudeApp: () => !!configPath(), knownKey: tryKey }, undefined, args.includes('--ai'));
+  return aiStep({ ...io, env: process.env, claudeApp: () => !!configPath(), knownKey: tryKey }, undefined, words.has('ai'));
 }
 
 /** 5 (another model than Claude): the map runs in your browser, served by this computer. */
@@ -339,15 +340,14 @@ async function viaClaudeApp(): Promise<boolean> {
 }
 
 function configPath(): string | null {
-  const i = args.indexOf('--config');
-  return (i >= 0 ? args[i + 1] : undefined) ?? findConfig();
+  return words.after('config') ?? findConfig();
 }
 
 async function register(): Promise<boolean> {
   const path = configPath();
   if (!path) {
     todo('the Claude desktop app is not on this computer. Install it from https://claude.ai/download, open it once and sign in.');
-    say('Then run npm run setup again. Rather not? Choose another AI model with npm run setup -- --ai');
+    say('Then run npm run setup again. Rather not? Choose another AI model with npm run setup ai');
     return false;
   }
   let config: Record<string, any> = {};
@@ -434,7 +434,7 @@ async function publish(): Promise<boolean> {
   return (todo('publish the map as above, then run npm run setup again and paste its link'), false);
 }
 
-if (args.includes('--page')) {
+if (words.has('page')) {
   console.log(writePublishPage(ROOT));
   process.exit(0);
 }

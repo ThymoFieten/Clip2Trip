@@ -117,13 +117,13 @@ export async function tellPinned(
 
 // ---- setup --------------------------------------------------------------------------------------------
 
-/** Setup: how do people reach the bot? Asked once (`again`: `npm run setup -- --channels`). False = no choice. */
+/** Setup: how do people reach the bot? Asked once (`again`: `npm run setup channels`). False = no choice. */
 export async function chooseChannels(io: SetupIo, again = false): Promise<boolean> {
   const names = (defs: ChannelDef[]) => defs.map((d) => d.label).join(' + ');
   if (io.check && !setting('CHANNELS') && !readyChannels().length) return (io.todo('not chosen yet: Instagram, Telegram or both'), false);
   if (io.check || (setting('CHANNELS') && !again)) {
     io.ok(`people send places through: ${names(enabledChannels())}`);
-    if (!io.check) io.say('(to change it: npm run setup -- --channels)');
+    if (!io.check) io.say('(to change it: npm run setup channels)');
     return true;
   }
   const options = [...CHANNELS.map((c) => [c]), CHANNELS];

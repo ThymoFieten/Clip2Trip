@@ -10,15 +10,34 @@ import { needsRefresh, refreshToken, saveToken } from './token.js';
 import { setting } from './legacy.js';
 import { errMsg } from './util.js';
 
+const RELOADED = ['IG_ACCESS_TOKEN', 'IG_TOKEN_EXPIRES', 'TELEGRAM_BOT_TOKEN', 'CLIP2TRIP_CHANNELS', 'REELSBOT_CHANNELS', 'CLIP2TRIP_OWNER_NAME'] as const;
+/** Which of them .env has had since this process started: only those are cleared when they are gone from it. */
+const fromFile = new Set<string>();
+
+/** Right after .env was loaded: note which settings came from it. */
+export function rememberEnv(file = '.env'): void {
+  try {
+    const env = parseEnv(readFileSync(file, 'utf8'));
+    for (const k of RELOADED) if (env[k] && process.env[k] === env[k]) fromFile.add(k);
+  } catch {
+    /* no .env */
+  }
+}
+
 /**
  * The token lines as they are in .env now: the desktop app runs several servers, and another one (or
  * `npm run ig-login`) may have refreshed or replaced the token since this process loaded .env. The other channels'
- * settings are read again too, so a bot added with `npm run setup` works without restarting the app.
+ * settings are read again too, so a bot added with `npm run setup` works without restarting the app, and one taken out of .env stops.
  */
 export function reloadToken(file = '.env'): void {
   try {
     const env = parseEnv(readFileSync(file, 'utf8'));
-    for (const k of ['IG_ACCESS_TOKEN', 'IG_TOKEN_EXPIRES', 'TELEGRAM_BOT_TOKEN', 'CLIP2TRIP_CHANNELS', 'REELSBOT_CHANNELS', 'CLIP2TRIP_OWNER_NAME'] as const) if (env[k]) process.env[k] = env[k];
+    for (const k of RELOADED) {
+      if (env[k]) {
+        process.env[k] = env[k];
+        fromFile.add(k);
+      } else if (fromFile.delete(k)) delete process.env[k];
+    }
   } catch {
     /* no .env: keep what is in process.env */
   }

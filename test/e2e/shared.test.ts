@@ -57,7 +57,7 @@ test('shared with an Editor: they plan along, at the same moment too, and touch 
   await ed.locator('#panelClose').click();
   await ed.locator('#settingsBtn').click();
   await see(ed, /Copied from the owner's computer/);
-  for (const t of ['Show map on phone', 'Trip plans', 'Check pin locations']) assert.equal(await panel(ed).getByText(t).count(), 0, t);
+  for (const t of ['Show map on phone', 'Trip plans', 'Improve estimated pins']) assert.equal(await panel(ed).getByText(t).count(), 0, t);
   await fits(ed, 'settings of an editor');
   await ed.waitForTimeout(9000); // the owner's page copies pins 3 s and the map 8 s after a load: theirs must not
   assert.deepEqual(await ed.evaluate(() => (window as any).__guest), { tools: [], refused: [] });

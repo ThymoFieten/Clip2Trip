@@ -5,6 +5,8 @@
    buttons); details rise from the bottom on a phone and dock to the right on a wide screen.
    Design system: tokens first, then components. Old names (--panel, --chip,
    --shadow, --r-*) stay as aliases so the Plan tab's styles follow the system. */
+/* Light and dark: the device's or claude.ai's (data-theme, which claude.ai sets), unless this browser chose one in
+   Settings (data-look). */
 :root {
   /* colour: map, surfaces, text, lines, one accent, states */
   --sea: #d9e4e6; --land: #f6f4ee; --coast: #93a9ac; --grid: #cbd8da; --halo: #f6f4ee;
@@ -31,7 +33,7 @@
   --panel: var(--surface); --chip: var(--surface-2); --shadow: var(--e3);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme="light"], [data-look="light"]) {
     --sea: #0b1417; --land: #1a2629; --coast: #46636a; --grid: #142428; --halo: #1a2629;
     --surface: #161f22; --surface-2: #1f2a2e; --surface-3: #283539; --backdrop: rgb(0 0 0 / .5);
     --fg: #e6eeee; --muted: #9aabad; --subtle: #6f8286;
@@ -46,7 +48,7 @@
     color-scheme: dark;
   }
 }
-:root[data-theme="dark"] {
+:root[data-theme="dark"]:not([data-look="light"]), :root[data-look="dark"] {
   --sea: #0b1417; --land: #1a2629; --coast: #46636a; --grid: #142428; --halo: #1a2629;
   --surface: #161f22; --surface-2: #1f2a2e; --surface-3: #283539; --backdrop: rgb(0 0 0 / .5);
   --fg: #e6eeee; --muted: #9aabad; --subtle: #6f8286;
@@ -331,6 +333,7 @@ details .body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4
 .switch:checked { background: var(--accent); }
 .switch:checked::after { transform: translateX(18px); }
 .switch:disabled { opacity: .5; }
+.seg.look { margin: 0; background: var(--surface-3); } .seg.look button { min-width: 58px; }
 .phonecode { display: grid; justify-items: center; gap: 10px; padding: 14px 0; }
 .phonecode > svg { width: min(220px, 70%); height: auto; background: #fff; border-radius: var(--r-sm); }
 .phonecode > svg path { fill: #000; }
@@ -411,7 +414,7 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; opaci
 .dayrow .what { min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; }
 .dayrow .what small { display: block; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .dayrow .tags { display: flex; gap: 4px; align-items: center; }
-.pill.locked { color: var(--ok); } .pill.draft { color: var(--muted); } .pill.fork { color: var(--c-viewpoint); } .pill.claude { color: var(--muted); border-style: dashed; }
+.pill.done { color: var(--ok); } .pill.fork { color: var(--c-viewpoint); } .pill.claude { color: var(--muted); border-style: dashed; }
 .pill.warn, .help.warn { color: var(--warn); }
 .daynav { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; }
 .daynav span { flex: 1; text-align: center; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
@@ -726,6 +729,10 @@ details.addfold > div { padding-top: 4px; }
 .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } #updateBtn.busy svg { animation: spin 2.5s linear infinite !important; } }
 </style>
+<script>
+// The look chosen in Settings, before anything is drawn (the same key as LS_LOOK below).
+try { const v = localStorage.getItem("clip2trip.look"); if (v === "light" || v === "dark") document.documentElement.dataset.look = v; } catch { /* storage blocked: auto */ }
+</script>
 
 <!-- Logo: "logo" from 30 px high, "logo-small" (no play button, a dot for the pin) below that -->
 <svg width="0" height="0" style="position: absolute" aria-hidden="true">
@@ -802,9 +809,11 @@ details.addfold > div { padding-top: 4px; }
   <div class="toast" id="toast" role="status" hidden></div>
 </div>
 
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<!-- The browser refuses these files when they are not exactly the ones this page was made with. A new version needs a new hash:
+     curl -s <address> | openssl dgst -sha384 -binary | openssl base64 -A -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js" integrity="sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js" integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL" crossorigin="anonymous"></script>
 <script>
 "use strict";
 // ---------- Inline map data (regenerate with: node artifact/tools/build-geo.mjs --write) ----------
@@ -834,6 +843,7 @@ const CATS = ["hike", "viewpoint", "beach", "food", "stay", "activity", "town", 
 const CAT_LABEL = { hike: "Hike", viewpoint: "Viewpoint", beach: "Beach", food: "Food", stay: "Stay", activity: "Activity", town: "Town", other: "Other" };
 const MAX_PLACES = 12; // per reel
 const LS_MOCK = "clip2trip.mock", LS_PERSON = "clip2trip.person", LS_TRIP = "clip2trip.trip";
+const LS_LOOK = "clip2trip.look"; // Settings > Appearance: "light" or "dark"; not set = auto
 const LS_CLAUDE = "clip2trip.claude"; // planner: "ok" = Claude drafts explained once, "hand" = planning by hand
 const MAX_PEOPLE = 10;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -1229,14 +1239,15 @@ async function loadData() {
   } finally { state.loading = false; }
   afterLoad();
 }
-// Keep the chosen person (or everyone) / trip when they still exist; else the first person. Zoom to a country on the first load.
+// Keep the chosen person (or everyone) / trip when they still exist; else the first person. The first load shows the
+// whole world, or the countries of an open trip.
 function afterLoad() {
   if (state.trip && !tripById(state.trip)) state.trip = null;
   const everyone = !state.person && lsGet(LS_PERSON) === EVERYONE;
   if (!everyone && !userById(state.person)) state.person = state.users.length ? state.users[0].id : null;
   lsSet(LS_TRIP, state.trip); savePerson();
   renderAll();
-  if (!state.fitted && state.pins.length) { state.fitted = true; setCountry(curTrip() ? curTrip().country : topCountry(), false); }
+  if (!state.fitted && state.pins.length) { state.fitted = true; setCountry(tripStart(), false); }
   restoreView(); // once: the card / list / plan day open at the last visit
   watchTrips(); watchDays();
   if (curTrip()) loadPlan().then(() => { renderAll(); return checkEstLegs(curPlan()).then(async (n) => n + await checkRouteLegs(curPlan())); }).then((n) => { if (n) renderAll(); });
@@ -2431,7 +2442,7 @@ function mapReady() { return !!map && mapStyled; }
 function topInset() { const t = document.querySelector(".top"); return t ? t.getBoundingClientRect().height : 90; }
 const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || "#888";
 function darkTheme() {
-  const t = document.documentElement.dataset.theme;
+  const d = document.documentElement.dataset, t = d.look || d.theme;
   return t ? t === "dark" : !!(window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
 }
 
@@ -2606,8 +2617,9 @@ function wantedBase() {
 async function applyBaseStyle() {
   if (!map) return;
   const key = wantedBase();
-  if (key === baseKey || key === baseWanted) return;
-  baseWanted = key;
+  if (key === baseWanted) return;
+  baseWanted = key; // also when it is on screen already: another one may still be loading
+  if (key === baseKey) return;
   let style;
   if (key.startsWith("copy")) {
     try { style = JSON.parse((await dbTry(() => state.db.doc("map/style-" + (key.endsWith("dark") ? "dark" : "light")).get())).data().json); }
@@ -2769,7 +2781,7 @@ function wireMap() {
   map.on("mousedown", "pins-top-hit", grab); map.on("touchstart", "pins-top-hit", grab);
   new ResizeObserver(() => map.resize()).observe(mapEl());
   const restyle = () => { applyBaseStyle(); };
-  new MutationObserver(restyle).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  new MutationObserver(restyle).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-look"] });
   if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", restyle);
 }
 // The space the top bar and the panel leave free, as map padding.
@@ -2892,6 +2904,8 @@ function setCountry(code, animate = true) {
   }
   renderChips();
 }
+// Where an open trip starts: its country; null = all its countries, and the world when no trip is open.
+const tripStart = () => { const t = curTrip(); return t && t.countries.length < 2 ? t.country : null; };
 // Country with the most pins in the current view.
 function topCountry() {
   const n = {}; for (const p of visiblePins()) if (p.country) n[p.country] = (n[p.country] || 0) + 1;
@@ -2947,7 +2961,7 @@ function choosePerson(id) {
   if (wasTrip) { state.plan = null; state.planError = null; watchDays(); }
   if (state.panel && state.panel !== "list") closePanel();
   renderAll();
-  if (!visiblePins().some((p) => p.country === state.country)) setCountry(topCountry());
+  if (!visiblePins().some((p) => p.country === state.country)) setCountry(null); // the country on screen stays when they have places there
 }
 // Pick a trip (picking it again leaves it: everyone's pins).
 function chooseTrip(id) {
@@ -2955,14 +2969,14 @@ function chooseTrip(id) {
     state.trip = null; state.person = null; state.plan = null; state.planError = null; lsSet(LS_TRIP, null); savePerson(); watchDays();
     if (state.panel) closePanel();
     renderAll();
-    if (!visiblePins().some((p) => p.country === state.country)) setCountry(topCountry());
+    if (!visiblePins().some((p) => p.country === state.country)) setCountry(null);
     return;
   }
   state.trip = id; lsSet(LS_TRIP, id);
   if (state.panel && state.panel !== "list") closePanel();
   state.plan = null; state.planError = null;
   watchDays();
-  renderAll(); setCountry(curTrip().country);
+  renderAll(); setCountry(tripStart());
   loadPlan().then(() => { renderAll(); return checkEstLegs(curPlan()).then(async (n) => n + await checkRouteLegs(curPlan())); }).then((n) => { if (n) renderAll(); });
 }
 // Countries of the current view, most places first (a trip: its own countries).
@@ -3680,9 +3694,10 @@ function renderNewTrip() {
   $("panelEyebrow").textContent = "New trip";
   const withPins = [...new Set(state.pins.map((p) => p.country).filter(Boolean))].sort((a, b) => countryName(a).localeCompare(countryName(b)));
   const others = Object.keys(COUNTRIES).filter((c) => !withPins.includes(c)).sort((a, b) => countryName(a).localeCompare(countryName(b)));
-  const start = state.country || topCountry() || withPins[0] || "NZ";
+  const start = state.country || topCountry() || withPins[0] || null; // null: nothing on the map yet, so they choose
   const name = h("input", { id: "tripName", type: "text", maxlength: "80", placeholder: "Road trip 2026", value: "" });
-  const country = h("select", { id: "tripCountry" },
+  const country = h("select", { id: "tripCountry", required: true },
+    start ? null : h("option", { value: "", selected: true, disabled: true }, "Choose a country"),
     withPins.length ? h("optgroup", { label: "Countries with places" }, withPins.map((c) => h("option", { value: c, selected: c === start }, countryName(c)))) : null,
     h("optgroup", { label: "All countries" }, others.map((c) => h("option", { value: c, selected: c === start }, countryName(c)))));
   const boxes = state.users.map((u) => h("input", { type: "checkbox", value: u.id, checked: u.id === state.person || state.users.length <= 2 }));
@@ -3690,7 +3705,7 @@ function renderNewTrip() {
   const picked = () => boxes.filter((b) => b.checked).map((b) => b.value);
   const update = () => {
     const ids = picked(), n = loadTrip({ country: country.value, countries: [country.value], members: ids, excluded: [] }).size;
-    preview.textContent = !ids.length ? "Pick who is going." : ids.length > MAX_PEOPLE ? `At most ${MAX_PEOPLE} people.` : `${n} ${n === 1 ? "place" : "places"} in ${countryName(country.value)} from ${ids.length} ${ids.length === 1 ? "list" : "lists"}.`;
+    preview.textContent = !country.value ? "Choose where you're going." : !ids.length ? "Pick who is going." : ids.length > MAX_PEOPLE ? `At most ${MAX_PEOPLE} people.` : `${n} ${n === 1 ? "place" : "places"} in ${countryName(country.value)} from ${ids.length} ${ids.length === 1 ? "list" : "lists"}.`;
   };
   country.addEventListener("change", update); boxes.forEach((b) => b.addEventListener("change", update));
   const form = h("form", { class: "form", onsubmit: (ev) => {
@@ -3774,7 +3789,7 @@ function normPlan(j) {
     nights: n(s.nights) ?? 1, sleep: str(s.sleep), sleep_kind: str(s.sleep_kind), arrive_by: str(s.arrive_by), note: str(s.note), leg: leg(s.leg) })).sort((a, b) => a.seq - b.seq);
   const pt = (p) => (p && typeof p === "object" && n(p.lat) != null && n(p.lng) != null ? { lat: n(p.lat), lng: n(p.lng) } : null);
   const days = arr(j.days).map((d) => ({ id: str(d.id), day_no: n(d.day_no) || 0, date: ymd(d.date), stop_id: str(d.stop_id), branch: d.branch === "A" || d.branch === "B" ? d.branch : null,
-    branch_label: str(d.branch_label), status: d.status === "locked" ? "locked" : "draft", ...(d.travel_day === true ? { travel_day: true } : {}), tips: str(d.tips), rev: n(d.rev) || 0, recheck: str(d.recheck),
+    branch_label: str(d.branch_label), ...(d.travel_day === true ? { travel_day: true } : {}), tips: str(d.tips), rev: n(d.rev) || 0, recheck: str(d.recheck),
     travel: arr(d.travel).map((l) => ({ from: str(l.from), to: str(l.to), mode: str(l.mode) || "drive", minutes: n(l.minutes) || 0, km: n(l.km), depart: hhmm(l.depart), arrive: hhmm(l.arrive),
       line: str(l.line), cost: n(l.cost), currency: str(l.currency), book_ahead: l.book_ahead === true, book_note: str(l.book_note), booked: l.booked === true,
       est: l.est === true, from_pt: pt(l.from_pt), to_pt: pt(l.to_pt) })),
@@ -3796,7 +3811,7 @@ function backToPlan() { openPanel("plan"); }
 // Trips and their plans live in this page's storage on claude.ai, not on the computer, so the plan can be opened and
 // changed on a phone with the computer off. Reading reels stays on the computer, which copies the pins up.
 //   trips/<id>             a trip: name, countries, members, left-out pins, frame, prefs, phase, stops, wishlist, rev
-//   trips/<id>/days/d<n>   one day: {day_no, date, rev, variants: [{id, branch, branch_label, stop_id, status, tips, travel, items}]}
+//   trips/<id>/days/d<n>   one day: {day_no, date, rev, variants: [{id, branch, branch_label, stop_id, tips, travel, items}]}
 //   pins/<CC>-<k>          the computer's pins, per country in chunks under 256 KB (for phones)
 //   map/people, map/pins (hashes of what was copied); map/moved is left from the one-time move of the computer's trips
 //   locks/<trip id>: empty; who is saving that trip right now (changeDoc)
@@ -4062,7 +4077,7 @@ async function timeNewLegs() {
 async function checkEstLegs(plan) {
   if (estChecking || state.mode !== "sql" || !state.mcp || !plan || !canPlan()) return 0;
   const ok = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng);
-  const open = (l) => l.est && l.check == null && ROUTED[String(l.mode).toLowerCase()] && ok(l.from_pt) && ok(l.to_pt);
+  const open = (l) => l.est && ROUTED[String(l.mode).toLowerCase()] && ok(l.from_pt) && ok(l.to_pt);
   const byDay = new Map();
   for (const v of plan.days) if (v.travel.some(open)) byDay.set(v.day_no, true);
   if (!byDay.size) return 0;
@@ -4505,7 +4520,7 @@ const foldBox = (cls, summary, ...content) => h("details", { class: "fold " + (c
 const bookFold = (note, booked) => {
   const done = !!booked || /^booked\b/i.test(note || ""), rest = (note || "").replace(/^(booked|book ahead|book)\b:?\s*/i, "");
   const label = done ? "Booked" : "Book ahead";
-  return rest ? foldBox("book", `${label}: ${rest}`, rest) : h("span", { class: "pill " + (done ? "locked" : "warn"), text: label });
+  return rest ? foldBox("book", `${label}: ${rest}`, rest) : h("span", { class: "pill " + (done ? "done" : "warn"), text: label });
 };
 // Warnings: one stays a line; more fold into "N things to check" with the first one shown.
 function warnBox(list) {
@@ -4606,32 +4621,22 @@ function relinkDay(plan, v, was) {
   const between = pairs.flatMap((x) => { const old = bare ? null : was.pairs.find((y) => samePair(x, y)); return old ? old.legs : [handLeg(x.a, x.b, ride)].filter(Boolean); });
   v.travel = [...was.loose.filter((x) => !x.last).map((x) => x.leg), ...between, ...was.loose.filter((x) => x.last).map((x) => x.leg)];
 }
-async function moveItem(variant, idx, dir) {
-  const plan = curPlan(), list = variant.items, j = idx + dir;
-  if (!plan || j < 0 || j >= list.length) return;
-  const a = Math.min(idx, j), b = Math.max(idx, j);
-  const [tFirst, tSecond] = swapTimes(list[a], list[b]);
-  const k = plan.days.filter((d) => d.day_no === variant.day_no).indexOf(variant);
-  await writeDay(plan, variant.day_no, (vs) => {
-    const its = vs[k].items, x = its[a], y = its[b], was = dayLegs(plan, vs[k]);
-    x.start_time = tFirst; y.start_time = tSecond;
-    its[a] = y; its[b] = x;
-    its.forEach((it, i) => { it.seq = i; });
-    relinkDay(plan, vs[k], was);
-  });
+// Which of the day's options `variant` is. By id: a live update can have replaced the plan's objects while it was on screen.
+function optionIndex(plan, variant) {
+  const own = plan.days.filter((d) => d.day_no === variant.day_no);
+  return variant.id ? own.findIndex((d) => d.id === variant.id) : own.indexOf(variant);
 }
+const moveItem = (variant, idx, dir) => moveItemTo(variant, idx, idx + dir);
 
 // ---------- Day builder: Claude drafts one day, the planner tweaks and accepts ----------
-// Ask → Claude drafts with page tools (the day's frame, saved places nearby, routed times when the computer is on)
-// → the page checks the answer (answer checks + checkDay) → ghost timeline and line on the map →
+// Ask → Claude drafts in one question (the day's frame and the saved places nearby are in it) → the page checks the answer (answer checks + checkDay) → ghost timeline and line on the map →
 // tweak chips / "ask for a change" (Claude reworks its own draft) → Accept = one day write. Uses the viewer's plan.
 const DRAFT_TIER = "default", MAX_DRAFT_ITEMS = 16, MAX_DRAFT_LEGS = 8;
 // A day that is mostly a drive: at least 2 h behind the wheel and under 1.5 h of planned activities.
 const LONG_DRIVE_MIN = 120, THIN_BUSY_MIN = 90;
-const STOPS_ASK = "This day is mostly a drive. Break it up with stops on the way: viewpoints, short walks, waterfalls, " +
-  "small towns or other points of interest, and a good café or lunch stop, about every 1.5 to 2 h. Use the saved places " +
-  "along the drive first (places_along), then well-known stops nobody saved. Keep where the day starts and where they sleep, " +
-  "and keep the planned items that still fit.";
+const STOPS_ASK = "This day is mostly a drive. Add stops on the way, about every 1.5 to 2 h: viewpoints, short walks, small towns, " +
+  "a good café or lunch. First the saved places along the drive, then well-known ones. Keep where the day starts, where " +
+  "they sleep and the planned items that still fit."; // under 300 characters, where a wish is cut
 const dayDate = (plan, n) => (plan.trip.start_date ? new Date(Date.parse(plan.trip.start_date) + (n - 1) * 86400000).toISOString().slice(0, 10) : null);
 function tripDayCount(plan) {
   const nights = tripNights(plan.trip), last = plan.days.reduce((m, d) => Math.max(m, d.day_no), 0);
@@ -4680,7 +4685,7 @@ function routeLegOfDay(plan, n) {
   const how = to !== "end" ? to.arrive_by : null, max = (plan.trip.prefs || {}).travel_max_min;
   return { mode: leg.mode, minutes: leg.minutes, ...(how ? { how } : {}), travel_day_likely: leg.mode !== "drive" && (leg.minutes >= TRAVEL_DAY_MIN || (!!max && leg.minutes > max)) };
 }
-// The frame of day n, as Claude gets it (get_day).
+// The frame of day n, as Claude gets it in the prompt.
 function dayBrief(plan, n) {
   const t = plan.trip, pr = t.prefs || {}, total = tripDayCount(plan), nights = tripNights(t);
   const tonight = nights == null || n <= nights ? stopForDay(plan, n) : null;
@@ -4778,11 +4783,41 @@ function placesAlong(plan, n, v, km = 20, limit = 30) {
 const longDriveThin = (v) => !!v && driveMin(v) >= LONG_DRIVE_MIN && busyMin(v) < THIN_BUSY_MIN;
 const compactVariant = (v, ref) => ({
   items: v.items.map((i) => ({ start_time: i.start_time, minutes: i.minutes, title: i.title, kind: i.kind, place_id: i.pin_id ? (ref ? ref.pin(i.pin_id) : i.pin_id) : null, ...(i.pin_id ? {} : { place_name: i.place_name, lat: i.lat, lng: i.lng }),
-    ...(i.optional ? { optional: true } : {}), ...(i.cost != null ? { cost: i.cost, currency: i.currency } : {}), ...(i.book_ahead ? { book_ahead: true, book_note: i.book_note } : {}) })),
-  travel: v.travel.map((l) => ({ from: l.from, to: l.to, mode: l.mode, minutes: l.minutes, km: l.km, ...(l.depart ? { depart: l.depart, arrive: l.arrive, line: l.line } : {}), est: l.est, from_pt: l.from_pt, to_pt: l.to_pt })),
+    ...(i.optional ? { optional: true } : {}), ...(i.cost != null ? { cost: i.cost, currency: i.currency } : {}), ...(i.book_ahead ? { book_ahead: true, book_note: i.book_note } : {}), ...(i.booked ? { booked: true } : {}) })),
+  travel: v.travel.map((l) => ({ from: l.from, to: l.to, mode: l.mode, minutes: l.minutes, km: l.km, ...(l.depart ? { depart: l.depart, arrive: l.arrive, line: l.line } : {}), ...(l.booked ? { booked: true } : {}), est: l.est, from_pt: l.from_pt, to_pt: l.to_pt })),
   tips: v.tips,
 });
-// The prompt (the day rules). o: {tools, routed, current, previous, asks, inline: {brief, places}}.
+// Items in time order; an untimed item stays after the item it followed.
+function timeOrder(items) {
+  let last = -1;
+  return items.map((it, i) => ({ it, i, k: it.start_time ? (last = toMin(it.start_time)) : last })).sort((a, b) => a.k - b.k || a.i - b.i).map((x, i) => Object.assign(x.it, { seq: i }));
+}
+// What is booked in `from` (the day as planned) is fixed: in `v`, a new version of that day, it keeps its tick, its time and
+// its booking details, and it comes back when the model left it out. Returns what that changed, in words.
+function keepBooked(plan, from, v) {
+  const notes = [], ref = placeRefs(plan), same = (a, b) => !!a && !!b && placeKey(a) !== "" && placeKey(a) === placeKey(b);
+  for (const x of v.items.concat(v.travel)) delete x.booked;
+  const taken = new Set(), pick = (list, tests) => { for (const t of tests) { const k = list.findIndex((x) => !taken.has(x) && t(x)); if (k >= 0) return k; } return -1; };
+  const fixed = (name, what) => notes.push(`${name} is booked, so it ${what}. To change that, untick it under Bookings first.`);
+  for (const b of ((from && from.items) || []).filter((i) => i.booked)) {
+    const k = pick(v.items, [(x) => !!b.pin_id && !!x.pin_id && ref.pin(x.pin_id) === ref.pin(b.pin_id), (x) => same(x.title, b.title), (x) => same(x.place_name, b.place_name), (x) => !b.pin_id && !x.pin_id && samePlaceName(x.title, b.title)]);
+    const was = v.items[k], kept = { ...clone(b), start_time: b.start_time || (was ? was.start_time : null), minutes: b.minutes ?? (was ? was.minutes : null) };
+    if (!was) { v.items.push(kept); fixed(b.title, "stays on this day"); }
+    else { if (was.start_time !== kept.start_time) fixed(b.title, `keeps its time (${kept.start_time})`); v.items[k] = kept; }
+    taken.add(kept);
+  }
+  v.items = timeOrder(v.items);
+  for (const b of ((from && from.travel) || []).filter((l) => l.booked)) {
+    const mode = (x) => String(x.mode).toLowerCase() === String(b.mode).toLowerCase(), ends = (x) => (samePt(x.from_pt, b.from_pt) && samePt(x.to_pt, b.to_pt)) || (samePlaceName(x.from, b.from) && samePlaceName(x.to, b.to));
+    const k = pick(v.travel, [(x) => mode(x) && ends(x), (x) => mode(x) && !!b.line && same(x.line, b.line), ends]);
+    const was = v.travel[k], kept = clone(b), name = `The ${b.line || b.mode}${b.to ? " to " + b.to : ""}`;
+    if (!was) { const at = v.travel.findIndex((x) => toMin(x.depart) != null && toMin(b.depart) != null && toMin(x.depart) > toMin(b.depart)); v.travel.splice(at < 0 ? v.travel.length : at, 0, kept); fixed(name, "stays on this day"); }
+    else { if (was.depart !== b.depart && b.depart) fixed(name, `keeps its time (${b.depart})`); v.travel[k] = kept; }
+    taken.add(kept);
+  }
+  return notes;
+}
+// The prompt (the day rules). o: {routed, current, previous, asks, inline: {brief, places}}.
 function draftPrompt(n, o) {
   const L = [`You plan day ${n} of a trip for travellers who saved places from Instagram reels. One person plans; you propose, they decide.`,
     "The day's frame and the saved places nearby are below.",
@@ -4804,11 +4839,13 @@ function draftPrompt(n, o) {
   if (o.inline) L.push("Day: " + JSON.stringify(o.inline.brief), "Saved places nearby: " + JSON.stringify(o.inline.places), ...(o.inline.along && o.inline.along.length ? ["Saved places along the drive, in driving order: " + JSON.stringify(o.inline.along)] : []));
   if (o.previous) L.push("Your previous proposal for this day: " + JSON.stringify(compactVariant(o.previous, o.ref)));
   else if (o.current && o.current.items.length) L.push("The day as planned now (rework it; keep what still works): " + JSON.stringify(compactVariant(o.current, o.ref)));
+  const planned = o.previous || o.current;
+  if (planned && planned.items.concat(planned.travel).some((x) => x.booked)) L.push("What is marked booked is paid and fixed: keep it on this day at its own time, and plan the rest around it.");
   const asks = (o.asks || []).filter(Boolean).map((a) => clip(a, 300));
   // Every wish so far, not only the newest: "add a lunch stop" must not undo "no hiking, sore knee".
   if (asks.length > 1 && o.previous) L.push("Earlier wishes for this day, which still apply: " + asks.slice(0, -1).join(" / "));
   if (asks.length) L.push("Wishes come before the musts and before what was planned: drop or replace every stop that goes against one, also a must, also when it could be kept short (rain or \"indoor\": parks, open-air shrines, gardens, viewpoints and walks are outdoors). Name a dropped must in tips, so it can go on another day.");
-  if (asks.length) L.push(o.previous ? "Change it as asked now: " + asks[asks.length - 1] : "The planner's wishes for this day: " + asks.join(" / "));
+  if (asks.length) L.push(o.previous ? "Change it as asked now: " + asks[asks.length - 1] : "The planner's wishes for this day" + (asks.length > 1 ? " (the newest last)" : "") + ": " + asks.join(" / "));
   if (o.fix && o.fix.length) L.push("Your previous proposal has problems the map found. Fix them and keep the rest: " + o.fix.map((f) => clip(f, 200)).join(" / "));
   L.push("Reply with ONLY one JSON object, no other text:",
     '{"summary":"one line","items":[{"start_time":"HH:MM","minutes":0,"title":"","kind":"activity|meal|other","place_id":"id or null","place_name":"","lat":0,"lng":0,"optional":false,"cost":null,"currency":null,"book_ahead":false,"book_note":null}],' +
@@ -4845,11 +4882,7 @@ function checkProposal(plan, n, raw, routed, base) {
       ...(pl ? {} : { approx: true }), optional: r.optional === true, cost: num(r.cost), currency: cur(r.currency), book_ahead: r.book_ahead === true, book_note: txt(r.book_note, 160) });
   }
   if (!items.length) return { variant: null, problems: problems.concat(`${aiName()}'s answer had no usable items.`), warnings: [] };
-  // Time order; an untimed item stays after the item it followed.
-  let last = -1;
-  const keyed = items.map((it, i) => ({ it, i, k: it.start_time ? (last = toMin(it.start_time)) : last }));
-  keyed.sort((a, b) => a.k - b.k || a.i - b.i);
-  const sorted = keyed.map((x, i) => Object.assign(x.it, { seq: i }));
+  const sorted = timeOrder(items);
   const pt = (p) => (p && num(p.lat) != null && num(p.lng) != null ? { lat: num(p.lat), lng: num(p.lng) } : null);
   const rawLegs = Array.isArray(raw.travel) ? raw.travel : [];
   if (rawLegs.length > MAX_DRAFT_LEGS) problems.push(`Only the first ${MAX_DRAFT_LEGS} travel legs were kept.`);
@@ -4869,8 +4902,9 @@ function checkProposal(plan, n, raw, routed, base) {
   const ptOf = (name) => { const k = name && known.find(([nm]) => samePlaceName(nm, name)); return k ? { lat: k[1].lat, lng: k[1].lng } : null; };
   for (const l of travel) { if (!l.from_pt) l.from_pt = ptOf(l.from); if (!l.to_pt) l.to_pt = ptOf(l.to); }
   const variant = { id: uuid4(), day_no: n, date: dayDate(plan, n), branch: base ? base.branch : null, branch_label: base ? base.branch_label : null,
-    stop_id: (base && base.stop_id) || (tonight ? tonight.id : null), status: "draft", ...(raw.travel_day === true ? { travel_day: true } : {}), tips: txt(raw.tips, 300), travel, items: sorted, rev: 0 };
-  return { variant, problems, notes, warnings: checkDay(sorted, travel, dayPrefs({ travel, travel_day: raw.travel_day === true }, plan.trip.prefs || {})).concat(notes), summary: txt(raw.summary, 200) };
+    stop_id: (base && base.stop_id) || (tonight ? tonight.id : null), ...(raw.travel_day === true ? { travel_day: true } : {}), tips: txt(raw.tips, 300), travel, items: sorted, rev: 0 };
+  notes.push(...keepBooked(plan, base, variant));
+  return { variant, problems, notes, warnings: checkDay(variant.items, variant.travel, dayPrefs(variant, plan.trip.prefs || {})).concat(notes), summary: txt(raw.summary, 200) };
 }
 // One draft round with Claude. Returns checkProposal's result plus how it went.
 // One draft with the model. Everything the day needs goes into the prompt (one question, no tool rounds: each round
@@ -4927,7 +4961,7 @@ async function finishDraft(plan, n, out) {
   const offDay = (p) => { const segs = daySegments(plan, n, v); return segs.length ? offRoute(p, segs).km : ends.length ? Math.min(...ends.map((e) => distanceKm(e, p))) : 0; };
   let looked = 0;
   for (const it of v.items) {
-    if (it.pin_id || !hasPt(it)) continue;
+    if (it.pin_id || it.booked || !hasPt(it)) continue;
     const was = { lat: it.lat, lng: it.lng };
     if (state.mode === "sql" && state.mcp && it.place_name && looked < 6) {
       looked++;
@@ -4945,7 +4979,7 @@ async function finishDraft(plan, n, out) {
   if (state.mode === "sql" && state.mcp) {
     for (const l of v.travel.slice(0, MAX_DRAFT_LEGS)) {
       const mode = ROUTED[String(l.mode).toLowerCase()];
-      if (!mode || !l.est || !hasPt(l.from_pt) || !hasPt(l.to_pt)) continue;
+      if (!mode || !l.est || l.booked || !hasPt(l.from_pt) || !hasPt(l.to_pt)) continue;
       try { const r = await routedLeg(l, mode); if (r) { l.minutes = r.minutes; if (r.km != null) l.km = Math.round(r.km); l.est = false; } }
       catch (e) { console.warn("Routing a planned leg failed", e); }
     }
@@ -4971,7 +5005,8 @@ function draftCopy(e) {
   if (code === "cancelled") return "Stopped.";
   return `${aiName()} couldn't draft the day (` + (code || "error") + ")" + (e && e.message ? ": " + clip(e.message, 160) : ".");
 }
-// Start (or redo / rework) a draft for day n. ask: the planner's words; keep: rework the draft on screen.
+// Start (or redo / rework) a draft for day n. ask: the planner's words, added to the day's wishes so far (a list = all
+// the wishes, to ask the same again); keep: rework the draft on screen.
 async function draftDay(n, ask, keep) {
   const plan = curPlan(), ui = state.planUi;
   if (!plan || !ui || !state.sample || !canPlan()) return;
@@ -4979,7 +5014,7 @@ async function draftDay(n, ask, keep) {
   const prev = keep && ui.draft && ui.draft.day === n && ui.draft.result && ui.draft.result.variant ? ui.draft : null;
   if (ui.draft && ui.draft.ctl) ui.draft.ctl.abort();
   const had = prev ? prev.asks : (current && current.asks) || []; // the wishes this day was planned with
-  const d = ui.draft = { day: n, status: "thinking", text: "", started: Date.now(), ctl: new AbortController(), asks: had.concat(ask ? [ask] : []).slice(-6), before: prev,
+  const d = ui.draft = { day: n, status: "thinking", text: "", started: Date.now(), ctl: new AbortController(), asks: (Array.isArray(ask) ? ask : had.concat(ask ? [ask] : [])).slice(-6), before: prev,
     base: prev ? prev.base : current ? clone(current) : null }; // the day as it was when drafting began (for "changed on your other device")
   const show = () => { if (state.planUi === ui && ui.draft === d && state.panel === "plan" && ui.day === n) { renderPlan(); renderRoute(); renderPins(); } };
   show();
@@ -5015,6 +5050,7 @@ async function acceptDraft() {
     await writeDay(plan, d.day, (copies) => {
       const nv = clone(d.result.variant);
       if (d.asks.length) nv.asks = d.asks.slice(-6); // a redraft later keeps them
+      keepBooked(plan, copies[k], nv); // also what was ticked or unticked while the draft was on screen
       if (copies[k]) { nv.id = copies[k].id || nv.id; nv.branch = copies[k].branch; nv.branch_label = copies[k].branch_label; copies[k] = nv; }
       else copies.push(nv);
       for (const c of copies) c.date = nv.date;
@@ -5107,7 +5143,7 @@ function routeBrief(plan) {
     travellers: tripTravellers(), notes: pr.notes || null, current_route: plan.stops.map(briefStop), days_planned: planned };
 }
 const compactRoute = (o) => ({ label: o.label, stops: o.stops.map(briefStop) });
-// The prompt (the route rules). o: {tools, routed, previous: [options], asks, inline: {brief, areas}}.
+// The prompt (the route rules). o: {routed, previous: [options], asks, inline: {brief, areas}}.
 function routePrompt(o) {
   const L = ["You plan the route of a trip for travellers who saved places from Instagram reels: the order of the areas and the nights per stop (where they sleep). One person plans; you propose, they decide.",
     "Trip: " + JSON.stringify(o.inline.brief), "Areas with saved places: " + JSON.stringify(o.inline.areas)];
@@ -5125,7 +5161,7 @@ function routePrompt(o) {
   const asks = (o.asks || []).filter(Boolean).map((a) => clip(a, 300));
   if (asks.length > 1 && o.previous) L.push("Earlier wishes for the route, which still apply: " + asks.slice(0, -1).join(" / "));
   if (asks.length) L.push(o.previous ? "Change it as asked now: " + asks[asks.length - 1] : "The planner's wishes for the route: " + asks.join(" / "));
-  L.push('Reply with ONLY one JSON object: {"summary": "one line", "options": [{"label": "short name", "tradeoff": "one line", "stops": [{"place_name": "...", "lat": 0, "lng": 0, "country": "NZ", "nights": 2, "sleep": "...", "sleep_kind": "camp", "arrive_by": null, "note": null, "leg_minutes": 0, "leg_km": 0, "leg_mode": "drive", "est": true}], "end_leg": {"minutes": 0, "km": 0, "mode": "drive", "est": true}}]}. The first option is your pick.');
+  L.push('Reply with ONLY one JSON object: {"summary": "one line", "options": [{"label": "short name", "tradeoff": "one line", "stops": [{"place_name": "...", "lat": 0, "lng": 0, "country": "<two-letter code>", "nights": 2, "sleep": "...", "sleep_kind": "camp", "arrive_by": null, "note": null, "leg_minutes": 0, "leg_km": 0, "leg_mode": "drive", "est": true}], "end_leg": {"minutes": 0, "km": 0, "mode": "drive", "est": true}}]}. The first option is your pick.');
   return L.join("\n");
 }
 // Claude sometimes writes the word "null" instead of null: such text counts as empty.
@@ -5189,7 +5225,7 @@ async function finishRoute(plan, out) {
   for (const o of out.options) {
     for (const [i, s] of o.stops.entries()) {
       if (plan.stops.some((c) => c.id === s.id && samePt(c, s))) continue; // a stop that was there already
-      const k = placeKey(s.place_name);
+      const k = placeKey(s.place_name) || s.place_name;
       if (!found.has(k)) {
         let m = null;
         try {
@@ -5385,8 +5421,8 @@ async function savePrefs(plan, p) {
 }
 
 // ---------- Bookings checklist ----------
-// Tick off what's booked: `booked` on the item or leg in its day doc (one day write; locked days too, the plan
-// itself doesn't change). row = one of bookingRows.
+// Tick off what's booked: `booked` on the item or leg in its day doc (one day write; the plan itself
+// doesn't change). row = one of bookingRows.
 async function setBooked(plan, row, on) {
   await writeDay(plan, row.day, (copies) => {
     const v = copies.find((c) => (c.branch || null) === (row.branch || null));
@@ -5744,7 +5780,6 @@ function dayChanges(was, now) {
   const added = b.filter((x) => !a.includes(x)), gone = a.filter((x) => !b.includes(x));
   if (added.length) out.push("Added there: " + added.join(", ") + ".");
   if (gone.length) out.push("Taken out there: " + gone.join(", ") + ".");
-  if (was.status !== now.status) out.push(now.status === "locked" ? "It was locked there." : "It was unlocked there.");
   if (!out.length) out.push("Times or details changed there.");
   return out;
 }
@@ -5763,7 +5798,7 @@ async function clearRecheck(plan, dayNo) {
 // its options' stops) and clear the badge, ready for a new draft.
 async function unlockForRedraft(plan, dayNo) {
   const to = routeNight(plan.stops, dayNo);
-  await writeDay(plan, dayNo, (copies) => copies.forEach((c) => { c.status = "draft"; delete c.recheck; if (copies.length === 1 && to) c.stop_id = to.id; }));
+  await writeDay(plan, dayNo, (copies) => copies.forEach((c) => { delete c.recheck; if (copies.length === 1 && to) c.stop_id = to.id; }));
 }
 // Planning by hand (no Claude): add an item to the shown option of a day. f = {title, time (HH:MM or ""), minutes}.
 // A title that is one of the trip's saved places links that place. A day that isn't planned yet starts with it.
@@ -5773,13 +5808,13 @@ async function addItemByHand(plan, dayNo, f) {
   const time = f.time ? (/^([01]\d|2[0-3]):[0-5]\d$/.test(f.time) ? f.time : bad("Time needs the form HH:MM.")) : null;
   const m = f.minutes === "" || f.minutes == null ? null : Math.round(Number(f.minutes));
   if (m != null && !(Number.isFinite(m) && m >= 0 && m <= 1440)) bad("Minutes: between 0 and 1440.");
-  const x = tripPlaces(plan).find((y) => placeKey(y.p.place_name) === placeKey(title));
+  const key = placeKey(title), x = key ? tripPlaces(plan).find((y) => placeKey(y.p.place_name) === key) : null;
   const item = { id: uuid4(), seq: 0, start_time: time, minutes: m, kind: "activity", title: x ? x.p.place_name : title, pin_id: x ? x.id : null, source: x ? "reel" : "manual",
     place_name: x ? x.p.place_name : null, lat: x ? x.p.lat : null, lng: x ? x.p.lng : null, optional: false, cost: null, currency: null, book_ahead: false, book_note: null };
   const day = planDays(plan).find((d) => d.day_no === dayNo), shown = day ? shownVariant(day) : null;
   const k = shown ? plan.days.filter((d) => d.day_no === dayNo).indexOf(shown) : 0;
   await writeDay(plan, dayNo, (copies) => {
-    if (!copies[k]) { const st = stopForDay(plan, dayNo); copies.push({ id: uuid4(), day_no: dayNo, date: dayDate(plan, dayNo), branch: null, branch_label: null, stop_id: st ? st.id : null, status: "draft", tips: null, travel: [], items: [] }); }
+    if (!copies[k]) { const st = stopForDay(plan, dayNo); copies.push({ id: uuid4(), day_no: dayNo, date: dayDate(plan, dayNo), branch: null, branch_label: null, stop_id: st ? st.id : null, tips: null, travel: [], items: [] }); }
     const its = copies[k].items, t = toMin(time), was = dayLegs(plan, copies[k]);
     const at = t == null ? its.length : (() => { const i = its.findIndex((it) => toMin(it.start_time) != null && toMin(it.start_time) > t); return i < 0 ? its.length : i; })();
     its.splice(at, 0, item);
@@ -5791,8 +5826,7 @@ async function addItemByHand(plan, dayNo, f) {
 }
 // Take item k out of a day option. Returns the day as it was (for Undo).
 async function removeItem(plan, variant, k) {
-  const own = plan.days.filter((d) => d.day_no === variant.day_no), title = (variant.items[k] || {}).title;
-  const before = daySnap(plan, variant.day_no), vi = variant.id ? own.findIndex((d) => d.id === variant.id) : own.indexOf(variant);
+  const title = (variant.items[k] || {}).title, before = daySnap(plan, variant.day_no), vi = optionIndex(plan, variant);
   await writeDay(plan, variant.day_no, (copies) => {
     const v = copies[vi];
     if (!v || !v.items[k] || v.items[k].title !== title) throw { code: "plain", message: "That day changed meanwhile. Showing the latest plan." };
@@ -5810,9 +5844,23 @@ function estTravelMin(plan) {
   for (const x of routeLegs(plan.trip, plan.stops, plan.trip.end_leg)) if (x.leg.est && x.leg.mode === "drive" && !x.by) m += x.leg.minutes || 0;
   return m;
 }
+// Today's date where the trip is: people at home read the plan too, and in New Zealand it is tomorrow for half their day.
+// The browser knows a country's time zones; of several, the one that fits the spot's longitude best.
+function tripToday(plan) {
+  const t = plan.trip, now = Date.now(), k = Math.floor((now - Date.parse(t.start_date)) / 86400000) + 1;
+  const at = [stopForDay(plan, k), ...plan.stops, t.start_place].find(hasPt);
+  if (!at) return new Date(now - new Date(now).getTimezoneOffset() * 60000).toISOString().slice(0, 10); // nothing known: the date here
+  const sun = now + (at.lng / 15) * 3600000;
+  let clocks = [];
+  try {
+    const l = new Intl.Locale("und-" + (at.country || countryAt(at.lat, at.lng) || t.countries[0]));
+    clocks = ((l.getTimeZones ? l.getTimeZones() : l.timeZones) || []).map((timeZone) => Date.parse(new Date(now).toLocaleString("sv-SE", { timeZone }).replace(" ", "T") + "Z")).filter(Number.isFinite);
+  } catch { /* an older browser: by the sun, at most a few hours off */ }
+  return new Date(clocks.sort((a, b) => Math.abs(a - sun) - Math.abs(b - sun))[0] ?? sun).toISOString().slice(0, 10);
+}
 // A friend's summary line: where the trip is today (or when it starts) and how much is left to book.
 function friendChips(plan, today) {
-  const t = plan.trip, out = [], ymd = today || new Date().toISOString().slice(0, 10);
+  const t = plan.trip, out = [], ymd = today || tripToday(plan);
   if (t.start_date && t.end_date) {
     const k = Math.round((Date.parse(ymd) - Date.parse(t.start_date)) / 86400000);
     if (k < 0) out.push(`Starts in ${-k} day${k === -1 ? "" : "s"}`);
@@ -6100,7 +6148,8 @@ function upNext(plan) {
   if (b && b.status === "running") return h("section", { class: "working", "aria-label": "Building the days" }, icon("spark"),
     h("span", { class: "k" }, h("b", { text: `${aiName()} is building the days · ${b.done} of ${b.total}` }), h("small", { text: b.current ? `Now day ${b.current}; each day saves as it comes.` : "First sharing out the places over the days…" })),
     btn("Stop", false, () => b.ctl && b.ctl.abort()));
-  if (b && b.status === "limit") return card("warn", "warn", `${aiName()} stopped building the days`, (b.error && (b.error.code === "rate_limited" || b.error.code === "quota_exhausted") ? "Usage limit reached. " : `${aiName()} isn't available here. `) + `${b.done} built and saved; the rest stay open.`);
+  if (b && b.status === "limit") return card("warn", "warn", `${aiName()} stopped building the days`, (b.error && (b.error.code === "rate_limited" || b.error.code === "quota_exhausted") ? "Usage limit reached. " : b.error && b.error.code === "timeout" ? "It took too long to answer. "
+    : b.error && b.error.code === "provider_config" ? "The model was not found: check it with npm run setup. " : b.error && b.error.code === "session_expired" ? "This page's session ended: reload it. " : `${aiName()} isn't available here. `) + `${b.done} built and saved; the rest stay open.`);
   if (b && b.status === "done" && (b.warned.length || b.left.length)) {
     const days = b.warned.filter((n) => plan.days.some((d) => d.day_no === n));
     return card("warn", "warn", days.length ? `Check day ${days.join(", ")}` : "Some musts are on no day",
@@ -6179,7 +6228,7 @@ function dayState(plan, day) {
   const pr = plan.trip.prefs || {}, v = shownVariant(day);
   return { v, fork: day.variants.length > 1, travel: travelDay(v, pr),
     warn: day.variants.some((x) => checkDay(x.items, x.travel, dayPrefs(x, pr)).length),
-    look: day.variants.some((x) => x.recheck || x.travel.some((l) => l.check != null && Math.abs(l.check - l.minutes) >= 15)) };
+    look: day.variants.some((x) => x.recheck) };
 }
 // The strip of days under the head: one badge per day, dashed while open, a dot for warnings or a re-check.
 function dayStrip(plan, sel) {
@@ -6277,7 +6326,7 @@ function outlineInput(plan, todo) {
   const ref = placeRefs(plan), used = new Set(plan.days.flatMap((v) => v.items.map((i) => i.pin_id).filter(Boolean)));
   const places = ref.places.filter((x) => x.verdict !== "skip" && !x.pinIds.some((id) => used.has(id)))
     .sort((a, b) => Number(b.verdict === "must") - Number(a.verdict === "must")).slice(0, 80);
-  const days = todo.map((n) => { const b = dayBrief(plan, n); return { day_no: n, date: b.date, weekday: b.weekday, starts_at: b.starts_at, sleeps_at: b.sleeps_at, travel_day: !!b.travel_day }; });
+  const days = todo.map((n) => { const b = dayBrief(plan, n); return { day_no: n, date: b.date, weekday: b.weekday, starts_at: b.starts_at, sleeps_at: b.sleeps_at, travel_day: !!(b.route_leg && b.route_leg.travel_day_likely) }; });
   return { ref, places, days };
 }
 function outlinePrompt(plan, inp) {
@@ -6427,7 +6476,7 @@ async function buildDays() {
     } catch (e) {
       noteClaudeError(e);
       if (e && e.code === "cancelled") break;
-      if (e && (e.code === "rate_limited" || e.code === "quota_exhausted" || e.code === "no_key" || e.code === "plan_unavailable" || e.code === "provider_auth" || CLAUDE_OFF.has(e.code))) { b.status = "limit"; b.error = e; break; }
+      if (e && PLAN_STOP.has(e.code)) { b.status = "limit"; b.error = e; break; }
       if (!(e && e.conflict)) { b.failed.push(n); if (curPlan() === plan) moveOn(plan, outline, n, later(plan, n), dropped); }
     }
   }
@@ -6489,7 +6538,6 @@ function renderPlanDay(body, plan, ui) {
   if (drafting) return;
   body.append(dayMeters(v, pr));
   const warns = checkDay(v.items, v.travel, dayPrefs(v, pr));
-  for (const l of v.travel) if (l.check != null && Math.abs(l.check - l.minutes) >= 15) warns.push(`${l.mode} ${l.from || "?"} → ${l.to || "?"}: planned ${fmtDur(l.minutes)}, the route takes about ${fmtDur(l.check)} (not changed)`);
   if (warns.length) body.append(warnBox(warns));
   const line = dayTimeline(plan, v);
   if (!line.length) body.append(h("p", { class: "help", text: "Nothing planned yet." }));
@@ -6518,7 +6566,7 @@ function dayMeters(v, pr) {
 // by dragging the grip (or its arrow keys); each item's ⋯ menu has the rest.
 function timelineEl(plan, v, line, ghost) {
   const ol = h("ol", { class: "tl" + (ghost ? " ghost" : "") }, line.map((e) => (e.leg ? scheduleLeg(e) : scheduleItem(v, e.item, v.items.indexOf(e.item), ghost))));
-  if (!ghost && canPlan() && v.items.length > 1) dragSort(ol, "li.it", (from, to) => moveItemTo(v, from, to).then(() => { renderPlan(); renderRoute(); timeNewLegs(); }));
+  if (!ghost && canPlan() && v.items.length > 1) dragSort(ol, "li.it", (from, to) => busy(null, () => moveItemTo(v, from, to)).then(() => { renderPlan(); renderRoute(); timeNewLegs(); }));
   return ol;
 }
 // Claude's draft for the open day: the ask, the rows as Claude writes them, then the draft with Accept / Discard.
@@ -6534,12 +6582,12 @@ function renderDraftBox(body, plan, day, v) {
     if (d && d.error && (d.error.code === "rate_limited" || d.error.code === "quota_exhausted")) {
       body.append(h("section", { class: "next warn", "aria-label": `${aiName()}'s limit` }, h("span", { class: "ico", "aria-hidden": "true" }, icon("warn")),
         h("span", { class: "k" }, h("b", { text: `${aiName()} can't draft right now` }), h("small", { text: "Usage limit reached. Plan this day by hand below." })),
-        h("button", { class: "btn small", type: "button", onclick: () => draftDay(n, null, false) }, "Try again")));
+        h("button", { class: "btn small", type: "button", onclick: () => draftDay(n, d.asks, false) }, "Try again")));
       return false;
     }
     if (d && d.error) body.append(h("p", { class: "help warn", text: d.error.code === "plain" ? d.error.message : draftCopy(d.error) }));
     body.append(emptyState("spark", `Plan day ${n} with ${aiName()}`, "From your saved places; you check it before anything is saved."),
-      composer("Wishes for this day", "Anything to include? (optional)", d ? "Try again" : [icon("spark"), "Draft"], (ask) => draftDay(n, ask, false), true));
+      composer("Wishes for this day", "Anything to include? (optional)", d ? "Try again" : [icon("spark"), "Draft"], (ask) => draftDay(n, ask || (d && d.asks), false), true));
     return false;
   }
   if (d.status === "thinking") {
@@ -6567,12 +6615,12 @@ function renderDraftBox(body, plan, day, v) {
     body.append(h("section", { class: "next warn", "aria-label": "Changed on another device" }, h("span", { class: "ico", "aria-hidden": "true" }, icon("warn")),
       h("span", { class: "k" }, h("b", { text: `Day ${n} changed on your other device` }), h("small", { text: d.conflict.join(" ") + " This draft was made from the older version." }))),
       h("div", { class: "accbar" },
-        state.claudeOff ? null : h("button", { class: "btn small", type: "button", onclick: () => draftDay(n, d.asks.join(" Then: ") || null, false) }, "Redraft"),
+        state.claudeOff ? null : h("button", { class: "btn small", type: "button", onclick: () => draftDay(n, d.asks, false) }, "Redraft"),
         h("button", { class: "btn ghost small", type: "button", onclick: discard }, "Discard mine"),
         h("button", { class: "btn primary small", type: "button", onclick: accept() }, "Keep mine")));
   } else body.append(h("div", { class: "accbar" }, h("span", { class: "k", text: v && v.items.length ? "Replaces the day as planned." : "Nothing is saved until you accept." }),
     h("button", { class: "btn ghost small", type: "button", onclick: discard }, "Discard"),
-    h("button", { class: "btn small", type: "button", onclick: () => draftDay(n, d.asks.join(" Then: ") || null, false) }, "Try again"),
+    h("button", { class: "btn small", type: "button", onclick: () => draftDay(n, d.asks, false) }, "Try again"),
     h("button", { class: "btn primary small", type: "button", onclick: accept() }, "Accept")));
   return true;
 }
@@ -6686,9 +6734,11 @@ function focusHand(n) { const el = document.querySelector(`[aria-label='Add to d
 // A leg with a departure time goes in by time. A leg without one goes after the item it leaves from, else before
 // the item it goes to (not for tonight's stop: a dinner there is not where the drive ends), else right after the previous leg, else at the start (leaving last night's stop) or the end
 // (arriving at tonight's stop). Its time is then estimated from its neighbours: [{item} | {leg, start, est}].
-const placeKey = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+// A name to compare by: accents, capitals and punctuation don't count, letters of every script do. "" = nothing to compare.
+const placeKey = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 function samePlaceName(a, b) {
   const x = placeKey(a), y = placeKey(b);
+  if (x && x === y) return true; // 東京 is a whole name in two characters
   return x.length >= 3 && y.length >= 3 && (` ${x} `.includes(` ${y} `) || ` ${y} `.includes(` ${x} `));
 }
 // Does this name mean the saved place itself? "Café near Stirling Castle" has its name, but is another place.
@@ -6898,8 +6948,10 @@ function moveStopTo(plan, from, to) { editRoute(plan, (r) => { if (from === to |
 async function moveItemTo(variant, from, to) {
   const plan = curPlan(), n = variant.items.length;
   if (!plan || from === to || from < 0 || to < 0 || from >= n || to >= n) return;
-  const k = plan.days.filter((d) => d.day_no === variant.day_no).indexOf(variant);
+  const k = optionIndex(plan, variant), seen = variant.items.map((i) => i.id || i.title).join();
   await writeDay(plan, variant.day_no, (vs) => {
+    // Other items than on screen: the row that was grabbed may be another one now.
+    if (!vs[k] || vs[k].items.map((i) => i.id || i.title).join() !== seen) throw { code: "plain", message: "That day changed meanwhile. Showing the latest plan." };
     const its = vs[k].items, dir = to > from ? 1 : -1, was = dayLegs(plan, vs[k]);
     for (let i = from; i !== to; i += dir) {
       const a = Math.min(i, i + dir), b = Math.max(i, i + dir), [tFirst, tSecond] = swapTimes(its[a], its[b]), x = its[a], y = its[b];
@@ -7322,11 +7374,13 @@ function renderPlanBookings(body, plan, rows) {
 }
 
 // ---------- Settings ----------
-// E: one-off re-check of pins that still carry Claude's estimate. Proposes moves; nothing changes until "Apply".
+// "Improve estimated pins": looks up the pins that stand where the model guessed on OpenStreetMap (no AI). Proposes
+// moves; nothing changes until "Apply".
+const estimatedPins = () => state.pins.filter((p) => !p.manual && p.geo_source !== "osm" && p.country && Number.isFinite(p.lat));
 const recheck = { running: false, done: 0, total: 0, moves: [], kept: 0, failed: 0, ctl: null };
 async function runRecheck() {
   if (recheck.running || state.mode !== "sql") return;
-  const todo = state.pins.filter((p) => !p.manual && p.geo_source !== "osm" && p.country && Number.isFinite(p.lat));
+  const todo = estimatedPins();
   Object.assign(recheck, { running: true, done: 0, total: todo.length, moves: [], kept: 0, failed: 0, cancelled: false });
   renderSettings();
   for (const p of todo) {
@@ -7353,9 +7407,9 @@ async function applyRecheck() {
 // Settings: grouped rows with short labels; the connection facts, base map, problems and report sit behind
 // Troubleshooting.
 const row = (label, hint, ...right) => h("div", { class: "row-i" }, h("div", { class: "k" }, h("b", { text: label }), hint ? h("small", { text: hint }) : null), ...right);
+// Empty when there is nothing to improve.
 function recheckRows() {
   const out = [];
-  if (state.mode !== "sql") return [row("Check pin locations", "Needs the Clip2Trip server on this computer")];
   if (recheck.running) return [row(`Checking ${recheck.done} of ${recheck.total}…`, "About a second per pin",
     h("button", { class: "btn small", type: "button", onclick: () => { recheck.cancelled = true; } }, "Stop"))];
   if (recheck.total) {
@@ -7369,9 +7423,27 @@ function recheckRows() {
       h("button", { class: "btn primary small", type: "button", disabled: !take, onclick: (ev) => busy(ev.currentTarget, applyRecheck) }, `Apply ${take}`)));
     return out;
   }
-  const n = state.pins.filter((p) => !p.manual && p.geo_source !== "osm").length;
-  return [row("Check pin locations", n ? `Match ${aiName()}'s estimates to OpenStreetMap` : "All pins are checked",
-    n ? h("button", { class: "btn small", type: "button", onclick: () => runRecheck() }, `Check ${n}`) : null)];
+  const n = estimatedPins().length;
+  if (!n) return out;
+  const what = `${n === 1 ? "1 pin stands" : n + " pins stand"} where ${aiName()} guessed. `;
+  if (state.mode !== "sql") return [row("Improve estimated pins", what + "Improving them needs the Clip2Trip server on this computer")];
+  return [row("Improve estimated pins", what + "This looks them up on OpenStreetMap, without AI, and shows what would move. Nothing moves until you press Apply",
+    h("button", { class: "btn small", type: "button", onclick: () => runRecheck() }, "Look up"))];
+}
+// Appearance: the choice is this browser's own. The map follows (see wireMap).
+function setLook(v) {
+  lsSet(LS_LOOK, v);
+  if (v) document.documentElement.dataset.look = v; else delete document.documentElement.dataset.look;
+}
+function lookRow() {
+  const seg = h("div", { class: "seg look", role: "group", "aria-label": "Appearance" }, ...[["Auto", null], ["Light", "light"], ["Dark", "dark"]].map(([label, v]) =>
+    h("button", { type: "button", "aria-pressed": String((document.documentElement.dataset.look || null) === v), onclick: (ev) => {
+      setLook(v);
+      for (const b of seg.children) b.setAttribute("aria-pressed", String(b === ev.currentTarget));
+    } }, label)));
+  const r = row("Light or dark", "Auto follows your device or the Claude app", seg);
+  r.classList.add("wrap");
+  return r;
 }
 function renderSettings() {
   const body = $("panelBody"); body.replaceChildren();
@@ -7386,6 +7458,7 @@ function renderSettings() {
     data.append(row("Sample data", "Local dev build only", cb));
   }
   body.append(h("h2", { class: "sr", text: "Settings" }), h("div", { class: "gh", text: "Data" }), data);
+  body.append(h("div", { class: "gh", text: "Appearance" }), h("div", { class: "group" }, lookRow()));
   const bot = pinRepliesRow();
   if (bot) body.append(h("div", { class: "gh", text: "Bot" }), h("div", { class: "group" }, bot));
   const inv = inviteRow();
@@ -7393,7 +7466,8 @@ function renderSettings() {
   const phone = phoneRows();
   if (phone) body.append(h("div", { class: "gh", text: "Phone" }), h("div", { class: "group" }, ...phone));
   if (state.capsResolved) body.append(h("div", { class: "gh", text: "AI" }), h("div", { class: "group" }, ...[aiRow()].flat()));
-  if (state.mode !== "cloud") body.append(h("div", { class: "gh", text: "Pins" }), h("div", { class: "group" }, ...recheckRows()));
+  const pins = state.mode !== "cloud" ? recheckRows() : [];
+  if (pins.length) body.append(h("div", { class: "gh", text: "Pins" }), h("div", { class: "group" }, ...pins));
   if (canKeepPlans()) body.append(h("div", { class: "gh", text: "Trip plans" }), h("div", { class: "group" }, ...planCopyRows()));
   body.append(h("div", { class: "gh", text: "Help" }), h("div", { class: "group" }, mapStatusSection()));
 }

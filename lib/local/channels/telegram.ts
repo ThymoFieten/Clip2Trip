@@ -311,7 +311,7 @@ export async function setupTelegram(io: SetupIo, make = (token: string) => new T
       if (io.check || (TOKEN_RE.test(saved) && !(e instanceof TelegramError && [401, 404].includes(e.code)))) return false;
     }
   }
-  if (io.check) return (io.todo('no Telegram bot yet (run npm run setup without --check)'), false);
+  if (io.check) return (io.todo('no Telegram bot yet (run npm run setup without "check")'), false);
   for (const l of STEPS) io.say(l);
   for (let tries = 0; tries < 5; tries++) {
     const token = (await io.askSecret('        The token from BotFather: ')).trim();

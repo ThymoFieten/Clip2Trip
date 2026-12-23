@@ -97,7 +97,7 @@ export const mock = {
     trip: { ...trip, start_date: START, end_date: date(DAYS.length - 1), start_place: REYKJAVIK, end_place: REYKJAVIK, transport: "car", phase: "days", plan_rev: 1, end_leg: routeLeg(STOPS.length),
       prefs: { pace: "medium", wake: "08:00", drive_normal_min: 330, drive_max_min: 390 } },
     stops,
-    days: DAYS.map(([s, travel, items, tips], i) => ({ id: id(7), day_no: i + 1, date: date(i), stop_id: i < DAYS.length - 1 ? stops[s].id : null, branch: null, branch_label: null, status: "locked", travel, items: items.map((x, seq) => ({ ...x, seq })), tips: tips || null })),
+    days: DAYS.map(([s, travel, items, tips], i) => ({ id: id(7), day_no: i + 1, date: date(i), stop_id: i < DAYS.length - 1 ? stops[s].id : null, branch: null, branch_label: null, travel, items: items.map((x, seq) => ({ ...x, seq })), tips: tips || null })),
   } },
 };
 /** The route's legs, for drawing its roads (build-demo.mjs --roads). */

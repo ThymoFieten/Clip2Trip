@@ -52,7 +52,7 @@ export function planPublish(page: string, now: MapState, last: MapState | null):
   const out = [`Page: ${page}`, `  build ${now.build}, sha256 ${now.sha256}`];
   if (!last) {
     return [...out, 'No earlier publish is known on this computer. Read the live page before replacing it, and declare artifact/capabilities.json after publishing.',
-      'Then: npm run prepare-map -- --published <version id>'];
+      'Then: npm run prepare-map published <version id>'];
   }
   out.push(`Last published: version ${last.version}, build ${last.build}${last.commit ? `, commit ${last.commit}` : ''}`);
   const sameCaps = last.capabilities === now.capabilities;
@@ -64,7 +64,7 @@ export function planPublish(page: string, now: MapState, last: MapState | null):
     `   ${last.sha256}`,
     '2. publish_files with this page as index.html and the version list_files gave as base_version.',
     sameCaps ? '   The capabilities did not change: nothing to declare or read back.' : '   Then declare artifact/capabilities.json: it changed.',
-    '3. npm run prepare-map -- --published <the new version id>'];
+    '3. npm run prepare-map published <the new version id>'];
 }
 
 /** For a Claude Code session in the Clip2Trip folder: only there can Claude publish a file from disk instead of retyping it. */

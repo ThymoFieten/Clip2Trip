@@ -80,11 +80,11 @@ test('map plan: a day changed meanwhile on another device refuses the move', asy
   const { tripId, state, page } = await setup();
   const stale = page.planDays(state.plan)[0].variants[0];
   const ref = state.db.doc(page.dayPath(tripId, 1)), doc = (await ref.get()).data(); // another device changes it; this page still shows the old one
-  doc.variants[0].status = 'locked'; doc.rev++;
+  doc.variants[0].tips = 'Bring towels'; doc.rev++;
   await ref.set(doc);
   await assert.rejects(page.moveItem(stale, 0, 1), (e: any) => e.code === 'plain' && /changed meanwhile/.test(e.message));
   assert.deepEqual((await ref.get()).data().variants[0].items.map((i: any) => i.title), ['Cathedral Cove', 'Lunch', 'Hot Water Beach']);
-  assert.equal(page.planDays(state.plan)[0].variants[0].status, 'locked'); // reloaded
+  assert.equal(page.planDays(state.plan)[0].variants[0].tips, 'Bring towels'); // reloaded
 });
 
 test('map plan: the day schedule puts travel legs between the items, timed ones by departure, others estimated', async () => {

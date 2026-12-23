@@ -32,7 +32,7 @@ const EXPORTS = 'planToDocs, normPlan, loadPlan, planDays, moveItem, swapTimes, 
   'prefDefaults, prefsShown, savePrefs, currencyOf, setBooked, setPhase, bookOrder, ' +
   'daySnap, restoreDay, restoreTrip, timeNewLegs, placeMapUrl, dayMapLinks, dayChanges, noteClaudeError, clearRecheck, unlockForRedraft, addItemByHand, removeItem, estTravelMin, ' +
   'friendChips, itineraryGroups, partialItems, moveItemTo, moveStopTo, routeImpact, routeNight, undoRoute, routeStale, rebuildAsk, placesAlong, longDriveThin, offRoute, savePicks, useClaudePicks, flushWish, queueWishSave, dayRhythm, wishRing, travelDay, dayPrefs, parseDuration, routeLegOfDay, buildDays, openDays, pickRouteOption, queueSave, flushSave, saves, suggestSaved, suggestOsm, osmNote, ' +
-  'mustsLeft, travelBefore, outlineDays, outlineFor, moveOn, dayFor, routedLeg, parseAnswer, tripDayCount, dayFaults, distanceKm, PACE_HOURS, DRIVE_MODES, PROMPT_PARTS';
+  'mustsLeft, travelBefore, outlineDays, outlineFor, moveOn, dayFor, routedLeg, parseAnswer, tripDayCount, dayFaults, distanceKm, PACE_HOURS, DRIVE_MODES, STOPS_ASK, PROMPT_PARTS';
 
 /**
  * The Plan tab's code as the body of `new Function('state', 'sql', 'write', 'curTrip', 'uuid4', 'MOCK', code)`. The
