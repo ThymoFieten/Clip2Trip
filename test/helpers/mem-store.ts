@@ -1,7 +1,8 @@
+import { after } from 'node:test';
 import { Store } from '../../lib/local/store.js';
 
 // Starting a PGlite database takes seconds, so a test file starts one and every test gets it emptied. Each call
-// returns its own handle (plan-fixture.ts keeps trips per handle). The database is never closed: the process ends.
+// returns its own handle (plan-fixture.ts keeps trips per handle).
 let base: Promise<Store> | null = null;
 
 export async function memStore(): Promise<Store> {
@@ -10,3 +11,6 @@ export async function memStore(): Promise<Store> {
   await s.execute(`truncate ${tables[0]!.t} restart identity cascade; delete from kv where k <> 'schema_version'`);
   return Object.create(s);
 }
+
+// A database left open keeps the process alive for 10 s after the last test.
+after(async () => (await base?.catch(() => null))?.db.close());
