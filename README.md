@@ -1,66 +1,91 @@
 # Clip2Trip
 
+[![CI](https://github.com/ThymoFieten/Clip2Trip/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThymoFieten/Clip2Trip/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-5cc3bd)](LICENSE)
+
 **You saved 214 travel reels. This turns them into a trip.**
 
-<a href="docs/video/demo.mp4"><img src="docs/video/demo-loop.webp" width="100%" alt="Demo: reels fly into a chat with a bot, land as pins on a world map and become day-by-day trips in Japan, Iceland and Peru"></a>
+<!-- VIDEO, launch day: in the public repo, edit this file on github.com and drop docs/video/demo.mp4 on this line.
+     GitHub puts a link here that starts with https://github.com/user-attachments/assets/. Keep it alone on its line, with an empty line
+     above and below. Look at Preview: a player with sound? Then delete the VIDEO FALLBACK below. No player? Then delete the link. -->
 
-*[Watch it with sound](docs/video/demo.mp4) (26 s). The app is real and sped up; the people, reels and trips are samples.*
+<!-- VIDEO FALLBACK: start -->
+<a href="docs/video/demo.mp4"><img src="docs/video/demo-loop.webp" width="100%" alt="Demo: reels fly into a chat with a bot, land as pins on a world map and become a trip through Japan by train"></a>
 
-Send travel reels and TikToks to your own bot on Instagram or Telegram, the way you would send them to a friend. Press
-**Update** on the map: an AI model looks at each reel's frames and caption, names the places in it, and pins them where
-OpenStreetMap says they are. Then plan the trip from those pins, day by day, in any country.
+*[Watch the whole video, with sound](docs/video/demo.mp4) (26 s).*
+<!-- VIDEO FALLBACK: end -->
 
-- **Free and open source.** There is nothing to host: it runs on your own computer.
-- **Your choice of AI:** Claude, ChatGPT, Gemini, any other API key, or a model on your own hardware.
-- **Together:** everyone has their own list, and a trip merges the lists of its members.
+*The app is real and sped up; the people, reels and trips are samples.*
+
+Send travel reels and TikToks to your own bot on Instagram or Telegram, the way you would send them to a friend. An AI model
+finds the places in them and puts them on your map. Then plan the trip from those pins, in any country.
+
+It is free and open source, and there is nothing to host: it runs on your own computer. You pick the AI: Claude, ChatGPT,
+Gemini, another API key, or a model on your own hardware.
 
 **[Try the demo](https://thymofieten.github.io/Clip2Trip/)**: the real map with places from public travel TikToks and a trip round Iceland. Nothing to install.
 
-<table><tr>
-<td width="72%"><img src="docs/images/plan.jpg" alt="Trip plan for the Iceland ring road: the route on the map, the days and drives beside it"></td>
-<td width="28%"><img src="docs/images/phone.jpg" alt="A day in Kyoto on a phone: times, places and who saved them"></td>
-</tr></table>
+## What you get
+
+<img align="right" width="400" src="docs/images/feature-map.webp" alt="World map with sample places in many countries">
+
+### Every reel becomes a pin
+
+One reel can name several places, and they all land on the map. Filter by person, trip, country or kind of place. Wrong spot? Move the pin.
+
+<br clear="both">
+
+<img align="right" width="400" src="docs/images/feature-plan.webp" alt="Trip plan for the Iceland ring road: the route on the map, with nights, days and drives beside it">
+
+### A plan for every day
+
+Set your dates and what you like. Your AI drafts the route and the days from your pins, with times and drives. Change anything by hand.
+
+<br clear="both">
+
+<img align="right" width="400" src="docs/images/feature-together.webp" alt="A day in Kyoto: times and places, with who saved each one">
+
+### Plan it together
+
+Up to 10 people, each with their own list. A trip brings the lists of its members together and shows who saved what.
+
+<br clear="both">
+
+<img align="right" width="400" src="docs/images/feature-not-sure.webp" alt="The inbox with two reels under Need a spot, each with the reason and a Place on map button">
+
+### It says when it isn't sure
+
+No name in the reel, or not on OpenStreetMap? Then the reel waits under **Need a spot** with the reason, and you place it or skip it.
+
+<br clear="both">
+
+<img align="right" width="400" src="docs/images/feature-phone.webp" alt="Two phones with the Iceland trip: the route, and the first day with its times">
+
+### The map on your phone
+
+Look up the plan while you are out. With Claude that works with your computer off; with another model your computer has to be on
+([how](docs/ai-providers.md)).
+
+<br clear="both">
+
+More, like notes with a reel and voiceover transcripts: [docs/local-app.md](docs/local-app.md).
 
 ## How it works
 
-There is no server to host. The data lives in a small Postgres database on your computer
-([PGlite](https://pglite.dev)). You choose the model during setup ([docs/ai-providers.md](docs/ai-providers.md)):
-- **Claude in claude.ai** (default): the map is a [Claude artifact](https://claude.ai) that runs in the Claude
-  desktop app, and the AI work is billed to the viewer's Claude plan.
-- **Your paid ChatGPT plan** (experimental): sign in with ChatGPT once; `npm start` serves the map in your browser.
-- **Your own API key** (OpenAI, OpenRouter, Groq, Together, Gemini, the Anthropic API) or **your own hardware**
-  (Ollama, LM Studio, vLLM): `npm start` serves the same map in your browser, and the key never leaves your computer.
+<p align="center">
+<img width="260" src="docs/images/how-it-works-1.webp" alt="1. A friend sends a reel. Its caption: you woke up at 4 for Mount Fuji.">
+<img width="260" src="docs/images/how-it-works-2.webp" alt="2. Your AI reads it, and has to show where it read the name. Not sure? The reel waits under Need a spot until you tell it where.">
+<img width="260" src="docs/images/how-it-works-3.webp" alt="3. OpenStreetMap finds the spot. 4. You give it a day: Sunday 4, 09:00.">
+</p>
 
-```
-Phone ──share reel──▶ Bot on Instagram and/or Telegram (you pick in setup)
-                              ▲
-                              │ Instagram API / Telegram Bot API (read the bot's messages)
-                              │
-Map artifact ──Update──▶ local MCP server `clip2trip` (scripts/mcp.ts, started by the Claude desktop app)
- (Claude desktop app)         │  yt-dlp + ffmpeg: frames and caption of each reel
-     │                        ▼
-     │                 data/pglite (embedded Postgres)
-     │
-     └──(same click)──▶ Claude reads frames + caption → places → OpenStreetMap → pins
-```
-
-## Features
-
-- Two ways to reach the bot: Instagram, Telegram or both. One person can use both and keep one list.
-- Reels, carousels and pasted links (Instagram, TikTok and YouTube Shorts links work through yt-dlp).
-- Text sent within 3 minutes of a reel becomes that reel's note ("go at low tide!").
-- Several places per reel, with the country checked and approximate pins marked as such.
-- People, trips and countries as filters; you can fix a pin by hand.
-- A trip planner in the map's **Plan** tab: dates, preferences, a wishlist, the route and a timed plan per day,
-  drafted with your AI model and adjusted by hand.
-- The map on your phone: a switch in Settings. With Claude it works anywhere, also with your computer off (reading new reels
-  still needs the computer). With another model your computer must be on, and the phone on the same Wi-Fi or connected through Tailscale ([how](docs/ai-providers.md#the-map-on-your-phone)).
-- Optional voiceover transcripts through the [Groq](https://groq.com) free tier (Whisper).
+Your computer picks up the messages, takes the caption and still frames from each reel, and keeps the reels and pins in a small
+database of its own. The frames and the text go to the AI you picked, so with a model on your own hardware they stay with you. The map opens in
+the Claude desktop app if you use Claude, and in your browser with any other model ([compare them](docs/ai-providers.md)).
 
 ## Getting started
 
-You need [Node.js](https://nodejs.org) 22 or newer. Get the code with git, or with **Code → Download ZIP** on GitHub, and put it
-in a folder you will keep (not in OneDrive, Dropbox or iCloud).
+You need [Node.js](https://nodejs.org) 22 or newer. Get the code with git, or with **Code → Download ZIP**, and put it in a folder you
+will keep (not in OneDrive, Dropbox or iCloud).
 
 ```
 git clone https://github.com/ThymoFieten/Clip2Trip.git
@@ -68,17 +93,16 @@ cd Clip2Trip
 npm install
 ```
 
-**Windows says "running scripts is disabled on this system"?** That is PowerShell's default setting, and it stops npm in every project.
-Use the Command Prompt (cmd) instead, or type `npm.cmd` where it says `npm`.
+**Windows says "running scripts is disabled on this system"?** Use the Command Prompt (cmd) instead of PowerShell, or type `npm.cmd` where it says `npm`.
 
-### Look around first
+### Try it without a bot
 
 ```
 npm run try
 ```
 
-This opens a separate map with ten public sample reels, for which you need no bot. It asks for a free
-[Gemini key](https://aistudio.google.com/apikey) (no card needed); then press **Process** in the inbox and watch the places appear.
+This opens a separate map with ten public sample reels. It asks which AI model you want to use; then press **Process** in the inbox and watch
+the places appear.
 
 ### Set up your own
 
@@ -86,60 +110,38 @@ This opens a separate map with ten public sample reels, for which you need no bo
 npm run setup
 ```
 
-Setup takes you through it, tests each answer and goes on where you stopped when you run it again. An AI
-agent such as Claude Code can do much of the clicking: ask it to follow [docs/agent-setup.md](docs/agent-setup.md).
+Setup asks for the AI model, the bot and your name, and tests each answer. Stop whenever you like: it goes on where you left off. For the bot you choose:
 
-1. **Tools.** It downloads [yt-dlp](https://github.com/yt-dlp/yt-dlp), which reads the reels.
-2. **The AI model** that reads the reels: Claude (needs the Claude desktop app and a paid Claude plan), Gemini (a free key),
-   your ChatGPT plan, a model on your own computer (Ollama, LM Studio), or another API key ([all of them](docs/ai-providers.md)).
-3. **The bot** your friends send reels to:
+- **Instagram**: friends share a reel like they do with anyone. You need an extra Instagram account, a Facebook Page and a free Meta
+  developer app; about 20 minutes ([guide](docs/meta-setup.md)).
+- **Telegram**: a bot from @BotFather in a few minutes, but your friends need Telegram ([guide](docs/telegram-setup.md)).
 
-   | | What you need | Time | Good to know |
-   |---|---|---|---|
-   | **Instagram** | an extra Instagram account, a Facebook Page and a free Meta developer app ([guide](docs/meta-setup.md)) | about 20 min | friends share a reel like they do with anyone; messages wait for you |
-   | **Telegram** | a bot from @BotFather ([guide](docs/telegram-setup.md)) | a few minutes | friends need Telegram; unread messages are gone after 24 hours |
+You can use both. With Claude you also [publish the map once](docs/publish-artifact.md), with a prompt that setup gives you.
+An AI agent such as Claude Code can do much of the clicking: ask it to follow [docs/agent-setup.md](docs/agent-setup.md).
 
-   You can use both, or add the other one later.
-4. **You**, as the first person on the map.
-5. **The map.** With Claude it is a page in the Claude desktop app, which you
-   [publish once](docs/publish-artifact.md) with a prompt that setup gives you. With any other model it opens in your browser with `npm start`.
+Then send the bot a reel and press **Update** on the map.
 
-Then send the bot a reel and press **Update**. How to use the map, let friends in and plan a trip: [docs/local-app.md](docs/local-app.md).
+## Good to know before you start
 
-## Limitations
-
-Telegram:
-
-- **Messages wait 24 hours at most.** Telegram deletes what the bot hasn't picked up by then, so open the Claude app (or
-  run `npm start`) at least once a day while people are sending.
-- **Private chats only**, no groups.
-
-Instagram:
-
-- **Renew the login every 90 days.** The map warns you two weeks before.
-- **Shared posts can't be read.** They arrive empty. The bot replies asking for the post's link, but only
-  within Instagram's 24-hour reply window.
-- **Meta only promises the newest 20 messages per chat.** In our test every message could be read, also 12 weeks back
-  (77 in one chat), and Update reads up to 500 per chat. To be safe, don't leave a busy chat for weeks.
-- **Licensed music isn't downloaded.** Reels that use it are read from their frames and caption only.
-
-**Your friends' reels are theirs too.** Everyone you give the map's link sees the places, captions, notes and first names
-of everyone on it ([details](docs/publish-artifact.md)). Tell people before they join.
-
-**Not affiliated with Instagram, TikTok or YouTube.** Reel videos are fetched with yt-dlp, which their terms restrict. What the app does and
-doesn't do: [docs/platform-terms.md](docs/platform-terms.md).
+- **Telegram keeps messages for 24 hours.** Open the app at least once a day while people are sending ([more](docs/telegram-setup.md)).
+- **Instagram's login needs renewing about every 90 days.** The map warns you two weeks before ([more](docs/meta-setup.md)).
+- **Shared Instagram posts arrive empty.** Reels work; for a post, the bot asks for the link.
+- **Reels with licensed music** are read from their frames and caption only.
+- **Everyone who can open your map sees what is on it**: places, captions, notes and first names. Tell people before they join ([details](docs/publish-artifact.md)).
+- **Not affiliated with Instagram, TikTok or YouTube.** Reels are fetched with yt-dlp, which their terms restrict ([what the app does and doesn't do](docs/platform-terms.md)).
 
 ## Development
 
 ```
-npm install
 npm run typecheck
 npm test
 npm run test:e2e
 ```
 
 `test:e2e` clicks through the whole app in your installed Chrome or Edge, with fake messages, places and AI. How to help: [CONTRIBUTING.md](CONTRIBUTING.md).
-How well the planner plans: [14 trips, scored](docs/planning-benchmark/README.md).
+
+<details>
+<summary>Where things are in the code</summary>
 
 | Path | What |
 |---|---|
@@ -152,12 +154,13 @@ How well the planner plans: [14 trips, scored](docs/planning-benchmark/README.md
 | `scripts/` | the `npm run` commands (`setup`, `ig-login`, `reels`) |
 | `test/` | `node:test` tests; `test/e2e/` drives a real browser |
 
+</details>
 
 ## License
 
 [MIT](LICENSE)
 
-Demo video: satellite imagery [EOxCloudless 2016](https://cloudless.eox.at) by EOX IT Services GmbH (contains modified
+Demo video and pictures: satellite imagery [EOxCloudless 2016](https://cloudless.eox.at) by EOX IT Services GmbH (contains modified
 Copernicus Sentinel data 2016), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), colours adjusted. Terrain:
 [Mapzen terrain tiles](https://registry.opendata.aws/terrain-tiles/). Maps: [OpenFreeMap](https://openfreemap.org),
 © [OpenMapTiles](https://openmaptiles.org), data from [OpenStreetMap](https://www.openstreetmap.org/copyright).
