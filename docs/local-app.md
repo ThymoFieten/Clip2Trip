@@ -21,7 +21,8 @@ While the app runs, it also looks for new messages every 15 minutes, so the bot 
 are read when you press Update.
 
 **Why some reels wait.** The model has to show where it read a place's name: in the caption, the 📍 tag, the note, the voiceover or the
-text on screen. The map checks that, and looks the name up on OpenStreetMap. Only when both work out does the place get a normal pin.
+text on screen. The map looks for those words in the reel's text, and for the name on OpenStreetMap. (Words on
+screen it can't look up, so check those pins yourself.) Only when both work out does the place get a normal pin.
 Everything else waits in the inbox under **Need a spot**, with the reason. For each one you can:
 
 - press **Looks right** if the guess is good;
@@ -154,11 +155,11 @@ and has a free tier. Put it in `.env` as `GROQ_API_KEY`. The sound of each new r
 | `npm run reels backup`, `restore <file>` | see [Backups](#backups) |
 | `npm run reels report` | how often you had to correct your model's pins; add `key` for the corrected reels as JSON |
 
-These work while the Claude app is open, except `restore`.
+The `reels` commands work while the Claude app is open, except `restore`.
 
 ### Settings in `.env`
 
-Setup writes the file `.env` in the Clip2Trip folder. It holds your keys and tokens, so never share it. Every setting is explained in
+Setup writes the file `.env` in the Clip2Trip folder. It holds your keys and tokens, so never share it. The settings are explained in
 [.env.example](../.env.example), and the ones for the AI model in [ai-providers.md](ai-providers.md#settings-in-env). Two you may want:
 
 - `CLIP2TRIP_OWNER_NAME=Robin` lets the bot introduce itself as "Robin's travel bot".

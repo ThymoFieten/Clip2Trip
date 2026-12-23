@@ -10,14 +10,14 @@ model in `npm run setup`, and can change it later with `npm run setup ai`. The m
 | **Your Claude plan** | the Claude desktop app and a paid Claude plan | nothing on top of the plan | the Claude desktop app | Anthropic |
 | **Your ChatGPT plan** (experimental) | a paid ChatGPT plan | nothing on top of the plan | your browser | OpenAI |
 | **An API key**: Gemini, OpenAI, Anthropic, OpenRouter, Groq, Together and others | a key from that provider | their prices; some have a free tier with limits | your browser | that provider |
-| **A model on your own computer**: Ollama, LM Studio, vLLM | a few GB of disk space, and preferably a good graphics card | free | your browser | nowhere, they stay on your computer |
+| **A model on your own computer**: Ollama, LM Studio, vLLM | a few GB of disk space, and preferably a good graphics card | free | your browser | to no AI company: your computer reads them |
 
 Some questions that help you choose:
 
 - **Do you already pay for Claude or ChatGPT?** Then you can use that plan.
 - **Should friends see the map from their own phone or computer?** That works with a Claude plan, where the map is a page on claude.ai that you
   can share. With the other options the map is on your computer, and on [your own phone](#the-map-on-your-phone).
-- **Should nothing leave your computer?** Use a model of your own.
+- **Don't want an AI company to see your reels?** Use a model on your own computer. (Place names are still [looked up online](#what-happens-with-your-data).)
 - **Not sure how well a model does?** [Try it](#trying-a-model) on ten sample reels first.
 
 "Your browser" means: run `npm start` and open the address it prints. The map works as long as that window stays open.
@@ -31,8 +31,9 @@ Some questions that help you choose:
   planning a trip it is up to about 11,000 characters.
 - **Room for the answer.** Up to about 5,000 characters. A limit of 1,000 tokens is too short for reels with many places.
 
-It doesn't need tools or web access. A model that is weaker at this gives you more reels under **Need a spot**, rather than wrong pins: the map
-checks that the words it quotes are really in the reel, and looks the place up on OpenStreetMap.
+It doesn't need tools or web access. The map checks every answer: it looks for the quoted words in the caption, the note and the voiceover, and
+looks the place up on OpenStreetMap. What fails goes to **Need a spot**. It can't check words that were only on screen, so there a model that
+reads images badly can still give a wrong pin.
 
 ## Trying a model
 
@@ -137,7 +138,10 @@ of the people on the trip and what you wrote about it. A key stays in `.env` on 
 | Gemini, paid | [no](https://aistudio.google.com/docs/terms) |
 | Groq | [reels are not kept by default](https://console.groq.com/docs/your-data) |
 | OpenRouter | [depends on the company behind the model](https://openrouter.ai/docs/guides/privacy/provider-logging); you can shut out those that train |
-| Your own computer | nothing leaves it |
+| Your own computer | the reels go to no AI company |
+
+**With every choice**, also a model of your own, place names go to OpenStreetMap search services and the points of a route to free route planners, to
+find the spot and the travel time. If you turned on [voiceover](local-app.md#voiceover), the sound of each reel goes to Groq.
 
 Google also asks for a *paid* key when you offer an app to other people in the EEA. Terms change, so read them yourself if this matters
 to you. And tell your friends which one you use, because it reads their reels too.

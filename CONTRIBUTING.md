@@ -46,7 +46,8 @@ npm test
 npm run test:e2e
 ```
 
-`test:e2e` clicks through the whole app in your own Chrome or Edge. None of them need a key, a bot or an account.
+`test:e2e` clicks through the whole app in your own Chrome or Edge. It needs internet, because the page loads its map library from a CDN. None of the
+tests need a key, a bot or an account.
 
 One file, or one test by (part of) its name:
 
@@ -55,7 +56,7 @@ node --import tsx --test test/merge.test.ts
 node --import tsx --test --test-name-pattern "contact sheets" test/try.test.ts
 ```
 
-Nothing real is called in the tests. These helpers in `test/helpers/` stand in for it:
+The tests call no real bot, AI model or place search. These helpers in `test/helpers/` stand in for them:
 
 | Helper | What it gives you |
 |---|---|

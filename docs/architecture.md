@@ -54,12 +54,13 @@ The map doesn't know the difference. On claude.ai the page gets an object `windo
    video is deleted right away. If there is no video, the cover picture and the caption are used.
 3. **The model reads it.** The map puts the frames together on a few larger images and asks which places are in the reel. For each place the model
    must say where it read the name, and quote it.
-4. **The map checks the quote.** Is it really in the caption, note or voiceover, and does it contain the place's name? ([evidence.js](../artifact/src/evidence.js))
+4. **The map checks the quote.** Is it really in the caption, note or voiceover, and does it contain the place's name? Words that were only
+   on screen can't be looked up, so there the map only checks that they contain the name. ([evidence.js](../artifact/src/evidence.js))
 5. **OpenStreetMap gives the spot.** The map looks the name up and picks the result that fits
    ([geomatch.js](../artifact/src/geomatch.js)). The model's own idea of the location is only a hint.
 6. **Pin or question.** With a checked quote and a match, the reel gets its pins. Otherwise it waits under **Need a spot**.
 
-So a wrong answer from the model usually ends as a question, and not as a wrong pin.
+So a name the model made up normally ends as a question, and not as a pin. The weak spot is text on screen, where the map has to take the model's word.
 
 ## Planning
 
