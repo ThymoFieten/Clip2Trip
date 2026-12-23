@@ -9,6 +9,7 @@ import { signedIn, signIn, USAGE_URL } from './chatgpt-auth.js';
 import { createProvider, probe, type ProbeResult } from './index.js';
 import { guessVision, isLocalUrl, type LlmConfig, PROVIDERS, readLlmConfig } from './config.js';
 import { getJson, trimSlash } from './http.js';
+import { findModel, kindOf, type Listed, type ListedModel, listedProvider, listModels, newerModel, newestModels, PRICES, suggestModel } from './models.js';
 import { ollamaModels } from './ollama.js';
 import type { ProviderId } from './types.js';
 import { errText } from '../local/util.js';
@@ -98,6 +99,46 @@ export function pickPlanModels(models: PlanModel[]): { model: string; quick: str
   return { model, quick: models.find((m) => /luna|mini|nano/i.test(m.id))?.id ?? model };
 }
 
+/**
+ * Which model, from the provider's own list of today: the suggestion first, then the newest of each kind. Answers with
+ * a number, a name, or Enter for the suggestion. Indented deeper than the first list, which scripts/try.ts renumbers.
+ */
+async function askModel(io: AiSetupIo, p: Listed, list: ListedModel[], suggest: string, quick?: string): Promise<string> {
+  const ids = [suggest, ...newestModels(p, list).map((m) => m.id).filter((id) => id !== findModel(list, suggest)?.id)];
+  io.say('Models you can use now:');
+  ids.forEach((id, i) => io.say(`    ${i + 1}. ${id}${i ? '' : `   (suggested${quick && quick !== suggest ? `, with ${quick} for the first read of each reel` : ''})`}`));
+  io.say(`    ${ids.length + 1}. Show all`);
+  io.say(`A bigger or newer model can cost more: ${PRICES[p]}`);
+  for (let i = 0; i < TRIES; i++) {
+    const a = await io.ask('        Model (Enter = 1; a number or a name): ');
+    if (!a) return suggest;
+    if (a === String(ids.length + 1)) io.say(`All models: ${list.map((m) => m.id).join(', ')}`);
+    else if (!/^\d+$/.test(a)) return a;
+    else if (ids[Number(a) - 1]) return ids[Number(a) - 1]!;
+    else io.say(`There is no ${a} in the list.`);
+  }
+  io.say(`Using ${suggest}.`);
+  return suggest;
+}
+
+/** What the provider's list says about the saved models: gone, going away, or a newer one. Silent when it can't tell. */
+async function modelNews(io: AiSetupIo, c: LlmConfig, failed: string[]): Promise<void> {
+  const p = listedProvider(c), list = p && (await listModels(c, io.fetch));
+  if (!p || !list) return;
+  let news = false, newer = false;
+  for (const id of new Set([c.models.default, c.models.quick])) {
+    const m = findModel(list, id), next = newerModel(p, list, id);
+    // Not in the list is no proof by itself (another name for the same model): only when it does not answer either.
+    if (!m && failed.includes(id)) io.say(`${id} is not in ${PROVIDERS[p].label}'s list any more${next ? `; ${next} is its successor` : ''}.`);
+    else if (m?.ends !== undefined) io.say(`${id} is going away${m.ends ? ` on ${m.ends}` : ''}${next ? `; ${next} is its successor` : ''}.`);
+    else if (next) (newer = true), io.say(`There is a newer model than ${id}: ${next}.`);
+    else continue;
+    news = true;
+  }
+  if (newer) io.say(`You can keep yours. A newer one can cost more: ${PRICES[p]}`);
+  if (news && io.check) io.say('To choose another model: npm run setup ai');
+}
+
 /** ChatGPT: sign in (or keep the saved sign-in) and list the account's models. null = not finished (TODO printed). */
 async function chatgptAccount(io: AiSetupIo): Promise<PlanModel[] | null> {
   const auth = { fetch: io.fetch };
@@ -174,6 +215,7 @@ export async function aiStep(io: AiSetupIo, only?: ProviderId, change = false): 
       if (r.ok) io.ok(`${PROVIDERS[cfg.provider].label}: ${probeLine(r)}`);
       else io.todo(`${PROVIDERS[cfg.provider].label} (${cfg.models.quick}) does not answer: ${r.error}`);
       if (big && !big.ok) io.say(`The bigger model ${cfg.models.default} does not answer: ${big.error}`);
+      await modelNews(io, cfg, [...(r.code === 'provider_config' ? [cfg.models.quick] : []), ...(big?.code === 'provider_config' ? [cfg.models.default] : [])]);
       if (io.check) return { done: r.ok, provider: cfg.provider };
       if (r.ok) return (howToChange(), { done: true, provider: cfg.provider });
       if (r.code === 'rate_limited' || r.code === 'quota_exhausted') return (io.say('Its limit is reached for now; that passes by itself.'), howToChange(), { done: true, provider: cfg.provider });
@@ -239,8 +281,16 @@ async function configure(io: AiSetupIo, choice: { id: Exclude<ProviderId, 'claud
     suggest = pick.model;
     quick = pick.quick === pick.model ? undefined : pick.quick;
   }
-  const preferred = choice.id === 'chatgpt' ? suggest : preset.model; // the one the quick model belongs to
-  try {
+  // Gemini, Anthropic and OpenAI: what they have today. null = no list, then the names of config.ts.
+  const from = { provider: choice.id, baseUrl: base, apiKey: key };
+  const listed = listedProvider(from), list = listed && (await listModels(from, io.fetch));
+  if (listed && list) {
+    suggest = suggestModel(listed, list, preset.model);
+    // Gone, with no newer one of its kind: the main model reads everything, not some other model that may cost more.
+    if (quick && !findModel(list, quick)) quick = newerModel(listed, list, quick) ?? suggest;
+  }
+  const preferred = choice.id === 'chatgpt' || list ? suggest : preset.model; // the one the quick model belongs to
+  if (!list) try {
     if (choice.id === 'ollama') {
       const have = await ollamaModels(base, io.fetch);
       const vision = OLLAMA_SUGGEST.find((m) => have.includes(m) || have.includes(m + ':latest'));
@@ -265,8 +315,14 @@ async function configure(io: AiSetupIo, choice: { id: Exclude<ProviderId, 'claud
   } catch (e) {
     if (choice.id === 'ollama') io.say(`Ollama does not answer at ${base}. Install it from ollama.com and start it, then pull a model (ollama pull ${OLLAMA_SUGGEST[0]}).`);
   }
-  values.LLM_MODEL = (only ? '' : await io.ask(`        Model (Enter = ${suggest}${quick ? `, with ${quick} for the first read of each reel` : ''}): `)) || suggest;
-  values.LLM_MODEL_QUICK = quick && values.LLM_MODEL === preferred ? quick : '';
+  if (only) values.LLM_MODEL = suggest;
+  else if (listed && list) values.LLM_MODEL = await askModel(io, listed, list, suggest, quick);
+  else values.LLM_MODEL = (await io.ask(`        Model (Enter = ${suggest}${quick ? `, with ${quick} for the first read of each reel` : ''}): `)) || suggest;
+  // A newer model of the suggested kind keeps the small one for the first read: without it every reel costs more.
+  const kind = (id: string) => listed && kindOf(listed, id)?.kind;
+  const withQuick = !!quick && (values.LLM_MODEL === preferred || (!!list && quick !== preferred && !!kind(preferred) && kind(values.LLM_MODEL) === kind(preferred)));
+  values.LLM_MODEL_QUICK = withQuick ? quick! : '';
+  if (withQuick && values.LLM_MODEL !== preferred && quick !== preferred) io.say(`With ${quick} for the first read of each reel.`);
 
   io.say('Testing with a tiny image…');
   const test = readLlmConfig({ ...io.env, ...values, LLM_VISION: 'auto' });
@@ -280,7 +336,7 @@ async function configure(io: AiSetupIo, choice: { id: Exclude<ProviderId, 'claud
       values.LLM_MODEL_QUICK = '';
     } else if (big.ok && !first.ok) {
       io.say(`${test.models.quick} does not answer (${first.error}). Using ${test.models.default} for everything.`);
-      values.LLM_MODEL_QUICK = '';
+      values.LLM_MODEL_QUICK = test.models.default; // not empty: that means the default's own quick model (config.ts)
       r = big;
     }
   }

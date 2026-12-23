@@ -1612,7 +1612,7 @@ function sampleCopy(code) {
       return `${aiName()}'s quota is used up. The reels stay in the queue; a daily quota comes back ` + (state.sample && state.sample.provider && state.sample.provider.id === "gemini" ? "at midnight Pacific time (9:00 in Amsterdam)." : "once a day.");
     case "provider_auth": if (onChatgptPlan()) return "ChatGPT did not accept the sign-in. Run npm run chatgpt-login, then restart the map.";
       return `${aiName()} refused the key (LLM_API_KEY in .env). A new key can take a minute to start working. Still refused? Enter it again and restart the map.`;
-    case "provider_config": return "The AI model was not found (LLM_MODEL / LLM_BASE_URL in .env, or not pulled in Ollama). Fix it with npm run setup, then retry.";
+    case "provider_config": return "The AI model no longer exists, or its name or address is wrong. Run npm run setup ai to choose another one, then restart the map. With Ollama, the model may still have to be downloaded.";
     case "request_too_large": return `This is more than ${aiName()} accepts in one request. A bigger plan or another model can take it.`;
     case "timeout": return "The AI model took too long (LLM_TIMEOUT_S in .env). The current reel went back to the queue.";
     default: return `${aiName()} could not answer (` + (code || "error") + ").";
@@ -4999,7 +4999,7 @@ function draftCopy(e) {
   const code = e && e.code;
   if (code === "invalid_json") return `${aiName()}'s answer wasn't a day plan. Try again.`;
   if (code === "cut_off") return `${aiName()}'s answer was cut off before the end. Ask for a shorter day` + (state.sample && state.sample.provider ? ", or raise LLM_MAX_TOKENS in .env." : ".");
-  if (code === "quota_exhausted" || code === "no_key" || code === "plan_unavailable" || code === "provider_auth") return sampleCopy(code).replace("The reels stay in the queue; a", "Everything you saved stays; a");
+  if (code === "quota_exhausted" || code === "no_key" || code === "plan_unavailable" || code === "provider_auth" || code === "provider_config") return sampleCopy(code).replace("The reels stay in the queue; a", "Everything you saved stays; a");
   if (code === "rate_limited" && state.sample && state.sample.provider) return `${aiName()} is at its limit per minute. Everything you saved stays; try again in a minute.`;
   if (code === "rate_limited") return "Your Claude plan's usage limit is reached. Everything you saved stays; keep planning by hand, or try again later.";
   if (code === "cancelled") return "Stopped.";
@@ -6149,7 +6149,7 @@ function upNext(plan) {
     h("span", { class: "k" }, h("b", { text: `${aiName()} is building the days · ${b.done} of ${b.total}` }), h("small", { text: b.current ? `Now day ${b.current}; each day saves as it comes.` : "First sharing out the places over the days…" })),
     btn("Stop", false, () => b.ctl && b.ctl.abort()));
   if (b && b.status === "limit") return card("warn", "warn", `${aiName()} stopped building the days`, (b.error && (b.error.code === "rate_limited" || b.error.code === "quota_exhausted") ? "Usage limit reached. " : b.error && b.error.code === "timeout" ? "It took too long to answer. "
-    : b.error && b.error.code === "provider_config" ? "The model was not found: check it with npm run setup. " : b.error && b.error.code === "session_expired" ? "This page's session ended: reload it. " : `${aiName()} isn't available here. `) + `${b.done} built and saved; the rest stay open.`);
+    : b.error && b.error.code === "provider_config" ? "The AI model no longer exists, or its name is wrong: choose another one with npm run setup ai, then restart the map. " : b.error && b.error.code === "session_expired" ? "This page's session ended: reload it. " : `${aiName()} isn't available here. `) + `${b.done} built and saved; the rest stay open.`);
   if (b && b.status === "done" && (b.warned.length || b.left.length)) {
     const days = b.warned.filter((n) => plan.days.some((d) => d.day_no === n));
     return card("warn", "warn", days.length ? `Check day ${days.join(", ")}` : "Some musts are on no day",
