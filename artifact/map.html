@@ -6572,7 +6572,7 @@ function renderDraftBox(body, plan, day, v) {
     }
     if (d && d.error) body.append(h("p", { class: "help warn", text: d.error.code === "plain" ? d.error.message : draftCopy(d.error) }));
     body.append(emptyState("spark", `Plan day ${n} with ${aiName()}`, "From your saved places; you check it before anything is saved."),
-      composer("Wishes for this day", "Anything to include? (optional)", d ? "Try again" : [icon("spark"), "Draft"], (ask) => draftDay(n, ask, false), true));
+      composer("Wishes for this day", "Anything to include? (optional)", d ? "Try again" : [icon("spark"), "Draft"], (ask) => draftDay(n, ask || (d && d.asks), false), true));
     return false;
   }
   if (d.status === "thinking") {
