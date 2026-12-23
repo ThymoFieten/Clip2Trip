@@ -3,13 +3,14 @@
  *   npm run ig-login            asks for the extended token of your Meta app (docs/meta-setup.md, step 4)
  * With a Meta app from before 2026 (IG_APP_ID, IG_APP_SECRET and IG_REDIRECT_URI in .env):
  *   npm run ig-login            prints a login link; paste back the address you land on
- *   npm run ig-login -- --refresh   extend the saved token by another 60 days, no login
+ *   npm run ig-login refresh    extend the saved token by another 60 days, no login
  */
 import { useRepoRoot } from '../lib/local/app.js';
 import { isPageToken } from '../lib/local/instagram.js';
 import { askPageLogin, pageEnv } from '../lib/local/page-login.js';
 import { createPrompter } from '../lib/local/prompt.js';
 import { interactiveLogin, refreshToken, saveEnv, saveToken } from '../lib/local/token.js';
+import { commandWords } from '../lib/local/words.js';
 import { errText } from '../lib/local/util.js';
 
 useRepoRoot(); // .env of the repo, wherever this is run from (the MCP server reads that one too)
@@ -22,8 +23,8 @@ function fail(text: string): never {
 async function main(): Promise<void> {
   const cur = process.env.IG_ACCESS_TOKEN?.trim();
   const page = cur ? isPageToken(cur) : !process.env.IG_APP_ID?.trim();
-  if (process.argv.includes('--refresh')) {
-    if (!cur) fail('No IG_ACCESS_TOKEN in .env yet. Run without --refresh first.');
+  if (commandWords().has('refresh')) {
+    if (!cur) fail('No IG_ACCESS_TOKEN in .env yet. Run npm run ig-login first.');
     if (page) fail('This login cannot be extended by itself. Run `npm run ig-login` and paste a new token (docs/meta-setup.md, step 4).');
     const t = await refreshToken(cur);
     saveToken(t);

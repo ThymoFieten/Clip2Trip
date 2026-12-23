@@ -2,8 +2,8 @@
  * Backups of the local store: every row except video frames as one gzipped JSON file (export.ts), in
  * data/backups (CLIP2TRIP_BACKUPS overrides): people, reels, pins, and the copy of the trip plans. Around 0.1 MB,
  * and it syncs safely through OneDrive/Dropbox, unlike the live database folder. Backups from before 2026-12-20 are
- * a dump of the whole folder (.tar.gz, ~16-39 MB); they can still be put back. The MCP server makes one a day on its own; `npm run reels -- backup` makes one
- * now and `npm run reels -- restore <file>` puts one back (the current folder is kept next to it).
+ * a dump of the whole folder (.tar.gz, ~16-39 MB); they can still be put back. The MCP server makes one a day on its own; `npm run reels backup` makes one
+ * now and `npm run reels restore <file>` puts one back (the current folder is kept next to it).
  */
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
