@@ -1,13 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as rules from '../artifact/src/merge.js';
-import { slice } from './helpers/map-page.js';
+import { loadSrc } from '../artifact/tools/load-src.mjs';
 
-// One pin per place on every view (artifact/map.html, "Place merge").
+// One pin per place on every view (artifact/src/merge.js and store/merged-places.js).
 interface MergePin { id: string; userId: string; reelId?: string | null; name: string; category: string | null; lat: number; lng: number; confidence: number; hint: boolean; approx?: boolean }
-const load = (state: any) => new Function('state', 'const isHint = (p) => !!p.hint; const isApprox = (p) => p.geo_source === "claude";' +
-  'const curTrip = () => state.trips.find((t) => t.id === state.trip) || null;' + slice('// ---------- Place merge', '// ---------- Claude (sample)') +
-  '; return { viewGroups, leadOf, placeOf };')(state);
+const load = (state: any) => loadSrc(['merge.js', 'store/merged-places.js'], { state, isHint: (p: any) => !!p.hint, isApprox: (p: any) => p.geo_source === 'claude',
+  curTrip: () => state.trips.find((t: any) => t.id === state.trip) || null });
 const { nameKey, mergePins } = rules as any;
 
 const pin = (o: Partial<MergePin> & { id: string; userId: string }): MergePin => ({

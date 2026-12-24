@@ -4,7 +4,7 @@ import { addPlace, saveDay, saveStops, saveTrip, saveWish } from './helpers/plan
 import { memStore } from './helpers/mem-store.js';
 import { seededPage } from './helpers/map-page.js';
 
-// The Plan tab's route board (artifact/map.html "Route board"): stops with nights steppers on a working copy, legs
+// The Plan tab's route board (artifact/src/plan/route-edit.js): stops with nights steppers on a working copy, legs
 // (stored while their ends stay, else estimated), one save into the trip document, and Claude's route with up to
 // two alternatives. Claude and the computer's travel_time are faked here.
 async function setup() {

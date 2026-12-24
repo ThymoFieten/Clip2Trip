@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { slice } from './helpers/map-page.js';
+import { loadSrc } from '../artifact/tools/load-src.mjs';
 
 // Small pieces of the map page that run on their own. What the screens look like and do is tested by clicking
 // through them: test/e2e.
@@ -25,10 +25,11 @@ test('search: name matches first, then region/country, one row per place; matche
     { id: 'h', user_id: 2, place_name: 'Beach guess', country: 'NZ', category: 'beach', hint: true },
   ];
   const state: any = { q: 'beach', country: null, person: 1, pins, filt: { cats: new Set() } };
-  const { listPins, otherMatches } = new Function('state', 'fold', 'visiblePins', 'leadOf', 'countryName', 'CAT_LABEL', 'CATS', 'curTrip', 'loadList', 'isHint',
-    slice('function listPins()', 'function renderList()') + '; return { listPins, otherMatches };')(
-    state, (s: string) => String(s ?? '').toLowerCase(), () => pins.filter((p) => p.user_id === state.person), (id: string) => (id === 'a2' ? 'a' : id), () => 'New Zealand',
-    { beach: 'Beach', food: 'Food', hike: 'Hike', viewpoint: 'Viewpoint' }, ['hike', 'viewpoint', 'beach', 'food'], () => null, () => new Map(pins.map((p) => [p.id, {}])), (p: any) => !!p.hint);
+  const { listPins, otherMatches } = loadSrc(['screens/place-list.js'], {
+    state, fold: (s: string) => String(s ?? '').toLowerCase(), visiblePins: () => pins.filter((p) => p.user_id === state.person), leadOf: (id: string) => (id === 'a2' ? 'a' : id),
+    countryName: () => 'New Zealand', CAT_LABEL: { beach: 'Beach', food: 'Food', hike: 'Hike', viewpoint: 'Viewpoint' }, CATS: ['hike', 'viewpoint', 'beach', 'food'],
+    curTrip: () => null, loadList: () => new Map(pins.map((p) => [p.id, {}])), isHint: (p: any) => !!p.hint,
+  });
   const ids = (l: any[]) => l.map((p) => p.id);
   assert.deepEqual(ids(listPins()), ['b', 'd', 'a']);
   assert.deepEqual(ids(otherMatches()), ['o'], 'same-name places and unconfirmed guesses stay out');
@@ -39,10 +40,15 @@ test('search: name matches first, then region/country, one row per place; matche
 });
 
 test('a server older than the page (no load_map / save_changes) gets a clear message; failed calls are noted', async () => {
-  const pageWith = (message: string) => new Function('state',
-    'const window = {}; const SERVER = "host:clip2trip"; const sleep = async () => {}; const queuePinCopy = () => {}; const str = (v) => (v == null ? null : String(v)); const noted = []; const noteProblem = (where, e) => noted.push([where, e && e.code]); const outboxTake = () => [], outboxReturn = () => {}, outboxSent = () => {};' +
-    slice('function toolValue(p', 'function renderUpdate') + slice("// The server's tools for the map's data", 'async function loadData') +
-    '; return { loadRows, write, noted };')({ mode: 'sql', mcp: { callTool: async () => { throw { code: 'tool_error', message }; } } });
+  const pageWith = (message: string) => {
+    const noted: unknown[][] = [];
+    const { loadRows, write } = loadSrc(['base/constants.js', 'base/values.js', 'store/server.js', 'screens/update.js'], {
+      state: { mode: 'sql', mcp: { callTool: async () => { throw { code: 'tool_error', message }; } } },
+      window: {}, addEventListener: () => {}, $: () => ({ addEventListener() {} }), sleep: async () => {}, queuePinCopy: () => {},
+      noteProblem: (where: string, e: any) => noted.push([where, e && e.code]), outboxTake: () => [], outboxReturn: () => {}, outboxSent: () => {},
+    });
+    return { loadRows, write, noted };
+  };
   const old = pageWith('Tool load_map not found');
   await assert.rejects(old.loadRows(), (e: any) => e.code === 'old_server');
   await assert.rejects(old.write([{ type: 'release_claims', page: 'abcd1234' }]), (e: any) => e.code === 'old_server');
@@ -51,10 +57,9 @@ test('a server older than the page (no load_map / save_changes) gets a clear mes
 });
 
 test('booking note: "Booked" once, not "Book ahead: Booked: …"', () => {
-  const code = slice('const bookFold', '\n};') + '\n};';
   const h = (_t: string, a: any) => ({ pill: a.text });
   const foldBox = (_k: string, sum: string) => ({ sum });
-  const bookFold = new Function('h', 'foldBox', code + '; return bookFold;')(h, foldBox);
+  const { bookFold } = loadSrc(['plan/day.js'], { h, foldBox });
   assert.deepEqual(bookFold('Booked: pick-up 08:00', false), { sum: 'Booked: pick-up 08:00' });
   assert.deepEqual(bookFold('pick-up 08:00', true), { sum: 'Booked: pick-up 08:00' });
   assert.deepEqual(bookFold('Ferry fills up in summer', false), { sum: 'Book ahead: Ferry fills up in summer' });
@@ -62,12 +67,12 @@ test('booking note: "Booked" once, not "Book ahead: Booked: …"', () => {
 });
 
 test('picking a person after a trip stops following the trip plan', () => {
-  const code = slice('function choosePerson(id)', '// Pick a trip');
   const calls: string[] = [];
   const state: any = { trip: 't1', person: null, panel: null, plan: { x: 1 }, planError: 'e', country: 'NZ' };
-  const fn = new Function('state', 'LS_TRIP', 'lsSet', 'savePerson', 'watchDays', 'closePanel', 'renderAll', 'visiblePins', 'setCountry', 'topCountry',
-    code + '; return choosePerson;')(state, 'k', () => {}, () => calls.push('save'), () => calls.push('watch'), () => {}, () => calls.push('render'),
-    () => [{ country: 'NZ' }], () => calls.push('country'), () => 'NZ');
+  const { choosePerson: fn } = loadSrc(['screens/top-bar.js'], {
+    state, LS_TRIP: 'k', lsSet: () => {}, savePerson: () => calls.push('save'), watchDays: () => calls.push('watch'), closePanel: () => {}, renderAll: () => calls.push('render'),
+    visiblePins: () => [{ country: 'NZ' }], setCountry: () => calls.push('country'), topCountry: () => 'NZ',
+  });
   fn('u2');
   assert.deepEqual([state.trip, state.person, state.plan, state.planError], [null, 'u2', null, null]);
   assert.deepEqual(calls, ['save', 'watch', 'render']);
@@ -77,10 +82,9 @@ test('picking a person after a trip stops following the trip plan', () => {
 });
 
 test('plan tab: trip dates in one line, and how high the phone sheet opens per screen', () => {
-  const fmtRange = new Function('fmtDay', slice('// "1–8 Nov"', 'function renderPlanDays') + '; return fmtRange;')((d: string) => d);
+  const { fmtRange, planSheet } = loadSrc(['plan-screens/overview.js'], { fmtDay: (d: string) => d });
   assert.equal(fmtRange('2026-11-01', '2026-11-08'), '1–8 Nov');
   assert.equal(fmtRange('2026-10-29', '2026-12-03'), '29 Oct – 3 Dec');
   assert.equal(fmtRange('2026-12-30', '2027-01-04'), '30 Dec 2026 – 4 Jan 2027');
-  const planSheet = new Function(slice('function planSheet', '\nfunction renderPlan()') + '; return planSheet;')();
   assert.deepEqual([{ view: 'days', day: null }, { view: 'days', day: 3 }, { view: 'route', day: null }].map(planSheet), ['peek', 'half', 'full']);
 });

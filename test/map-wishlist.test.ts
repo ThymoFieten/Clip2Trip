@@ -4,7 +4,7 @@ import { addPlace, saveTrip, saveWish } from './helpers/plan-fixture.js';
 import { memStore } from './helpers/mem-store.js';
 import { seededPage } from './helpers/map-page.js';
 
-// The Plan tab's wishlist (artifact/map.html "Wishlist triage"): the trip's places in ~35 km areas, Claude's
+// The Plan tab's wishlist (artifact/src/plan/wishlist.js): the trip's places in ~35 km areas, Claude's
 // verdicts per area (faked here), the planner's picks on a working copy, and one trip write per area.
 async function setup() {
   const s = await memStore();

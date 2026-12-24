@@ -4,7 +4,7 @@ import { addPlace, saveDay, saveStops, saveTrip, saveWish } from './helpers/plan
 import { memStore } from './helpers/mem-store.js';
 import { seededPage } from './helpers/map-page.js';
 
-// The Plan tab's day builder (artifact/map.html): Claude drafts a day with page tools, the page checks the answer
+// The Plan tab's day builder (artifact/src/plan/day-draft.js): Claude drafts a day with page tools, the page checks the answer
 // (the chat's save_day checks + checkDay), Accept writes the day into the map's storage. Claude is faked here.
 async function setup() {
   const s = await memStore();
