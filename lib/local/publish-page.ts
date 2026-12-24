@@ -14,7 +14,7 @@ const HEAD =
   '<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}' +
   'html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}' +
   'img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>\n' +
-  '<!-- Built from artifact/map.html in github.com/ThymoFieten/clip2trip (npm run prepare-map): change it there, not here. -->\n';
+  '<!-- Built from artifact/src in github.com/ThymoFieten/clip2trip (npm run prepare-map): change it there, not here. -->\n';
 
 /** Lines stay under about this many characters, so tools that cut long lines still show all of the page. */
 const LINE = 500;
