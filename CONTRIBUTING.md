@@ -23,8 +23,10 @@ Read [docs/architecture.md](docs/architecture.md) first: it is one page, with a 
 
 | You want to change | Start in |
 |---|---|
-| how the map looks or works, or a question to the AI model | `artifact/map.html` |
-| when a place counts as proven, or a day as possible | `artifact/src/` |
+| how the map looks | `artifact/src/css/` |
+| how the map works | `artifact/src/screens/`, `map/`, `plan/` and `plan-screens/` |
+| a question to the AI model | `artifact/src/reels/prompt.js`; for trips `day-draft.js`, `route-draft.js`, `wishlist.js` and `build-days.js` in `plan/` |
+| when a place counts as proven, or a day as possible | `artifact/src/evidence.js`, `geomatch.js` and `daycheck.js` |
 | what happens with a message to the bot | `lib/local/channels/channel.ts` |
 | how a video is downloaded | `lib/local/media.ts` |
 | what the map can read or save | `lib/local/map-api.ts` |
@@ -33,8 +35,10 @@ Read [docs/architecture.md](docs/architecture.md) first: it is one page, with a 
 
 Good to know:
 
-- `artifact/map.html` holds a copy of the files in `artifact/src/`. Change them in `artifact/src/`, then run `npm run build-page`.
-- Some tests cut pieces out of `map.html` by its comment lines. If a test says `block "…" not found`, you changed such a line.
+- **Never edit `artifact/map.html` itself.** It is built from `artifact/src/`: change a file there, run `npm run build-page`, and commit both. A
+  test fails when you forget. A new file also needs an `@include` line in `artifact/src/page.html`.
+- In the built page all scripts share one scope, in the order of `page.html`. The build removes the `import` lines and `export`, but write
+  them anyway: `npm run lint` fails on a name that isn't imported.
 - **A new channel** (another app people can send from) is one file in `lib/local/channels/` that fetches messages and sends a
   reply, plus a line in `index.ts`. The rules about people and notes work by themselves.
 
@@ -64,8 +68,10 @@ The tests call no real bot, AI model or place search. These helpers in `test/hel
 | `fake-telegram.ts` | a Telegram in memory: put messages in, see what the bot answers |
 | `fake-llm.ts` | an AI model on your own computer that answers what you tell it to, and remembers what it was asked |
 | `mem-store.ts` | an empty database for each test |
-| `map-page.ts` | the map's own code, without a browser |
+| `map-page.ts` | the map's planner, without a browser, with a trip in it |
 | `tmp.ts` | a temporary folder that is cleaned up afterwards |
+
+To test another part of the map, `loadSrc` in `artifact/tools/load-src.mjs` loads the source files you name, with stand-ins for the rest.
 
 For the browser tests, `test/e2e/world.ts` puts these together into a complete app with a fake internet. To watch the browser, set
 `HEADED=1`. For a picture of a step that fails, set `E2E_SHOTS` to a folder.

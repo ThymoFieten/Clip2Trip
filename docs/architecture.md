@@ -27,7 +27,7 @@ Three parts matter most:
 - **The server** ([lib/local](../lib/local)) runs on your computer. It fetches messages, downloads each video, takes still frames from it and
   stores everything. It makes no decisions about places.
 - **The map** ([artifact/map.html](../artifact/map.html)) is one web page. It writes the questions for the AI model, checks the answers and draws the
-  result. The trip planner is in it too.
+  result. The trip planner is in it too. It is written as small files in [artifact/src](../artifact/src); `npm run build-page` puts them together.
 - **The AI model** only reads and suggests. It can't change anything itself.
 
 There is no server on the internet to run or pay for.
@@ -89,11 +89,28 @@ A Claude plan doesn't go through here, because the page asks claude.ai directly.
 
 | Folder | What is in it |
 |---|---|
-| [artifact/](../artifact) | the map, its rules (`src/`), the demo page and the build tools |
+| [artifact/](../artifact) | the map as one file (`map.html`, built), the demo page and the build tools |
+| [artifact/src/](../artifact/src) | the map's source, see below |
 | [lib/local/](../lib/local) | the server: channels, downloads, database, backups, lookups |
 | [lib/llm/](../lib/llm) | the AI providers, and the tools to try a model |
 | [lib/web/](../lib/web) | the web server of `npm start`, and phone access |
 | [scripts/](../scripts) | one file per `npm run` command |
 | [test/](../test) | the tests; `test/e2e/` clicks through the app in a real browser |
+
+The map's source, `artifact/src/`. Edit it there and run `npm run build-page`, never `map.html` itself:
+
+| Where | What is in it |
+|---|---|
+| `page.html` | the HTML, and the list of all other files in their order |
+| `css/` | the styles |
+| `merge.js`, `geomatch.js`, `evidence.js`, `daycheck.js` | the rules: what is one place, which spot is it, is the quote real, does a day fit |
+| `base/` | map data, constants, countries, the shared `state`, small helpers |
+| `store/` | calls to the server, loading and saving |
+| `reels/` | reading a reel: the question, the answer and its checks |
+| `map/` | the street map, and the pins and routes on it |
+| `screens/` | the bar, menus, list, place card, inbox and settings |
+| `plan/`, `plan-screens/` | the trip planner, and what it shows |
+| `phone/` | the copies of pins and map that a phone reads |
+| `boot.js` | starts it all |
 
 Want to change something? Go on with [CONTRIBUTING.md](../CONTRIBUTING.md).
