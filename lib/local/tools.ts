@@ -159,7 +159,7 @@ export function createClip2Trip(o: Clip2TripOptions): Clip2Trip {
     answer(async ({ plans, results }) => {
       if (plans?.length) await shared.use((s) => saveChanges(s, [{ type: 'keep_plans', plans }]));
       // The desktop app runs a tool that changes data only right after a click; reading takes minutes, so the map keeps
-      // what it read in its own storage and sends it with the next Update (artifact/map.html, outbox).
+      // what it read in its own storage and sends it with the next Update (artifact/src/store/outbox.js).
       let resultsSaved: boolean | undefined;
       if (results?.length) {
         const ok = results.every((c) => !!c && typeof c === 'object' && ['place_reel', 'reel_status'].includes(String((c as { type?: unknown }).type)));

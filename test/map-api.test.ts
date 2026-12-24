@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import { loadMap, loadPlanCopy, reelFrames, saveChanges } from '../lib/local/map-api.js';
 import type { Store } from '../lib/local/store.js';
 import { memStore } from './helpers/mem-store.js';
-import { BASE, slice } from './helpers/map-page.js';
+import { loadSrc } from '../artifact/tools/load-src.mjs';
+import { BASICS, CLAUDE } from './helpers/map-page.js';
 
 // The map's fixed operations (lib/local/map-api.ts).
 async function reel(s: Store, status = 'new', frames = 3): Promise<string> {
@@ -141,18 +142,16 @@ test('loadMap: the newest 500 reels plus older ones with a pin; posts say whethe
   assert.deepEqual([m.pins[0]!.evidence, typeof m.pins[0]!.lat], ['caption', 'number']);
 });
 
-// The page's side of two writes (artifact/map.html).
-const pageCode = (s: Store, state: any, body: string, out: string) => new Function('state', 'write',
-  BASE +
-  'const EVIDENCE = ["tag", "caption", "note", "voiceover", "on_screen", "visual"]; const uuid4 = () => crypto.randomUUID();' +
-  'const normPin = (p) => p; const loadData = async () => {};' +
-  'const reelById = () => null; const pinsForReel = (id) => state.pins.filter((p) => p.reel_id === id);' +
-  body + `; return ${out};`)(state, (c: any) => saveChanges(s, c));
+// The page's side of two writes (artifact/src/store/pin-changes.js).
+const pageWith = (s: Store, state: any, files: string[]) => loadSrc([...BASICS, ...files], {
+  ...CLAUDE, state, write: (c: any) => saveChanges(s, c), uuid4: randomUUID, EVIDENCE: ['tag', 'caption', 'note', 'voiceover', 'on_screen', 'visual'],
+  normPin: (p: any) => p, loadData: async () => {}, reelById: () => null, pinsForReel: (id: string) => state.pins.filter((p: any) => p.reel_id === id),
+});
 
 test('the page: a reel read again keeps the pin ids of places that stay, so plans keep pointing at them', async () => {
   const s = await memStore();
   const r = await reel(s), state: any = { mode: 'sql', reels: [], pins: [], frames: new Map(), evidenceCols: true };
-  const save = pageCode(s, state, slice('// ---------- Writes', '// Trips: a trip follows') + slice('function nameKey', 'function distanceKm') + slice('// Frames only exist so Claude', '// The answer as JSON'), 'opInsertPins');
+  const save = pageWith(s, state, ['store/outbox.js', 'store/pin-changes.js', 'merge.js', 'reels/media.js']).opInsertPins;
   const cove = { place_name: 'Cathedral Cove', lat: -36.83, lng: 175.79, category: 'beach', country: 'NZ' };
   const [first] = await save({ id: r }, [cove], 'placed', null);
   state.pins = [{ ...first, reel_id: r }];
@@ -165,7 +164,7 @@ test('the page: a reel read again keeps the pin ids of places that stay, so plan
 test('the page: "Tell Claude where" downloads a reel without frames again, else it only waits to be read', async () => {
   const s = await memStore();
   const a = await reel(s, 'unplaced', 0), b = await reel(s, 'unplaced');
-  const tell = pageCode(s, { mode: 'sql', pins: [] }, slice('// A reel without frames (brought back', 'function startPlacing'), 'opTellWhere');
+  const tell = pageWith(s, { mode: 'sql', pins: [] }, ['screens/place-by-hand.js']).opTellWhere;
   const row = (id: string, has_frames: boolean) => ({ id, kind: 'ig_reel', permalink: 'https://www.instagram.com/reel/AAAAAA/', note: null, has_frames });
   assert.equal(await tell(row(a, false), 'Queenstown'), true);
   assert.equal(await tell(row(b, true), 'Wanaka'), false);
@@ -182,11 +181,10 @@ test('moving a place moves all its pins in one write; editing can change all of 
   }
   const state: any = { mode: 'sql', reels: [], pins: ids.map((id) => ({ id, country: 'NZ', category: 'beach', place_name: 'Cathedral Cove' })), frames: new Map() };
   const writes: string[] = [];
-  const code = BASE + 'const COUNTRIES = { NZ: {} };' +
-    'const countryAt = () => "NZ"; const reelById = () => null; const forgetFrames = () => {};' +
-    slice('// Moves every pin of a merged place', 'async function opAcceptHint') +
-    slice('async function opEditPin', '// People: someone who DMed') + '; return { opMovePins, opEditPin };';
-  const op = new Function('state', 'write', code)(state, (c: any) => { writes.push(c); return saveChanges(s, c); });
+  const op = loadSrc([...BASICS, 'store/pin-changes.js'], {
+    state, write: (c: any) => { writes.push(c); return saveChanges(s, c); },
+    COUNTRIES: { NZ: {} }, countryAt: () => 'NZ', reelById: () => null, forgetFrames: () => {},
+  });
   await op.opMovePins(state.pins, -36.83, 175.79);
   assert.equal(writes.length, 1);
   const rows = await s.execute(`select lat, lng, geo_source from pins order by id`);

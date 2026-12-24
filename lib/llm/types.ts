@@ -1,6 +1,6 @@
 /**
  * The AI layer: one small interface the map's reading and planning prompts go through, whatever model answers.
- * The map builds the prompts and checks the answers itself (artifact/map.html: buildPrompt, validateAnswer,
+ * The map builds the prompts and checks the answers itself (artifact/src/reels: buildPrompt, validateAnswer,
  * checkEvidence, geomatch); a provider only turns {text, images} into text. That keeps the structured result the
  * same for every provider: the page checks a small model's answer exactly as it checks Claude's.
  */
@@ -65,7 +65,7 @@ export interface Provider {
 }
 
 /**
- * Codes the map already understands (sampleCopy, STOP_CODES, RETRY_CODES in artifact/map.html), plus its own, which
+ * Codes the map already understands (sampleCopy, STOP_CODES, RETRY_CODES in artifact/src/reels), plus its own, which
  * all stop a Process run: provider_auth (the key was refused), no_key (none set yet), provider_config (no such model,
  * wrong address), quota_exhausted (the day's or the plan's quota is gone: waiting a minute does not help),
  * plan_unavailable (this ChatGPT account may not use its plan in other apps).

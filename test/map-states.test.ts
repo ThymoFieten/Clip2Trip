@@ -4,7 +4,7 @@ import { addPlace, saveDay, saveStops, saveTrip, saveWish } from './helpers/plan
 import { memStore } from './helpers/mem-store.js';
 import { seededPage } from './helpers/map-page.js';
 
-// The planner's states (artifact/map.html "Planner states", step 7 of docs/planner-app-todo.md): Undo for 10 s,
+// The planner's states (artifact/src/plan/undo-by-hand.js, step 7 of docs/planner-app-todo.md): Undo for 10 s,
 // a day or route changed on another device, Claude's usage limit and a declined Claude, days a route change or real
 // travel times moved (re-check), planning by hand, and the summaries for friends and for a phone without the computer.
 async function setup() {

@@ -4,10 +4,11 @@ import { test } from 'node:test';
 import * as geo from '../artifact/src/geomatch.js';
 import * as ev from '../artifact/src/evidence.js';
 import * as day from '../artifact/src/daycheck.js';
+import { loadSrc } from '../artifact/tools/load-src.mjs';
 import { compare, compareTable, score, sameAs } from '../lib/llm/compare.js';
 import { saveChanges } from '../lib/local/map-api.js';
 import { readReport } from '../lib/local/report.js';
-import { BASE, slice } from './helpers/map-page.js';
+import { ANSWER, BASICS, CLAUDE, IN_NZ } from './helpers/map-page.js';
 import { memStore } from './helpers/mem-store.js';
 
 // The fixes of the AI review: what the map accepts as a match or as proof, which
@@ -54,14 +55,8 @@ test("a day that can't work is a hard fault: the drive doesn't fit the gap, or i
   assert.ok(dayFaults([it('09:00', 60, 'A')], [leg('X', 'A', 500)], { drive_max_min: 300 }).some((x: any) => x.hard && /over the long-day max/.test(x.text)));
 });
 
-// readReel (artifact/map.html): the quick model, the bigger one when nothing is proved, once more for missing places.
-const readCode = BASE + 'const renderJob = () => {}; const state = { sampleLimits: {} };' +
-  'const COUNTRIES = { NZ: 1 }; const countryAt = () => "NZ"; const inCountry = () => true; const countryName = (c) => c;' +
-  slice('function nameKey(', 'function distanceKm(') +
-  slice('// ---------- Geo match', '// ---------- end geo match') + slice('// ---------- Evidence', '// ---------- end evidence') +
-  slice('function validateResult(r)', '// ---------- Geo match') + slice('// What changes the model', '// A short hiccup') +
-  '; return { readReel, promisedPlaces };';
-const reader = () => new Function(readCode)();
+// readReel (artifact/src/reels/read.js): the quick model, the bigger one when nothing is proved, once more for missing places.
+const reader = () => loadSrc([...BASICS, 'merge.js', ...ANSWER, 'reels/read.js'], { ...IN_NZ, ...CLAUDE, state: { sampleLimits: {} }, renderJob: () => {} });
 const place = (name: string, quote = name) => ({ place_name: name, country: 'NZ', lat: -44, lng: 169, category: 'town', source: 'tag', quote });
 
 test('a caption that promises five places gets one more question for the ones missing; a failing one keeps the first answer', async () => {
@@ -70,6 +65,8 @@ test('a caption that promises five places gets one more question for the ones mi
   assert.equal(p.promisedPlaces(reel), 5);
   assert.equal(p.promisedPlaces({ caption: 'The 7 best hidden waterfalls of the South Island' }), 7);
   assert.equal(p.promisedPlaces({ caption: 'Top spot for sunset, 2026' }), 0);
+  assert.equal(p.promisedPlaces({ caption: '📍 😍 Kyoto\n📍🗻 Fuji\n📍 Nara 🦌 park 📍 奈良' }), 4, 'another emoji does not end a tag');
+  assert.equal(p.promisedPlaces({ caption: 'All of them 📍 👇' }), 0, 'a tag without a name is no place');
   const asked: [string, string][] = [];
   const job: any = { stats: {}, hadImages: false };
   const raw = await p.readReel(reel, job, async (tier: string, extra = '') => {
@@ -112,7 +109,7 @@ test('a reading is kept with its reel, and the report counts what people correct
   assert.deepEqual(r.key.map((k) => k.places.map((p) => p.name)), [['Lake Hawea']]);
 });
 
-test('npm run try compare runs the page code it cuts out, end to end (a fake model, no images)', async () => {
+test('npm run try compare runs the page code, end to end (a fake model, no images)', async () => {
   const answer = { places: [{ place_name: 'Milford Sound', search: 'Milford Sound', country: 'NZ', lat: -44.67, lng: 167.92, category: 'nature', precision: 'exact', source: 'tag', quote: 'Milford Sound' }] };
   const provider: any = {
     name: 'Fake', models: { quick: 'fake-small', default: 'fake-big' },

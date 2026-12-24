@@ -1,0 +1,15 @@
+/* Touch screens: 44 px targets (chips keep their look, the hit area grows around them) */
+@media (pointer: coarse) {
+  .chip::after { content: ""; position: absolute; inset: -6px -3px; }
+  .iconbtn, .mapctl .iconbtn, .fbtn { height: 44px; min-width: 44px; }
+  .omni { height: 52px; } .tool, .scope, .search { height: 44px; }
+  .mi { min-height: 48px; }
+  .btn { min-height: 44px; }
+  .btn.small, details.more > summary { min-height: 40px; }
+  .clu { min-width: 40px; height: 40px; }
+  .iglink, .linkbtn { min-height: 44px; display: inline-flex; align-items: center; }
+  summary { min-height: 44px; display: flex; align-items: center; }
+  .grab { height: 30px; }
+}
+.sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } #updateBtn.busy svg { animation: spin 2.5s linear infinite !important; } }

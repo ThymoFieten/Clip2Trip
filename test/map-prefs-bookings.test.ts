@@ -4,7 +4,7 @@ import { addPlace, saveDay, saveTrip } from './helpers/plan-fixture.js';
 import { memStore } from './helpers/mem-store.js';
 import { seededPage } from './helpers/map-page.js';
 
-// The Plan tab's preferences screen and bookings checklist (artifact/map.html "Preferences", "Bookings checklist"):
+// The Plan tab's preferences screen and bookings checklist (artifact/src/plan/prefs.js, plan-screens/bookings.js):
 // no Claude, one trip write for the preferences, one day write per ticked booking.
 async function setup(transport = 'public', phase = 'prefs') {
   const s = await memStore();

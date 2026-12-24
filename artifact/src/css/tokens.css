@@ -1,0 +1,81 @@
+/* Layout: a full-bleed map with floating controls (a search bar with the scope switcher, place + filter menus, app
+   buttons); details rise from the bottom on a phone and dock to the right on a wide screen.
+   Design system: tokens first, then components. Old names (--panel, --chip,
+   --shadow, --r-*) stay as aliases so the Plan tab's styles follow the system. */
+/* Light and dark: the device's or claude.ai's (data-theme, which claude.ai sets), unless this browser chose one in
+   Settings (data-look). */
+:root {
+  /* colour: map, surfaces, text, lines, one accent, states */
+  --sea: #d9e4e6; --land: #f6f4ee; --coast: #93a9ac; --grid: #cbd8da; --halo: #f6f4ee;
+  --surface: #ffffff; --surface-2: #f2f4f3; --surface-3: #e7ebea; --backdrop: rgb(10 20 24 / .32);
+  --fg: #111b1e; --muted: #59686c; --subtle: #85959a;
+  --line: #e3e8e7; --line-strong: #7e9094;
+  --accent: #0b6b6f; --accent-hover: #095a5d; --accent-fg: #ffffff; --accent-soft: #e2f1f0; --logo-dot: #5cc3bd;
+  --danger: #b3261e; --danger-soft: #fbe9e7; --warn: #8a5d00; --warn-soft: #fbf1db; --ok: #24784a; --ok-soft: #e3f3e9;
+  --c-hike: #2e8b57; --c-viewpoint: #5f8700; --c-beach: #1a84c6; --c-food: #d95a2f;
+  --c-stay: #bf3d82; --c-activity: #c28c00; --c-town: #56646b; --c-other: #85895a;
+  /* elevation: floating controls, menus, panel/sheet/toast */
+  --e1: 0 1px 2px rgb(16 30 34 / .10), 0 2px 8px rgb(16 30 34 / .10);
+  --e2: 0 2px 6px rgb(16 30 34 / .08), 0 12px 32px rgb(16 30 34 / .16);
+  --e3: 0 4px 12px rgb(16 30 34 / .08), 0 24px 56px rgb(16 30 34 / .20);
+  /* type, space, radius, motion */
+  --font: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --fs-cap: 12px; --fs-sm: 13px; --fs-body: 14px; --fs-lead: 16px; --fs-title: 20px; --fs-display: 24px;
+  --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px;
+  --r-xs: 6px; --r-sm: 10px; --r-md: 14px; --r-lg: 20px; --pill: 999px;
+  --t-fast: 120ms; --t-med: 200ms; --ease: cubic-bezier(.2, .8, .2, 1);
+  --ctl: 40px; --top-h: 72px; /* --top-h = the measured floating bar */
+  /* aliases used across the page */
+  --panel: var(--surface); --chip: var(--surface-2); --shadow: var(--e3);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"], [data-look="light"]) {
+    --sea: #0b1417; --land: #1a2629; --coast: #46636a; --grid: #142428; --halo: #1a2629;
+    --surface: #161f22; --surface-2: #1f2a2e; --surface-3: #283539; --backdrop: rgb(0 0 0 / .5);
+    --fg: #e6eeee; --muted: #9aabad; --subtle: #6f8286;
+    --line: #2a383c; --line-strong: #5d7378;
+    --accent: #5cc3bd; --accent-hover: #7cd3ce; --accent-fg: #062a2b; --accent-soft: #163b3b; --logo-dot: #ffffff;
+    --danger: #ff8a80; --danger-soft: #3a1d1b; --warn: #e8b64c; --warn-soft: #382c12; --ok: #6fd39a; --ok-soft: #163325;
+    --c-hike: #4fc47f; --c-viewpoint: #a6d84a; --c-beach: #52b4f2; --c-food: #ff8a5c;
+    --c-stay: #f07ab8; --c-activity: #f0c040; --c-town: #a3b3b9; --c-other: #b5b7a0;
+    --e1: 0 1px 2px rgb(0 0 0 / .4), 0 2px 8px rgb(0 0 0 / .35);
+    --e2: 0 2px 6px rgb(0 0 0 / .35), 0 12px 32px rgb(0 0 0 / .5);
+    --e3: 0 4px 12px rgb(0 0 0 / .35), 0 24px 56px rgb(0 0 0 / .55);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]:not([data-look="light"]), :root[data-look="dark"] {
+  --sea: #0b1417; --land: #1a2629; --coast: #46636a; --grid: #142428; --halo: #1a2629;
+  --surface: #161f22; --surface-2: #1f2a2e; --surface-3: #283539; --backdrop: rgb(0 0 0 / .5);
+  --fg: #e6eeee; --muted: #9aabad; --subtle: #6f8286;
+  --line: #2a383c; --line-strong: #5d7378;
+  --accent: #5cc3bd; --accent-hover: #7cd3ce; --accent-fg: #062a2b; --accent-soft: #163b3b; --logo-dot: #ffffff;
+  --danger: #ff8a80; --danger-soft: #3a1d1b; --warn: #e8b64c; --warn-soft: #382c12; --ok: #6fd39a; --ok-soft: #163325;
+  --c-hike: #4fc47f; --c-viewpoint: #a6d84a; --c-beach: #52b4f2; --c-food: #ff8a5c;
+  --c-stay: #f07ab8; --c-activity: #f0c040; --c-town: #a3b3b9; --c-other: #b5b7a0;
+  --e1: 0 1px 2px rgb(0 0 0 / .4), 0 2px 8px rgb(0 0 0 / .35);
+  --e2: 0 2px 6px rgb(0 0 0 / .35), 0 12px 32px rgb(0 0 0 / .5);
+  --e3: 0 4px 12px rgb(0 0 0 / .35), 0 24px 56px rgb(0 0 0 / .55);
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body { background: var(--sea); color: var(--fg); font-family: var(--font); font-size: var(--fs-body); line-height: 1.4; overflow: hidden;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+* { box-sizing: border-box; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+#app { position: fixed; inset: 0; overflow: hidden; }
+#map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: var(--sea); touch-action: none; user-select: none; -webkit-user-select: none; }
+#map.placing { cursor: crosshair; }
+#map.maplibregl-map { position: absolute; }
+.town { pointer-events: none; display: flex; align-items: center; gap: 4px; font-size: var(--fs-cap); color: var(--muted); white-space: nowrap;
+  text-shadow: 0 0 3px var(--halo), 0 0 3px var(--halo), 0 0 3px var(--halo); }
+.town i { width: 4.5px; height: 4.5px; border-radius: 50%; background: var(--muted); }
+.cat-hike { --pc: var(--c-hike); } .cat-viewpoint { --pc: var(--c-viewpoint); } .cat-beach { --pc: var(--c-beach); }
+.cat-food { --pc: var(--c-food); } .cat-stay { --pc: var(--c-stay); } .cat-activity { --pc: var(--c-activity); }
+.cat-town { --pc: var(--c-town); } .cat-other { --pc: var(--c-other); }
+

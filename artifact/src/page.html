@@ -1,0 +1,194 @@
+<title>Clip2Trip</title>
+<meta name="claude:search" content="A world map of travel places saved from Instagram reels, for planning trips. Press Update to pull new reels from the bot account; Claude names and pins the places in them. Filter by person, trip, country and category, fix pins by hand, and follow a day-by-day trip plan. Works like a shared travel wishlist map.">
+<style>
+@include css/tokens.css
+@include css/bar.css
+@include css/menus.css
+@include css/panel.css
+@include css/settings-rows.css
+@include css/inbox.css
+@include css/states-toast.css
+@include css/plan-common.css
+@include css/plan-tab.css
+@include css/touch.css
+</style>
+<script>
+// The look chosen in Settings, before anything is drawn (the same key as LS_LOOK below).
+try { const v = localStorage.getItem("clip2trip.look"); if (v === "light" || v === "dark") document.documentElement.dataset.look = v; } catch { /* storage blocked: auto */ }
+</script>
+
+<!-- Logo: "logo" from 30 px high, "logo-small" (no play button, a dot for the pin) below that -->
+<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="0 24 458 106"><path d="M64 41A33 33 0 1 0 64 89" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M89 32V98" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M114 59V98" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="114" cy="35" r="8.500" fill="currentColor"/><path d="M139 78.500V122" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="158.5" cy="78.500" r="19.500" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(183 20.400) scale(.946)"><path d="M22 34C22 5 70 5 70 34C70 54 22 56 22 82H53" fill="none" stroke="var(--accent)" stroke-width="13.700" stroke-linecap="round" stroke-linejoin="round"/><path d="M37.500 26L50 33.500L37.500 41Z" fill="var(--logo-dot)" stroke="var(--logo-dot)" stroke-width="4" stroke-linejoin="round"/><path d="M79.500 89C72.500 80 66 74.500 66 67.500A13.500 13.500 0 0 1 93 67.500C93 74.500 86.500 80 79.500 89ZM79.500 62.800A4.700 4.700 0 1 0 79.500 72.200A4.700 4.700 0 1 0 79.500 62.800Z" fill="var(--logo-dot)" fill-rule="evenodd"/></g><path d="M289 32H335M312 32V98" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M345 98V77C345 65 353 58.500 364 58.500" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M386 59V98" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="386" cy="35" r="8.500" fill="currentColor"/><path d="M411 78.500V122" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="430.5" cy="78.500" r="19.500" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="logo-small" viewBox="0 24 458 106"><path d="M64 41A33 33 0 1 0 64 89" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M89 32V98" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M114 59V98" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="114" cy="35" r="8.500" fill="currentColor"/><path d="M139 78.500V122" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="158.5" cy="78.500" r="19.500" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(183 18.800) scale(.978)"><path d="M25 36C25 6 75 6 75 37C75 58 25 59 25 81H66" fill="none" stroke="var(--accent)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/><circle cx="78" cy="77" r="11" fill="var(--logo-dot)"/></g><path d="M289 32H335M312 32V98" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M345 98V77C345 65 353 58.500 364 58.500" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M386 59V98" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="386" cy="35" r="8.500" fill="currentColor"/><path d="M411 78.500V122" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="430.5" cy="78.500" r="19.500" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+<div id="app">
+  <div id="map" role="region" aria-label="World map with saved places"></div>
+  <div class="top" id="top">
+    <h1 class="sr">Clip2Trip</h1>
+    <div class="bar">
+      <div class="omni">
+        <button class="scope" id="scopeBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Whose places: everyone">
+          <span class="av all" id="scopeAv" aria-hidden="true"></span>
+          <span class="txt"><b id="scopeName">Everyone</b><span class="counts" id="counts">Loading…</span></span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <span class="sep" aria-hidden="true"></span>
+        <label class="search" role="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+          <input id="searchInput" type="search" placeholder="Search places" autocomplete="off" spellcheck="false" aria-label="Search places" enterkeyhint="search">
+        </label>
+        <button class="tool" id="filterBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Filter by category">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span class="lbl">Filter</span><span class="badge" id="filterBadge" hidden>0</span>
+        </button>
+      </div>
+      <div class="pills">
+        <button class="fbtn" id="placeBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Zoom to a country">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.3 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.3-3.5-8.5s1.1-6.1 3.5-8.5z"/></svg>
+          <span class="lbl" id="placeLbl">World</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <button class="fbtn" id="planBtn" type="button" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg><span class="lbl">Plan</span>
+        </button>
+        <button class="fbtn" id="tripBtn" type="button" aria-pressed="false" aria-label="Trip details" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span class="lbl">Trip</span>
+        </button>
+      </div>
+      <div class="acts">
+        <button class="fbtn" id="updateBtn" type="button" aria-label="Get new reels from the bot" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3.9L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 3.9L20 15"/><path d="M20 20v-5h-5"/></svg>
+          <span id="updateLbl">Update</span>
+        </button>
+        <button class="fbtn round" id="inboxBtn" type="button" aria-label="Open inbox">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4"/><path d="M5.5 6h13L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5z"/></svg>
+          <span class="badge" id="inboxBadge" hidden>0</span>
+        </button>
+        <button class="fbtn round" id="settingsBtn" type="button" aria-label="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+  <div class="scrim" id="scrim" hidden></div>
+  <div class="pop" id="pop" hidden tabindex="-1"></div>
+  <div class="banner" id="banner" hidden></div>
+  <div class="empty" id="empty" hidden></div>
+  <div class="mapctl">
+    <button class="iconbtn round" id="listBtn" type="button" aria-label="List of the places on the map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></button>
+    <button class="iconbtn round" id="zoomFit" type="button" aria-label="Fit the map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <div class="zoomgrp">
+      <button class="iconbtn round" id="zoomIn" type="button" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="iconbtn round" id="zoomOut" type="button" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+    </div>
+  </div>
+  <svg class="logo maplogo" aria-hidden="true"><use href="#logo-small"/></svg>
+  <div class="modebadge" id="modeBadge" hidden>Sample data</div>
+  <aside class="panel" id="panel" hidden tabindex="-1" aria-labelledby="panelEyebrow">
+    <div class="panel-head"><button class="grab" id="panelGrab" type="button" aria-label="Make the panel taller or shorter"></button><div class="eyebrow" id="panelEyebrow"></div>
+      <button class="iconbtn round" id="panelClose" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div id="panelBody"></div>
+  </aside>
+  <div class="toast" id="toast" role="status" hidden></div>
+</div>
+
+<!-- The browser refuses these files when they are not exactly the ones this page was made with. A new version needs a new hash:
+     curl -s <address> | openssl dgst -sha384 -binary | openssl base64 -A -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js" integrity="sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js" integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL" crossorigin="anonymous"></script>
+<script>
+"use strict";
+@include base/geo-data.js
+@include base/constants.js
+@include base/browser.js
+@include base/values.js
+@include base/countries.js
+@include base/elements.js
+@include base/dates-ids.js
+@include base/state.js
+@include base/rows.js
+@include store/problems.js
+@include store/server.js
+@include store/load.js
+@include store/outbox.js
+@include store/pin-changes.js
+@include store/people-trips.js
+// ---------- Place merge (test/merge.test.ts) ----------
+// <src merge.js> edit artifact/src/merge.js, then npm run build-page
+@include merge.js
+// </src merge.js>
+@include store/merged-places.js
+@include reels/ai-messages.js
+@include reels/prompt.js
+@include reels/contact-sheets.js
+@include reels/answer.js
+// ---------- Geo match (test/geomatch.test.ts) ----------
+// <src geomatch.js> edit artifact/src/geomatch.js, then npm run build-page
+@include geomatch.js
+// </src geomatch.js>
+// ---------- end geo match ----------
+
+// ---------- Evidence: where the place's name comes from, checked against the reel (not self-rated) ----------
+// <src evidence.js> edit artifact/src/evidence.js, then npm run build-page
+@include evidence.js
+// </src evidence.js>
+@include reels/locate.js
+@include reels/media.js
+@include reels/read.js
+@include reels/retries.js
+@include reels/process.js
+@include map/base.js
+@include map/pieces.js
+@include map/styles.js
+@include map/layers.js
+@include map/view.js
+@include screens/top-bar.js
+@include screens/menus.js
+@include screens/empty.js
+@include screens/panel.js
+@include screens/place-list.js
+@include screens/place-card.js
+@include screens/inbox.js
+@include screens/place-by-hand.js
+@include screens/trip.js
+@include plan/model.js
+@include plan/store.js
+@include plan/copies.js
+@include plan/sync.js
+@include phone/pin-copy.js
+@include phone/map-copy.js
+@include plan/memory-db.js
+// ---------- Day check (test/local-plan.test.ts) ----------
+// <src daycheck.js> edit artifact/src/daycheck.js, then npm run build-page
+@include daycheck.js
+// </src daycheck.js>
+// ---------- end day check ----------
+@include plan/day.js
+@include plan/day-brief.js
+@include plan/day-draft.js
+@include plan/route-draft.js
+@include plan/route-edit.js
+@include plan/prefs.js
+@include plan/bookings.js
+@include plan/route-save.js
+@include plan/wishlist.js
+@include plan/undo-by-hand.js
+@include plan/google-maps.js
+@include plan/on-map.js
+@include plan-screens/overview.js
+@include plan/build-days.js
+@include plan-screens/day.js
+@include plan-screens/timeline.js
+@include plan-screens/route.js
+@include plan-screens/autosave.js
+@include plan-screens/trip-form.js
+@include plan-screens/place-input.js
+@include plan-screens/prefs-form.js
+@include plan-screens/places.js
+@include plan-screens/bookings.js
+@include screens/settings.js
+@include screens/toast.js
+@include screens/update.js
+@include boot.js
+</script>

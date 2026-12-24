@@ -1,8 +1,8 @@
 /**
  * The planning benchmark (npm run try plan): the map's planner, run with a real model on trips with an answer key,
  * scored on what the travellers would notice. Like `npm run try compare` for reels, the prompts, the answer checks,
- * the OpenStreetMap lookups and the routing are the page's own code (lib/llm/plan-page.ts cuts them out of
- * artifact/map.html), so a change to the planner changes the score. Nothing is saved on the real map.
+ * the OpenStreetMap lookups and the routing are the page's own code (lib/llm/plan-page.ts loads it from
+ * artifact/src), so a change to the planner changes the score. Nothing is saved on the real map.
  *
  * Stages, each scored on its own so one bad answer doesn't spoil the next stage's score:
  *   wish    the wishlist verdicts (must / nice / skip) for the trip's areas, against the key
@@ -15,7 +15,7 @@
  * 1 = polish.
  */
 import { randomUUID, createHash } from 'node:crypto';
-import { countryAtFn, pageHtml, planPageCode } from './plan-page.js';
+import { countryAtFn, plannerPage, promptParts } from './plan-page.js';
 import type { Provider } from './types.js';
 import { errText } from '../local/util.js';
 
@@ -198,27 +198,13 @@ export interface Backend {
   travelTime: (points: { lat: number; lng: number }[], mode: string) => Promise<any>;
 }
 
-const HTML = () => pageHtml();
-let pageCache: { code: string; html: string; countryAt: (lat: number, lng: number) => string | null; stamp: string } | null = null;
-function pageParts() {
-  if (!pageCache) {
-    const html = HTML();
-    const code = planPageCode(html);
-    pageCache = { code, html, countryAt: countryAtFn(html), stamp: '' };
-    // The planner's prompts and checks as a short fingerprint: results of two runs compare only when it is the same.
-    const probe = loadPage(null, null);
-    pageCache.stamp = createHash('sha256').update(probe.page.PROMPT_PARTS).digest('hex').slice(0, 10);
-  }
-  return pageCache;
-}
-export const promptStamp = () => pageParts().stamp;
+let stamp = '';
+/** The planner's prompts and checks as a short fingerprint: results of two runs compare only when it is the same. */
+export const promptStamp = () => (stamp ||= createHash('sha256').update(promptParts(loadPage(null, null).page)).digest('hex').slice(0, 10));
 
 function loadPage(sample: Sample | null, backend: Backend | null, tripId = '', countries: string[] = []) {
-  (globalThis as any).aiName ??= () => 'Claude';
-  (globalThis as any).aiProblem ??= () => null;
-  const parts = pageCache!;
   const state: any = { mode: 'sql', plan: null, planUi: null, pins: [], users: [], trips: [], tripDocs: null, tripView: null, planReadOnly: false, panel: null,
-    sample, sampleLimits: null, countryAt: countries.length ? countryAtFn(parts.html, countries) : parts.countryAt };
+    sample, sampleLimits: null, countryAt: countryAtFn(countries) };
   if (backend) {
     state.geocode = (q: string, cc: string) => backend.geocode(q, cc);
     state.mcp = { callTool: async (_s: string, name: string, a: any) => {
@@ -228,18 +214,17 @@ function loadPage(sample: Sample | null, backend: Backend | null, tripId = '', c
     } };
   }
   const curTrip = () => state.trips.find((t: any) => t.id === tripId) || null;
-  const nope = () => { throw new Error('the benchmark has no local store'); };
+  const write = () => { throw new Error('the benchmark has no local store'); };
   // The page's warnings (a step of its own that failed and was skipped) are kept: the benchmark reports them.
   const warned: string[] = state.warned = [];
   const quiet = { ...console, warn: (...a: unknown[]) => void warned.push(a.map((x) => (x instanceof Error ? errText(x) : typeof x === 'object' ? JSON.stringify(x) : String(x))).join(': ').slice(0, 200)) };
-  const page = new Function('state', 'sql', 'write', 'curTrip', 'uuid4', 'MOCK', 'console', parts.code)(state, nope, nope, curTrip, randomUUID, null, quiet);
+  const page = plannerPage(state, { write, curTrip, uuid4: randomUUID, console: quiet });
   state.db = page.memDb();
   return { state, page };
 }
 
 /** The scenario in the page's storage: people, their pins, the trip, its frame and preferences, verdicts and route. */
 export async function setupTrip(sc: Scenario, o: { sample: Sample | null; backend: Backend | null; verdicts: boolean; stops: GoldStop[] | null }) {
-  pageParts();
   // The same ids every run: they order the lists in the prompts, and runs should differ by the model only.
   let made = 0;
   const uid4 = () => createHash('sha256').update(`${sc.id}:${made++}`).digest('hex').replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*/, '$1-$2-4$3-8$4-$5');
@@ -285,7 +270,7 @@ export async function setupTrip(sc: Scenario, o: { sample: Sample | null; backen
   if (!page.curPlan()) throw new Error(`${sc.id}: the trip didn't load`);
   return { state, page, tripId, pinsOf, users };
 }
-const countryOfPlace = (sc: Scenario, p: Place) => (sc.countries.length === 1 ? sc.countries[0]! : countryAtFn(pageCache!.html, sc.countries)(p.lat, p.lng) || sc.countries[0]!);
+const countryOfPlace = (sc: Scenario, p: Place) => (sc.countries.length === 1 ? sc.countries[0]! : countryAtFn(sc.countries)(p.lat, p.lng) || sc.countries[0]!);
 
 async function goldLeg(page: any, backend: Backend | null, a: any, b: any, mode: string) {
   const leg = page.estLeg(a, b, mode);

@@ -1,0 +1,141 @@
+/* Plan tab: route on the map, stepper, day list, day card */
+/* Place fields with suggestions: no drop-down arrow (the list still opens while typing). */
+input[list]::-webkit-calendar-picker-indicator { display: none !important; opacity: 0; }
+.mk { pointer-events: none; }
+.stopmk { width: 20px; height: 20px; border-radius: 50%; background: var(--panel); border: 2px solid var(--accent); color: var(--accent);
+  font-size: 10px; font-weight: 700; display: grid; place-items: center; }
+.stopmk.end { background: var(--accent); color: var(--accent-fg); }
+.addmk i { display: block; width: 11px; height: 11px; transform: rotate(45deg); background: var(--panel); border: 1.6px dashed var(--fg); }
+.maplibregl-ctrl-attrib { font-size: 12px; }
+.seg { display: flex; gap: 0; margin: 12px 0 6px; border: 1px solid var(--line-strong); border-radius: var(--r-md); overflow: hidden; }
+.seg button { flex: 1; border: 0; background: var(--panel); padding: 8px 4px; cursor: pointer; font-weight: 600; font-size: 13px; }
+.seg button + button { border-left: 1px solid var(--line-strong); }
+.seg button[aria-pressed="true"] { background: var(--fg); color: var(--panel); }
+.days { display: grid; gap: 6px; margin-top: 8px; }
+.dayrow { display: grid; grid-template-columns: 44px 1fr auto; gap: 2px 12px; align-items: center; text-align: left; width: 100%;
+  border: 1px solid var(--line); background: var(--panel); border-radius: var(--r-md); padding: 8px 12px 8px 8px; cursor: pointer; min-height: 56px; }
+.dayrow.todo { border-style: dashed; border-color: var(--line-strong); color: var(--muted); }
+.dayrow .no { font-weight: 700; font-size: 13px; line-height: 1.2; }
+.dayrow .no small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+.dayrow .what { min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; }
+.dayrow .what small { display: block; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.dayrow .tags { display: flex; gap: 4px; align-items: center; }
+.pill.done { color: var(--ok); } .pill.fork { color: var(--c-viewpoint); } .pill.claude { color: var(--muted); border-style: dashed; }
+.pill.warn, .help.warn { color: var(--warn); }
+.daynav { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; }
+.daynav span { flex: 1; text-align: center; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.meter { display: grid; grid-template-columns: 70px 1fr auto; gap: 8px; align-items: center; font-size: 12.5px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.meter .bar-track { height: 8px; }
+.meter .bar-fill.warn { background: var(--warn); } .meter .bar-fill.over { background: var(--danger); }
+.meter .lbl { color: var(--muted); font-weight: 600; }
+.along { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.along li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.warns { margin: 10px 0 0; padding: 8px 10px 8px 26px; border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--line)); border-radius: var(--r-md); font-size: 12.5px; color: var(--warn); }
+.draft { border: 1.5px dashed var(--accent); border-radius: var(--r-md); padding: 10px 12px; margin: 12px 0; display: grid; gap: 8px; }
+.draft .stream { margin: 0; max-height: 7.5em; overflow: hidden; white-space: pre-wrap; font: 12px/1.4 var(--mono); color: var(--muted); }
+.frm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; } .frm-grid.one { grid-template-columns: 1fr; }
+.frm > span { overflow-wrap: anywhere; } .frm { min-width: 0; }
+.frm { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+.frm small { font-size: 12px; }
+.frm input[type=range] { padding: 0; border: 0; background: none; }
+.frm input, .frm select { border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 7px 8px; background: var(--sea); color: var(--fg); font-size: 15px; min-width: 0; }
+.draft .chips-row { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Planner states: needs a look (amber), Claude's limit (red), quiet notes; the undo toast */
+.state { border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; margin: 12px 0; display: grid; gap: 6px; }
+.state b { font-size: 14px; } .state p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.state.look { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); background: color-mix(in srgb, var(--warn) 7%, transparent); }
+.state.limit { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); background: color-mix(in srgb, var(--danger) 6%, transparent); }
+.state .actions { margin-top: 2px; }
+.state .chips-row { display: flex; flex-wrap: wrap; gap: 6px; } .state .chips-row span { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--chip); }
+.state .x { justify-self: end; margin-top: -4px; }
+.handrow { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-top: 8px; }
+.handrow input { min-width: 0; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 7px 8px; background: var(--sea); color: var(--fg); font-size: 15px; }
+.handrow input:first-child { grid-column: 1 / -1; }
+.pill.look { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
+.toast.has-act { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.toast .toast-act { border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 4px 2px; flex: none; }
+.suggest-wrap { position: relative; display: grid; min-width: 0; }
+.suggest { position: absolute; z-index: 30; top: 100%; left: 0; right: 0; margin: 2px 0 0; padding: 4px 0; list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: var(--shadow); max-height: 260px; overflow-y: auto; min-width: 220px; }
+.suggest li { display: grid; padding: 6px 10px; cursor: pointer; color: var(--fg); font-size: 14px; }
+.suggest li small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggest li.on, .suggest li:hover { background: var(--sea); }
+.suggest li.note, .suggest li.note:hover { cursor: default; background: none; color: var(--muted); font-size: 12px; }
+.linkbtn { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 600; font-size: 12.5px; cursor: pointer; text-decoration: none; }
+.linkbtn:hover { text-decoration: underline; }
+.money { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 13px; margin-top: 6px; }
+.money dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; } .money dt { overflow-wrap: anywhere; min-width: 0; }
+.money dt small { display: block; color: var(--muted); font-size: 12px; }
+/* Collapsible notes: one summary line, details on a tap (booking notes, warnings, long tips) */
+details.fold { font-size: 12.5px; min-width: 0; } details.fold > summary { cursor: pointer; list-style: none; display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::before { content: "▸"; color: var(--muted); flex: none; } details.fold[open] > summary::before { content: "▾"; }
+details.fold > summary .sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+details.fold[open] > summary .sum { white-space: normal; }
+details.fold > div { margin: 4px 0 0 14px; overflow-wrap: anywhere; line-height: 1.45; }
+details.fold.warn > summary { color: var(--warn); font-weight: 600; } details.fold.warn ul { margin: 0; padding-left: 18px; color: var(--warn); }
+details.fold.book > summary { color: var(--warn); font-weight: 600; }
+details.warnbox { margin-top: 10px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--line)); border-radius: var(--r-md); }
+.durpick { display: flex; flex-wrap: wrap; gap: 6px; grid-column: 1 / -1; align-items: center; }
+.durpick .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+.durpick input { width: 76px; }
+.savestate { font-size: 12px; color: var(--muted); min-height: 1.2em; } .savestate.warn { color: var(--warn); }
+.pill.travel { color: var(--c-viewpoint); }
+#updateBtn.busy svg { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.build { display: grid; gap: 6px; }
+/* Line icons (same stroke as the top bar), in place of emoji */
+.sw { display: inline-grid; place-items: center; flex: none; border-radius: 50%; background: var(--pc); color: #fff; }
+.sw .ic { width: 64%; height: 64%; stroke-width: 2.4; vertical-align: 0; }
+.ic { width: 1.1em; height: 1.1em; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.15em; }
+/* Pin groups at low zoom: a count you can tap (zooms in) */
+.clu { min-width: 32px; height: 32px; padding: 0 8px; border-radius: 999px; border: 2px solid var(--panel); background: var(--fg); color: var(--panel);
+  font: 700 13px/1 var(--font); font-variant-numeric: tabular-nums; cursor: pointer; box-shadow: 0 2px 6px rgb(0 0 0 / .25); }
+.clu:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The list of places (same filter as the map) */
+.plist { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 2px; }
+.plist h3 { margin: 12px 0 4px; }
+.plist button { display: grid; grid-template-columns: 20px 1fr; gap: 2px 10px; align-items: baseline; width: 100%; text-align: left; min-height: 44px;
+  border: 0; border-bottom: 1px solid var(--line); background: none; padding: 8px 2px; cursor: pointer; }
+.plist button:hover { background: var(--chip); }
+.plist .sw { width: 20px; height: 20px; align-self: center; }
+.plist b { overflow-wrap: anywhere; } .plist small { grid-column: 2; color: var(--muted); font-size: 12px; }
+/* A "More" menu for the less common actions */
+details.more { position: relative; border: 0; margin: 0; padding: 0; }
+details.more > summary { list-style: none; display: inline-flex; align-items: center; min-height: 32px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--r-sm);
+  font-weight: 600; font-size: 12.5px; color: var(--fg); background: var(--panel); }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more[open] > summary { background: var(--chip); }
+details.more .menu { display: grid; gap: 6px; margin-top: 6px; }
+/* Plan tab layout: facts on one line, tabs that stay under the panel head, day rows with a calendar badge */
+.tripfacts { margin: 2px 0 0; }
+.plantabs { position: sticky; top: var(--head-h, 54px); z-index: 1; background: var(--surface); padding: 8px 0 6px; margin: 4px 0 2px; }
+.plantabs .seg { margin: 0; }
+.dayrow .no { display: grid; justify-items: center; align-content: center; width: 44px; height: 44px; border-radius: var(--r-sm); background: var(--surface); line-height: 1.05; }
+.dayrow .no small { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.dayrow .no b { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dayrow.todo .no { background: var(--surface-2); }
+.dayrow .what > span { font-weight: 600; font-size: var(--fs-body); }
+.dayrow.todo .what > span { font-weight: 500; color: var(--muted); }
+.dayrow .sleep { display: inline-flex; align-items: center; gap: 6px; } .dayrow .sleep .ic { color: var(--muted); }
+/* Destructive actions sit apart, under a rule */
+.actions.apart { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 18px; }
+/* The Plan tab in the same system: a segmented track, filled rows instead of boxes, tinted notices */
+.seg { border: 0; background: var(--surface-2); padding: 3px; border-radius: var(--r-sm); gap: 2px; overflow: visible; }
+.seg button { background: none; border-radius: 8px; padding: 6px 4px; display: grid; align-content: center; gap: 1px; line-height: 1.2; font-size: var(--fs-sm); color: var(--muted);
+  transition: background var(--t-fast) var(--ease), color var(--t-fast); }
+.seg button + button { border-left: 0; }
+.seg button:hover { color: var(--fg); }
+.seg button b { font-weight: 600; } .seg button small { font-size: var(--fs-cap); font-weight: 500; opacity: .85; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: var(--e1); }
+.dayrow { border: 0; background: var(--surface-2); transition: background var(--t-fast); } .dayrow:hover { background: var(--surface-3); }
+.dayrow.todo { background: transparent; border: 1.5px dashed var(--line); }
+.state { border: 0; background: var(--surface-2); }
+.state.look { background: var(--warn-soft); } .state.limit { background: var(--danger-soft); }
+.state .btn:not(.primary) { background: var(--surface); }
+.warns, details.warnbox { border: 0; background: var(--warn-soft); }
+.draft { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent-soft) 40%, transparent); }
+.plist button { border-bottom-color: var(--line); border-radius: 0; padding: 10px 4px; }
+.plist button:hover { background: var(--surface-2); }
+.plist b { font-weight: 600; }
+details.more > summary { border: 0; background: var(--surface-2); border-radius: var(--r-xs); }
+.frm input, .frm select, .handrow input { background: var(--surface); border-radius: var(--r-xs); }

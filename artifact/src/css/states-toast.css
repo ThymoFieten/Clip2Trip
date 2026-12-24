@@ -1,0 +1,23 @@
+/* ---- Empty state, toast, map controls ---- */
+.empty { position: absolute; left: 16px; right: 16px; top: 50%; transform: translateY(-50%); z-index: 4; max-width: 420px; margin: 0 auto;
+  background: var(--surface); border-radius: var(--r-lg); padding: 22px; box-shadow: var(--e3); }
+.empty h2 { font-size: var(--fs-title); margin: 0 0 6px; text-wrap: balance; }
+.empty p { margin: 0 0 12px; line-height: 1.5; color: var(--muted); }
+.toast { position: absolute; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 9; max-width: 480px; margin: 0 auto;
+  background: var(--fg); color: var(--surface); border-radius: var(--r-md); padding: 12px 16px; box-shadow: var(--e3); font-size: var(--fs-sm); line-height: 1.4; overflow-wrap: anywhere;
+  animation: rise var(--t-med) var(--ease); }
+.mapctl { position: absolute; right: var(--s3); bottom: calc(var(--s4) + env(safe-area-inset-bottom, 0px)); z-index: 3; display: grid; gap: var(--s2); justify-items: end; }
+.mapctl .iconbtn { box-shadow: var(--e1); height: var(--ctl); min-width: var(--ctl); }
+.zoomgrp { display: grid; background: var(--surface); border-radius: var(--r-sm); box-shadow: var(--e1); overflow: hidden; }
+.zoomgrp .iconbtn { box-shadow: none; border-radius: 0; }
+.zoomgrp .iconbtn + .iconbtn { border-top: 1px solid var(--line); }
+.mapctl > .iconbtn { border-radius: var(--r-sm); }
+.modebadge { position: absolute; left: var(--s3); bottom: calc(var(--s4) + env(safe-area-inset-bottom, 0px)); z-index: 3; font-size: var(--fs-cap); letter-spacing: .04em;
+  font-weight: 700; color: var(--warn); background: var(--surface); box-shadow: var(--e1); border-radius: var(--pill); padding: 5px 10px; }
+/* Logo (docs/brand): above the OpenStreetMap credit, which must stay readable */
+.logo { display: block; aspect-ratio: 458 / 106; color: var(--fg); }
+.maplogo { position: absolute; left: var(--s4); bottom: calc(46px + env(safe-area-inset-bottom, 0px)); z-index: 2; height: 24px; pointer-events: none;
+  filter: drop-shadow(0 0 1.5px var(--halo)) drop-shadow(0 0 1.5px var(--halo)); }
+.empty ol { margin: 0 0 14px; padding-left: 20px; line-height: 1.6; } .empty p.tight { margin: 0 0 6px; }
+.empty .linkrow { display: flex; gap: 8px; margin: 0 0 12px; } .empty .linkrow input { flex: 1; min-width: 0; font: inherit; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: var(--r-xs); background: var(--surface-2); color: var(--fg); } .empty .lnk { color: var(--accent); } .empty .lnk .ic { width: 13px; height: 13px; vertical-align: -2px; margin-left: 2px; }
+.empty .logo { height: 40px; margin: 0 0 var(--s4); }

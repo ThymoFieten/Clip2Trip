@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { slice } from './helpers/map-page.js';
+import { loadSrc } from '../artifact/tools/load-src.mjs';
 
 // Who is looking at a map on claude.ai: the owner, an Editor or a viewer (the page's own viewerOf).
-const viewerOf = new Function(slice('async function viewerOf', 'const pinComputer') + '; return viewerOf;')();
+const { viewerOf } = loadSrc(['plan/store.js'], { uuid4: randomUUID });
 const no = async () => false, yes = async () => true, fails = async () => { throw new Error('x'); };
 
 test('viewer: an Editor plans, others look, and neither uses a server of their own', async () => {

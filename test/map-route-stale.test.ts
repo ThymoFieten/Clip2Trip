@@ -4,7 +4,7 @@ import { addPlace, saveStops, saveTrip, saveWish } from './helpers/plan-fixture.
 import { memStore } from './helpers/mem-store.js';
 import { seededPage } from './helpers/map-page.js';
 
-// Two planner aids in artifact/map.html: "the route no longer fits" (routeStale: dates, start/end, wishlist changed
+// Two planner aids in artifact/src/plan: "the route no longer fits" (routeStale: dates, start/end, wishlist changed
 // since the route was made; Rebuild asks Claude only on a tap) and "mostly a drive" (longDriveThin + placesAlong: the
 // saved places along the day's drive, in driving order, also a page tool for Claude's day draft).
 async function setup() {

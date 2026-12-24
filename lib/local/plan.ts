@@ -1,6 +1,6 @@
 /**
  * Routed travel times for the map's planner (`travel_time` and `route_line` MCP tools, cached in route_cache).
- * Trips and their plans live in the map artifact's own storage; the day check is in artifact/map.html.
+ * Trips and their plans live in the map artifact's own storage; the day check is in artifact/src/daycheck.js.
  */
 import { useOf, type UseStore } from './shared-store.js';
 import type { Store } from './store.js';

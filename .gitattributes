@@ -1,0 +1,3 @@
+# The map and its source files are compared byte for byte, so they have the same line endings on every system.
+artifact/map.html text eol=lf
+artifact/src/** text eol=lf
