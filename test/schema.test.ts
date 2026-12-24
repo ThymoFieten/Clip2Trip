@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
-import { buildPage, page } from '../artifact/tools/build-page.mjs';
+import { buildPage, page, pageFiles } from '../artifact/tools/build-page.mjs';
 import { API } from '../lib/local/map-api.js';
 import { SCHEMA_VERSION, TABLES } from '../lib/local/schema.js';
 import { Store } from '../lib/local/store.js';
@@ -18,9 +18,12 @@ test('changed tables need a new SCHEMA_VERSION', () => {
   assert.deepEqual([SCHEMA_VERSION, createHash('sha256').update(TABLES.replace(/\r/g, '')).digest('hex').slice(0, 12)], [2, '996ae5679d34']);
 });
 
-test('map.html holds the rules as they are in artifact/src (else: npm run build-page)', () => {
+test('map.html is what artifact/src makes (else: npm run build-page), and every file there is in it once', () => {
   assert.equal(buildPage(), page());
-  assert.equal(page().match(/<src /g)!.length, readdirSync('artifact/src').length, 'every module is in the page');
+  const files = readdirSync('artifact/src', { recursive: true, withFileTypes: true }).filter((f) => f.isFile())
+    .map((f) => relative('artifact/src', join(f.parentPath, f.name)).replaceAll('\\', '/'));
+  assert.deepEqual(files.filter((f) => f !== 'page.html').sort(), pageFiles().sort());
+  assert.doesNotMatch(page(), /^(@include|import|export) /m, 'nothing of the build is left in the page');
 });
 
 test('the map and the server name the same API number', () => {

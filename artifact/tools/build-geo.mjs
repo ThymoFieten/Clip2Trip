@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the inline map data for artifact/map.html (the block between /*GEO:BEGIN*/ and /*GEO:END*/):
+// Builds the map data in artifact/src/base/geo-data.js (the block between /*GEO:BEGIN*/ and /*GEO:END*/):
 //   WORLD_GEO   whole world at low detail (Natural Earth 110m, simplified), one feature per country, properties.c = ISO alpha-2
 //   COUNTRIES   { "NZ": ["New Zealand", [[lngMin, latMin, lngMax, latMax], ...]], ... } from Natural Earth 10m.
 //               Box 0 is the main land mass (used to fit the view); every box counts when checking a pin.
@@ -10,7 +10,7 @@
 // Usage:
 //   node artifact/tools/build-geo.mjs [--src dir] [--write]
 // --src: a folder that already holds those four files (same names); otherwise they are fetched.
-// --write replaces the GEO block in artifact/map.html; otherwise the block is printed to stdout.
+// --write replaces the block in geo-data.js (then run npm run build-page); otherwise it is printed to stdout.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -139,19 +139,19 @@ for (const c of polygons(w10)) {
 }
 
 const block = [
-  "const WORLD_GEO = " + JSON.stringify(world) + ";",
-  "const COUNTRIES = " + JSON.stringify(countries) + ";",
+  "export const WORLD_GEO = " + JSON.stringify(world) + ";",
+  "export const COUNTRIES = " + JSON.stringify(countries) + ";",
 ].join("\n");
 console.error(`world features=${features.length} countries=${Object.keys(countries).length} bytes=${block.length}`);
 
 if (flag("--write")) {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const htmlPath = path.join(here, "..", "map.html");
-  const html = readFileSync(htmlPath, "utf8");
+  const file = path.join(here, "..", "src", "base", "geo-data.js");
+  const text = readFileSync(file, "utf8");
   const re = /\/\*GEO:BEGIN\*\/[\s\S]*?\/\*GEO:END\*\//;
-  if (!re.test(html)) throw new Error("GEO markers not found in map.html");
-  writeFileSync(htmlPath, html.replace(re, () => "/*GEO:BEGIN*/\n" + block + "\n/*GEO:END*/"));
-  console.error("wrote " + htmlPath);
+  if (!re.test(text)) throw new Error("GEO markers not found in " + file);
+  writeFileSync(file, text.replace(re, () => "/*GEO:BEGIN*/\n" + block + "\n/*GEO:END*/"));
+  console.error("wrote " + file + ". Now run: npm run build-page");
 } else {
   process.stdout.write(block + "\n");
 }
