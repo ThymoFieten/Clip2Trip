@@ -14,7 +14,7 @@ export interface MapState {
   sha256: string;
   /** Of artifact/capabilities.json, whatever its line ends and spaces. */
   capabilities: string;
-  /** PAGE_BUILD in map.html. */
+  /** PAGE_BUILD in map.html (artifact/src/store/problems.js). */
   build: string;
   version?: string;
   /** The commit it was built from; left out when artifact/ had changes that were not committed. */
@@ -57,7 +57,7 @@ export function planPublish(page: string, now: MapState, last: MapState | null):
   out.push(`Last published: version ${last.version}, build ${last.build}${last.commit ? `, commit ${last.commit}` : ''}`);
   const sameCaps = last.capabilities === now.capabilities;
   if (last.sha256 === now.sha256) return [...out, sameCaps ? 'Nothing to publish: this page is the live one.' : 'The page is the live one; only the capabilities changed: declare artifact/capabilities.json.'];
-  if (last.build === now.build) out.push('Careful: PAGE_BUILD is still that of the live page. Count it up in artifact/map.html and run this again.');
+  if (last.build === now.build) out.push('Careful: PAGE_BUILD is still that of the live page. Count it up in artifact/src/store/problems.js, run npm run build-page, then this again.');
   if (last.commit) out.push(`What changed since: git diff ${last.commit} -- artifact`);
   return [...out,
     '1. list_files on the map. index.html must have this sha256, else someone changed the live page: stop and look at that first.',

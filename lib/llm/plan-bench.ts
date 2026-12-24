@@ -1,8 +1,8 @@
 /**
  * The planning benchmark (npm run try plan): the map's planner, run with a real model on trips with an answer key,
  * scored on what the travellers would notice. Like `npm run try compare` for reels, the prompts, the answer checks,
- * the OpenStreetMap lookups and the routing are the page's own code (lib/llm/plan-page.ts cuts them out of
- * artifact/map.html), so a change to the planner changes the score. Nothing is saved on the real map.
+ * the OpenStreetMap lookups and the routing are the page's own code (lib/llm/plan-page.ts loads it from
+ * artifact/src), so a change to the planner changes the score. Nothing is saved on the real map.
  *
  * Stages, each scored on its own so one bad answer doesn't spoil the next stage's score:
  *   wish    the wishlist verdicts (must / nice / skip) for the trip's areas, against the key
