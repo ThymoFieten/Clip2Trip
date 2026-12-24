@@ -1,13 +1,14 @@
 /**
  * Reads a set of reels with the configured model, the way the map's Process does, and reports what came out. The
- * prompt, the answer checks, the evidence rules and the OpenStreetMap match are the page's own code, cut out of
- * artifact/map.html, so a change there changes the result here. One difference: the page draws the contact sheets on
+ * prompt, the answer checks, the evidence rules and the OpenStreetMap match are the page's own code, from
+ * artifact/src, so a change there changes the result here. One difference: the page draws the contact sheets on
  * a canvas, here ffmpeg does (same grids, same order, same frame number). Nothing is saved on the map.
  */
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { loadMap } from '../../artifact/tools/load-map.mjs';
 import { runFfmpeg } from '../media.js';
 import { parseReelLink } from '../local/links.js';
 import { spread } from '../local/media.js';
@@ -80,32 +81,9 @@ interface CompareRow {
   key?: ReturnType<typeof score>;
 }
 
-const html = () => readFileSync(new URL('../../artifact/map.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-
-function pageCode(h: string): string {
-  const cut = (from: string, to: string) => {
-    const a = h.indexOf(from), b = h.indexOf(to, a + from.length);
-    if (a < 0 || b < 0) throw new Error(`"${from}" not found in artifact/map.html`);
-    return h.slice(a, b);
-  };
-  const line = (from: string) => cut(from, '\n') + '\n';
-  return (
-    line('const COUNTRIES = ') + line('const CATS = ') + line('const MAX_PLACES = ') +
-    cut("// The answer's shape, for endpoints", '// ---------- Countries') +
-    line('const clip = ') +
-    'const senderName = () => "Test"; const renderJob = () => {}; const SERVER = "host:clip2trip"; const toolValue = (v) => v;' +
-    cut('const BOX_PAD', '// The country at a point') + cut('function countryAt(', '\n}\n') + '\n}\n' +
-    'const aiName = () => env.name;' +
-    'const framesToSheets = env.sheets; const opInsertPins = env.pins; const opSetStatus = env.status;' +
-    cut('// Where a reel was posted', 'function normPin(') +
-    cut('function buildPrompt(reel', '// Pack frames into contact sheets') +
-    line('const SHEET_GRIDS = ') +
-    cut('function nameKey(', '\n}\n') + '\n}\n' +
-    cut('// The answer as JSON (same tolerant', '// A short hiccup') +
-    cut('function validateResult(r)', '// Frames only exist so') +
-    '; return { askClaude, readReel, validateAnswer, applyResult, SHEET_GRIDS };'
-  );
-}
+/** The files of artifact/src that read a reel. */
+const FILES = ['base/constants.js', 'base/geo-data.js', 'base/values.js', 'base/countries.js', 'base/rows.js', 'merge.js', 'reels/prompt.js', 'reels/contact-sheets.js',
+  'reels/answer.js', 'geomatch.js', 'evidence.js', 'reels/locate.js', 'reels/read.js'];
 
 /** The page's framesToSheets with ffmpeg: tiles in reading order, each with its frame number in the corner. */
 export async function sheets(frames: { idx: number; b64: string }[], maxCount: number, grids: [number, number][]): Promise<Buffer[]> {
@@ -154,7 +132,6 @@ export async function compare(
   o: { geocode: (q: string, cc: string) => Promise<Candidate[]>; onRow?: (r: CompareRow, i: number) => void },
 ): Promise<{ rows: CompareRow[]; stopped: string | null }> {
   const caps = await provider.capabilities();
-  const h = html();
   const rows: CompareRow[] = [];
   // Kept between reels, as in the page: a model that takes fewer sheets is asked with fewer from then on.
   const limits = { images: caps.vision ? { mediaTypes: ['image/jpeg'], maxCount: caps.maxImages } : null, singleModel: provider.models.quick === provider.models.default };
@@ -178,13 +155,16 @@ export async function compare(
     };
     const state: any = { mode: 'sql', pins: [], imagesOff, sample: Object.assign(sample, { provider: { id: provider.name } }), sampleLimits: limits, mcp: { callTool: async (_s: string, _t: string, a: { q: string; cc: string }) => o.geocode(a.q, a.cc) } };
     let grids: [number, number][] = [];
-    const env = {
-      name: provider.name,
-      sheets: (frames: { idx: number; b64: string }[], lim: { maxCount: number } | null) => sheets(frames, lim?.maxCount ?? 0, grids),
-      pins: async (_r: unknown, pins: any[], status: string, reason: string | null) => void (saved = { status, pins, reason }),
-      status: async (_r: unknown, status: string, reason: string | null) => void (saved = { status, pins: [], reason }),
-    };
-    const page = new Function('state', 'env', pageCode(h))(state, env);
+    const page = loadMap(FILES, {
+      state,
+      aiName: () => provider.name,
+      senderName: () => 'Test',
+      renderJob: () => {},
+      toolValue: (v: unknown) => v,
+      framesToSheets: (frames: { idx: number; b64: string }[], lim: { maxCount: number } | null) => sheets(frames, lim?.maxCount ?? 0, grids),
+      opInsertPins: async (_r: unknown, pins: any[], status: string, reason: string | null) => void (saved = { status, pins, reason }),
+      opSetStatus: async (_r: unknown, status: string, reason: string | null) => void (saved = { status, pins: [], reason }),
+    });
     grids = page.SHEET_GRIDS;
     const reel = { id: String(i), kind: 'ig_reel', source: parseReelLink(s.url)?.source ?? 'instagram', caption: s.caption, note: null, transcript: s.transcript };
     const frames = s.frames.map((b64, idx) => ({ idx, b64 }));
