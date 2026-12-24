@@ -22,8 +22,9 @@
       "globals": { "d3": "readonly", "maplibregl": "readonly" },
       "rules": {
         "no-undef": "error",
-        // Older code that these rules would write differently.
+        // To fix: the 📍 pattern in reels/read.js misses the "u" flag, so another emoji ends a tag early.
         "no-misleading-character-class": "warn",
+        // Older code that these rules would write differently.
         "unicorn/no-useless-spread": "warn",
         "unicorn/no-useless-fallback-in-spread": "warn"
       }
