@@ -107,7 +107,7 @@ const reelSchema = () => ({ name: "places", schema: jsonObj({ places: listOf({ p
 // How many places the reel's own text promises: its 📍 lines, or "7 hidden gems" (0 = it doesn't say).
 function promisedPlaces(reel) {
   const text = [reel.caption, reel.note].filter(Boolean).join("\n");
-  const tags = new Set((text.match(/📍[^\n📍]{2,}/g) || []).map((t) => nameKey(t) || t)).size;
+  const tags = new Set((text.match(/📍(?=[^\n📍]*\p{L})[^\n📍]{2,}/gu) || []).map((t) => nameKey(t) || t)).size;
   const n = /(?:^|[^\d.,:])(\d{1,2})\s+(?:[\p{L}'’-]+\s+){0,3}(?:places|spots|gems|stops|temples|shrines|beaches|waterfalls|hikes|walks|viewpoints|cafes|cafés|restaurants|towns|islands|lakes|things to do|things to see)\b/iu.exec(text);
   return Math.min(MAX_PLACES, Math.max(tags, n && Number(n[1]) >= 2 ? Number(n[1]) : 0));
 }

@@ -65,6 +65,8 @@ test('a caption that promises five places gets one more question for the ones mi
   assert.equal(p.promisedPlaces(reel), 5);
   assert.equal(p.promisedPlaces({ caption: 'The 7 best hidden waterfalls of the South Island' }), 7);
   assert.equal(p.promisedPlaces({ caption: 'Top spot for sunset, 2026' }), 0);
+  assert.equal(p.promisedPlaces({ caption: '📍 😍 Kyoto\n📍🗻 Fuji\n📍 Nara 🦌 park 📍 奈良' }), 4, 'another emoji does not end a tag');
+  assert.equal(p.promisedPlaces({ caption: 'All of them 📍 👇' }), 0, 'a tag without a name is no place');
   const asked: [string, string][] = [];
   const job: any = { stats: {}, hadImages: false };
   const raw = await p.readReel(reel, job, async (tier: string, extra = '') => {
