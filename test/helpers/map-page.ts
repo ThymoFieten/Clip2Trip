@@ -22,6 +22,15 @@ export const slice = (from: string, to: string) => {
 /** The page's own constants and small helpers (CATS, UUID_RE, CC_RE, str, clip, ...), put before the blocks a test cuts out. */
 export const BASE = slice('const CATS =', 'const TOWNS =') + slice('const CC_RE =', '\n') + ';' + slice('const str =', '// ---------- Countries');
 
+/** The files most of the page's code leans on: constants, clean values, countries. */
+export const BASICS = ['base/constants.js', 'base/values.js', 'base/countries.js'];
+/** The files that check a model's answer about a reel. */
+export const ANSWER = ['reels/answer.js', 'geomatch.js', 'evidence.js', 'reels/locate.js'];
+/** Every point is in New Zealand. */
+export const IN_NZ = { COUNTRIES: { NZ: 1 }, countryAt: () => 'NZ', inCountry: () => true, countryName: (c: string) => c };
+/** The model is Claude, as in claude.ai. */
+export const CLAUDE = { aiName: () => 'Claude', aiProblem: () => null };
+
 export function loadPage(s: Store, tripId: string, mcp: any = null) {
   const state: any = { mode: 'sql', plan: null, planUi: null, pins: [], users: [], trips: [], tripDocs: null, tripView: null, planReadOnly: false, mcp, sample: null, sampleLimits: null };
   const write = (c: any) => saveChanges(s, c);

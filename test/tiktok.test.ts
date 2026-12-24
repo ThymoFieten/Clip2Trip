@@ -7,7 +7,8 @@ import { type ApiMessage } from '../lib/local/inbox.js';
 import { parseReelLink } from '../lib/local/links.js';
 import { loadMap } from '../lib/local/map-api.js';
 import { memStore } from './helpers/mem-store.js';
-import { BASE, slice } from './helpers/map-page.js';
+import { loadSrc } from '../artifact/tools/load-src.mjs';
+import { BASICS } from './helpers/map-page.js';
 
 // TikTok has no DM API we can use, so a TikTok reaches the map as a link pasted into the
 // Instagram bot chat: TikTok's Share → Copy link, then paste. These tests follow that path from the DM to the card.
@@ -57,12 +58,8 @@ test('pollOnce → loadMap: a pasted TikTok becomes a reel row with source tikto
   assert.deepEqual(m.reels.map((x: any) => x.source).sort(), ['tiktok', 'tiktok'], 'the map gets the platform');
 });
 
-// The page's copy of the link rules and the platform name on the card (artifact/map.html).
-function page() {
-  const code = BASE + 'const state = {};' +
-    slice('// Where a reel was posted', 'function normPin') + '; return { igLink, sourceOf, platformName, reelNoun };';
-  return new Function(code)();
-}
+// The page's copy of the link rules and the platform name on the card (artifact/src/base/rows.js).
+const page = () => loadSrc([...BASICS, 'base/rows.js'], { state: {} });
 
 test('map: TikTok and Shorts links survive normReel, the card names the platform', () => {
   const { igLink, sourceOf, platformName, reelNoun } = page();

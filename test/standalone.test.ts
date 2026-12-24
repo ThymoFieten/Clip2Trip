@@ -12,7 +12,8 @@ import { nearby, phoneAddresses } from '../lib/web/phone.js';
 import { startWebServer, type WebServer } from '../lib/web/server.js';
 import { chatAnswer, fakeEndpoint } from './helpers/fake-llm.js';
 import { docStore } from '../lib/web/docs.js';
-import { BASE, loadPage, seededPage, slice } from './helpers/map-page.js';
+import { loadSrc } from '../artifact/tools/load-src.mjs';
+import { ANSWER, BASICS, CLAUDE, IN_NZ, loadPage, seededPage } from './helpers/map-page.js';
 import { memStore } from './helpers/mem-store.js';
 import { saveDay, saveTrip } from './helpers/plan-fixture.js';
 
@@ -296,7 +297,7 @@ test('no API key yet: the map opens, says what to do (in the words of the comman
 
 // ---- what the page says: the active model's name, and the old words with Claude in claude.ai.
 test('texts: Claude in claude.ai reads as before; another model is named everywhere', () => {
-  const page = (sample: any) => new Function('state', slice('function sampleCopy(code)', 'const HIDE_CODES') + slice('function draftCopy(e)', '// Start (or redo') .replace('clip(', 'String(') + '; return { sampleCopy, draftCopy, aiName, aiLabel, aiProblem };')({ sample });
+  const page = (sample: any) => loadSrc(['reels/ai-messages.js', 'plan/day-draft.js'], { state: { sample }, clip: String });
   const claude = page({}), gemini = page({ provider: { id: 'gemini', name: 'Gemini', label: 'Gemini · gemini-helium', problem: null } });
   assert.equal(claude.sampleCopy('rate_limited'), 'Claude usage limit reached for now. The current reel went back to the queue; try again later.');
   assert.match(claude.draftCopy({ code: 'rate_limited' }), /^Your Claude plan's usage limit is reached/);
@@ -311,31 +312,18 @@ test('texts: Claude in claude.ai reads as before; another model is named everywh
 
 // ---- the page's reel reading, through each runtime: the same structured result ----------------------------------
 
-const pageCode =
-  BASE + 'const QUICK_MODEL = "claude-haiku-5-5";' +
-  'const COUNTRIES = { NZ: 1 }; const countryAt = () => "NZ"; const inCountry = () => true; const countryName = (c) => c;' +
-  'const senderName = () => "Tom"; const renderJob = () => {};' +
-  // The real one draws contact sheets on a canvas: here one sheet per call, when the model takes images.
-  'const framesToSheets = async (frames, lim) => (lim && lim.maxCount && frames.length ? [env.sheet] : []);' +
-  slice('// Where a reel was posted', 'function normPin(') +
-  slice('function buildPrompt(reel', '// Pack frames into contact sheets') +
-  slice('function nameKey(', 'function distanceKm(') +
-  slice('// The answer as JSON (same tolerant', '// A short hiccup') +
-  slice('// ---------- Geo match', '// ---------- end geo match') +
-  slice('// ---------- Evidence', '// ---------- end evidence') +
-  slice('function validateResult(r)', '// ---------- Geo match') +
-  '; return { askClaude, validateAnswer, applyResult };';
-
 async function readReel(sample: any) {
   const saved: any[] = [];
   const state: any = { sample, sampleLimits: await sample.limits(), imagesOff: false };
-  const env = {
-    sheet: new Blob([Buffer.from(RED_JPEG, 'base64')], { type: 'image/jpeg' }),
+  const sheet = new Blob([Buffer.from(RED_JPEG, 'base64')], { type: 'image/jpeg' });
+  const page = loadSrc([...BASICS, 'base/rows.js', 'merge.js', 'reels/prompt.js', 'reels/read.js', ...ANSWER], {
+    ...IN_NZ, ...CLAUDE, state, senderName: () => 'Tom', renderJob: () => {},
+    // The real one draws contact sheets on a canvas: here one sheet per call, when the model takes images.
+    framesToSheets: async (frames: any[], lim: any) => (lim && lim.maxCount && frames.length ? [sheet] : []),
     locateAll: async (list: any[]) => list.map((f) => ({ ...f, geo_source: 'osm' })),
     opInsertPins: async (_r: any, pins: any[], status: string, reason: string | null) => void saved.push({ status, reason, pins: pins.map((p) => ({ name: p.place_name, evidence: p.evidence, quote: p.evidence_quote, country: p.country, category: p.category })) }),
     opSetStatus: async (_r: any, status: string, reason: string | null) => void saved.push({ status, reason, pins: [] }),
-  };
-  const page = new Function('state', 'env', 'locateAll', 'opInsertPins', 'opSetStatus', pageCode)(state, env, env.locateAll, env.opInsertPins, env.opSetStatus);
+  });
   const reel = { id: 'r1', kind: 'ig_reel', caption: 'Best hike in Wanaka!\n📍 Roys Peak Track, Wanaka', note: null, transcript: 'then we drove to Blue Pools' };
   const job: any = { stats: { haiku: 0, full: 0, placed: 0, places: 0, unplaced: 0 } };
   const raw = await page.askClaude(reel, [{ idx: 0, b64: RED_JPEG }, { idx: 1, b64: RED_JPEG }], job, 'quick');

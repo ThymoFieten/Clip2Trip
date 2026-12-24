@@ -1,18 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BASE, slice } from './helpers/map-page.js';
+import { loadSrc } from '../artifact/tools/load-src.mjs';
+import { ANSWER, BASICS, CLAUDE, IN_NZ } from './helpers/map-page.js';
 
 // Claude no longer rates its own confidence. It says where a place's name comes from and quotes the words;
-// the page (artifact/map.html) checks the quote against the reel's text and pins a reel only when a checked
+// the page (artifact/src/reels/answer.js) checks the quote against the reel's text and pins a reel only when a checked
 // name is also found on OpenStreetMap. These run the page's own code.
-const code =
-  BASE +
-  'const COUNTRIES = { NZ: 1 }; const countryAt = () => "NZ"; const inCountry = () => true; const countryName = (c) => c;' +
-  slice('// ---------- Geo match', '// ---------- end geo match') +
-  slice('// ---------- Evidence', '// ---------- end evidence') +
-  slice('function validateResult(r)', '// ---------- Geo match') +
-  '; return { checkEvidence, validateAnswer, applyResult, evidenceText };';
-
 function page(onOsm: (name: string) => boolean) {
   const saved: { status: string; pins: any[]; reason: string | null }[] = [];
   const env = {
@@ -20,8 +13,8 @@ function page(onOsm: (name: string) => boolean) {
     opInsertPins: async (_r: any, pins: any[], status: string, reason: string | null) => void saved.push({ status, pins, reason }),
     opSetStatus: async (_r: any, status: string, reason: string | null) => void saved.push({ status, pins: [], reason }),
   };
-  const fns = new Function('locateAll', 'opInsertPins', 'opSetStatus', code)(env.locateAll, env.opInsertPins, env.opSetStatus);
-  return { ...fns, saved };
+  const { checkEvidence, validateAnswer, applyResult, evidenceText } = loadSrc([...BASICS, ...ANSWER], { ...IN_NZ, ...CLAUDE, ...env });
+  return { checkEvidence, validateAnswer, applyResult, evidenceText, saved };
 }
 const reel = { caption: 'Best hike in Wanaka!\n📍 Roys Peak Track, Wanaka', note: 'Where: near Glenorchy', transcript: 'we drove up to Isthmus Peak at sunrise' };
 const place = (o: object) => ({ place_name: 'Roys Peak', search: 'Roys Peak Track', country: 'NZ', lat: -44.6, lng: 169.05, category: 'hike', ...o });

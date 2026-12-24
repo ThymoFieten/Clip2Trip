@@ -8,7 +8,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadMap } from '../../artifact/tools/load-map.mjs';
+import { loadSrc } from '../../artifact/tools/load-src.mjs';
 import { runFfmpeg } from '../media.js';
 import { parseReelLink } from '../local/links.js';
 import { spread } from '../local/media.js';
@@ -155,7 +155,7 @@ export async function compare(
     };
     const state: any = { mode: 'sql', pins: [], imagesOff, sample: Object.assign(sample, { provider: { id: provider.name } }), sampleLimits: limits, mcp: { callTool: async (_s: string, _t: string, a: { q: string; cc: string }) => o.geocode(a.q, a.cc) } };
     let grids: [number, number][] = [];
-    const page = loadMap(FILES, {
+    const page = loadSrc(FILES, {
       state,
       aiName: () => provider.name,
       senderName: () => 'Test',

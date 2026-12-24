@@ -5,6 +5,7 @@
 import { pageFiles, pagePart } from "./build-page.mjs";
 
 const DECLARES = (name) => new RegExp(`^(?:async function|function|const|let) ${name.replace(/\$/g, "\\$")}(?![\\w$])`, "m");
+const LISTED = (name) => new RegExp(`^(?:const|let) .*[ ,{]${name.replace(/\$/g, "\\$")} =`, "m"); // the second name of a const, too
 let known = null; // every name in the page, joined: finds a stand-in for something that is gone
 
 /**
@@ -15,14 +16,14 @@ let known = null; // every name in the page, joined: finds a stand-in for someth
  * @param {Record<string, any>} standIns
  * @returns {any}
  */
-export function loadMap(files, standIns = {}) {
+export function loadSrc(files, standIns = {}) {
   const all = pageFiles().filter((n) => n.endsWith(".js"));
   for (const f of files) if (!all.some((n) => n === f || (f.endsWith("/") && n.startsWith(f)))) throw new Error(`artifact/src has no ${f}`);
   let code = all.filter((n) => files.some((f) => n === f || (f.endsWith("/") && n.startsWith(f)))).map(pagePart).join("");
   known ??= all.map(pagePart).join("");
   const given = [], replaced = [];
   for (const name of Object.keys(standIns)) {
-    if (!DECLARES(name).test(known) && !(name in globalThis) && !["window", "document"].includes(name)) throw new Error(`the map has no ${name} to stand in for`);
+    if (!DECLARES(name).test(known) && !LISTED(name).test(known) && !(name in globalThis) && !["window", "document", "addEventListener"].includes(name)) throw new Error(`the map has no ${name} to stand in for`);
     if (!DECLARES(name).test(code)) { given.push(name); continue; }
     // A const can't be given another value; the page's functions can.
     code = code.replace(new RegExp(`^const (?=${name.replace(/\$/g, "\\$")}(?![\\w$]))`, "m"), "let ");

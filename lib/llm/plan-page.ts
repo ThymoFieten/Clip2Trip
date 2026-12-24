@@ -4,7 +4,7 @@
  * npm run try plan) and the Plan tab's tests (test/helpers/map-page.ts), so both run exactly the prompts and checks the
  * published page has.
  */
-import { loadMap } from '../../artifact/tools/load-map.mjs';
+import { loadSrc } from '../../artifact/tools/load-src.mjs';
 import { countryAt, inCountry } from '../../artifact/src/base/countries.js';
 
 const FILES = ['base/constants.js', 'base/values.js', 'base/countries.js', 'base/rows.js', 'store/pin-changes.js', 'merge.js', 'store/merged-places.js',
@@ -16,7 +16,7 @@ const FILES = ['base/constants.js', 'base/values.js', 'base/countries.js', 'base
  * uuid4, and what else a caller wants to replace.
  */
 export function plannerPage(state: any, standIns: Record<string, unknown>) {
-  return loadMap(FILES, {
+  return loadSrc(FILES, {
     state,
     sleep: (ms: number) => new Promise((r) => setTimeout(r, ms)),
     aiName: () => 'Claude', aiProblem: () => null,
