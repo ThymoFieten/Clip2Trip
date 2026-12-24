@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { saveChanges } from '../../lib/local/map-api.js';
 import type { Store } from '../../lib/local/store.js';
 import { fixtureTrips } from './plan-fixture.js';
-import { planPageCode } from '../../lib/llm/plan-page.js';
+import { plannerPage } from '../../lib/llm/plan-page.js';
 
 // The Plan tab in artifact/map.html (single-file page) keeps trips and plans in the artifact's storage (db). These
 // tests run the page's own code against its in-memory store (memDb, the same calls as the artifact's db), seeded with
@@ -24,12 +24,10 @@ export const BASE = slice('const CATS =', 'const TOWNS =') + slice('const CC_RE 
 
 export function loadPage(s: Store, tripId: string, mcp: any = null) {
   const state: any = { mode: 'sql', plan: null, planUi: null, pins: [], users: [], trips: [], tripDocs: null, tripView: null, planReadOnly: false, mcp, sample: null, sampleLimits: null };
-  const code = planPageCode(html);
-  const sql = (q: string) => s.query(q);
   const write = (c: any) => saveChanges(s, c);
   const fallback = { id: tripId, name: 'NZ', countries: ['NZ'] };
   const curTrip = () => state.trips.find((t: any) => t.id === tripId) || fallback;
-  const page = new Function('state', 'sql', 'write', 'curTrip', 'uuid4', 'MOCK', code)(state, sql, write, curTrip, randomUUID, null);
+  const page = plannerPage(state, { write, curTrip, uuid4: randomUUID });
   state.db = page.memDb();
   return { state, page };
 }
