@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { botLinks } from '../lib/local/channels/index.js';
 import { instagram, type InboxApi } from '../lib/local/channels/instagram.js';
@@ -7,10 +8,11 @@ import { JOIN_WELCOME, joinAsk, joinNamed, nameFrom, type ApiMessage } from '../
 import { saveChanges } from '../lib/local/map-api.js';
 import type { Store } from '../lib/local/store.js';
 import { memStore } from './helpers/mem-store.js';
-import { BASE, slice } from './helpers/map-page.js';
+import { BASICS } from './helpers/map-page.js';
+import { loadSrc } from '../artifact/tools/load-src.mjs';
 
 // Someone not in users DMs the bot: the bot asks their name once, their answer is kept, and the map's
-// Accept (artifact/map.html) adds them so the next pull stores what they sent. Ignore keeps them out for good.
+// Accept (artifact/src/store/people-trips.js) adds them so the next pull stores what they sent. Ignore keeps them out for good.
 const BOT = '17841400000000001';
 const T0 = Date.parse('2026-12-07T10:00:00Z');
 const at = (min: number) => new Date(T0 + min * 60_000).toISOString().replace('.000Z', '+0000');
@@ -33,11 +35,7 @@ function fakeApi(msgs: ApiMessage[]) {
 }
 
 function mapOps(s: Store, state: any) {
-  const code =
-    BASE + 'const uuid4 = () => crypto.randomUUID(); const IGSID_RE = /^[0-9]{1,30}$/;' +
-    slice('// People: someone who DMed the bot', '// Trips: a trip follows') +
-    '; return { acceptRequest, setRequestStatus };';
-  return new Function('state', 'write', code)(state, (c: any) => saveChanges(s, c));
+  return loadSrc([...BASICS, 'store/people-trips.js'], { state, write: (c: any) => saveChanges(s, c), uuid4: randomUUID, IGSID_RE: /^[0-9]{1,30}$/ });
 }
 
 test('nameFrom: plain names and short intros, not sentences or links', () => {

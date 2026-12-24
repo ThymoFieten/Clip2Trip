@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { joinAsk } from '../lib/local/inbox.js';
+import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { pull } from '../lib/local/app.js';
 import { runChannel } from '../lib/local/channels/channel.js';
@@ -13,7 +14,8 @@ import { loadMap, saveChanges } from '../lib/local/map-api.js';
 import type { Store } from '../lib/local/store.js';
 import { memStore } from './helpers/mem-store.js';
 import { fakeTelegram, msg, T0, text, TOKEN } from './helpers/fake-telegram.js';
-import { BASE, slice } from './helpers/map-page.js';
+import { loadSrc } from '../artifact/tools/load-src.mjs';
+import { BASICS } from './helpers/map-page.js';
 import { tempDir } from './helpers/tmp.js';
 
 // pull() reads .env in the working directory again: work in an empty folder, so a real token never gets in here.
@@ -219,10 +221,7 @@ test('the map: Accept and "Same person as" send changes the server takes; labels
   const { s, robin } = await withRobin();
   await s.saveJoinRequest('telegram:8', { username: 'finn_tg', name: 'Finn' });
   const state: any = { users: await s.listUsers(), requests: [{ igsid: 'telegram:8', username: 'finn_tg', name: 'Finn', status: 'new' }] };
-  const code = BASE + 'const uuid4 = () => crypto.randomUUID();' +
-    slice('// A sender id: Instagram', 'const joinRequests') + slice('// People: someone who DMed the bot', '// Trips: a trip follows') +
-    '; return { linkRequest, requester, IGSID_RE };';
-  const p = new Function('state', 'write', code)(state, (c: any) => saveChanges(s, c));
+  const p = loadSrc([...BASICS, 'base/rows.js', 'store/people-trips.js'], { state, write: (c: any) => saveChanges(s, c), uuid4: randomUUID });
   assert.equal(p.requester({ igsid: '1000000000001234', username: null }), 'Instagram user 001234');
   assert.equal(p.requester({ igsid: '1', username: 'a' }), '@a');
   assert.equal(p.requester(state.requests[0]), '@finn_tg on Telegram');

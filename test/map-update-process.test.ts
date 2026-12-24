@@ -1,33 +1,27 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { saveChanges } from '../lib/local/map-api.js';
 import type { Store } from '../lib/local/store.js';
 import { memStore } from './helpers/mem-store.js';
-import { BASE, slice } from './helpers/map-page.js';
+import { loadSrc } from '../artifact/tools/load-src.mjs';
+import { ANSWER, BASICS, CLAUDE, IN_NZ } from './helpers/map-page.js';
 
 // Decision A (2026-12-13): one button. Update pulls and also has Claude read the new reels; the results are saved
-// in batches (artifact/map.html saveBatch), so the app asks about one write per ~5 reels instead of one per reel.
+// in batches (saveBatch in artifact/src/reels/process.js), so the app asks about one write per ~5 reels instead of one per reel.
 // These run the page's own Update + Process code against a real local store, with a fake server and a fake Claude.
-const code =
-  BASE +
-  'const COUNTRIES = { NZ: 1 }; const countryAt = () => "NZ"; const inCountry = () => true; const countryName = (c) => c;' +
-  'const sleep = (ms) => new Promise((r) => setTimeout(r, ms / (env.speed || 1))); const uuid4 = () => crypto.randomUUID(); const normPin = (p) => p;' +
-  'const SERVER = "host:clip2trip"; const toolValue = (v) => v; const mcpCopy = (e) => String((e && e.message) || e); const sampleCopy = (c) => c;' +
-  'const STOP_CODES = new Set(["rate_limited"]), HIDE_CODES = new Set(), RETRY_CODES = new Set();' +
-  'const changedPlans = async () => env.plans || []; const renderAll = () => {}, renderJob = () => {}, renderUpdate = () => {}; const toast = (m) => env.toasts.push(m);' +
-  'const reelById = (id) => state.reels.find((r) => r.id === id); const pinsForReel = (id) => state.pins.filter((p) => p.reel_id === id);' +
-  'const loadData = env.loadData, loadFrames = async () => [], locateAll = async (l) => { if (env.locate) await env.locate(); return l.map((f) => ({ ...f, geo_source: "osm" })); };' +
-  'const askPatiently = (...a) => env.ask(...a); const queuePinCopy = () => {}; const noteProblem = (w, e) => env.problems.push(e);' +
-  slice('const canProcess', 'function normReel') +
-  slice('// ---------- Writes', '// Trips: a trip follows') + slice('function nameKey', 'function distanceKm') +
-  slice('// Frames only exist so Claude', '// The answer as JSON') +
-  slice('// What changes the model', '// A short hiccup') +
-  slice('// ---------- Geo match', '// ---------- end geo match') +
-  slice('// ---------- Evidence', '// ---------- end evidence') +
-  slice('function validateResult(r)', '// ---------- Geo match') +
-  slice('async function retryCall(fn)', '// ---------- Map ----------') +
-  slice('// One button (decision A', '$("updateBtn").addEventListener') +
-  '; return { runUpdate, processNew, saveBatch, statusChange, outbox, applyOutbox, sendOutbox };';
+const pageOf = (state: any, write: (c: any) => Promise<any>, env: any) => loadSrc(
+  [...BASICS, 'base/state.js', 'store/outbox.js', 'store/pin-changes.js', 'merge.js', ...ANSWER, 'reels/media.js', 'reels/read.js', 'reels/retries.js', 'reels/process.js', 'screens/update.js'], {
+    ...IN_NZ, ...CLAUDE, state, write,
+    lsGet: () => null, EVERYONE: 'all', $: () => ({ addEventListener() {} }), addEventListener: () => {},
+    sleep: (ms: number) => new Promise((r) => setTimeout(r, ms / (env.speed || 1))), uuid4: randomUUID, normPin: (p: any) => p,
+    toolValue: (v: unknown) => v, mcpCopy: (e: any) => String((e && e.message) || e), sampleCopy: (c: string) => c,
+    STOP_CODES: new Set(['rate_limited']), HIDE_CODES: new Set(), RETRY_CODES: new Set(),
+    changedPlans: async () => env.plans || [], renderAll: () => {}, renderJob: () => {}, renderUpdate: () => {}, toast: (m: string) => env.toasts.push(m),
+    loadData: env.loadData, loadFrames: async () => [],
+    locateAll: async (l: any[]) => { if (env.locate) await env.locate(); return l.map((f) => ({ ...f, geo_source: 'osm' })); },
+    askPatiently: (...a: unknown[]) => env.ask(...a), queuePinCopy: () => {}, noteProblem: (_w: string, e: unknown) => env.problems.push(e),
+  });
 
 const answer = { places: [{ place_name: 'Roys Peak', search: 'Roys Peak Track', country: 'NZ', lat: -44.6, lng: 169.05, category: 'hike', precision: 'exact', source: 'tag', quote: 'Roys Peak Track' }] };
 
@@ -80,7 +74,7 @@ async function setup(rounds: number[], opts: { pullMs?: number; askMs?: number; 
     },
   };
   const write = async (c: any) => { writes.push(c); return saveChanges(s, c); };
-  const page = new Function('state', 'write', 'env', code)(state, write, env);
+  const page = pageOf(state, write, env);
   env.after = page.applyOutbox;
   await env.loadData();
   const settle = async () => { for (let i = 0; i < 2000 && (state.job || state.updating || state.procStarting); i++) await new Promise((r) => setTimeout(r, 10)); };
@@ -109,7 +103,7 @@ test('Update reads every reel it brings in, the last round too, in few writes', 
 // The app refused the write ("This tool only runs right after you act in this Artifact"), as call() hands it on.
 function gatedPage(t: Awaited<ReturnType<typeof setup>>) {
   const gate = { clicked: false };
-  const page = new Function('state', 'write', 'env', code)(t.state, async (c: any) => {
+  const page = pageOf(t.state, async (c: any) => {
     if (!gate.clicked) throw { code: 'needs_click', message: 'This tool only runs right after you act in this Artifact' };
     t.writes.push(c); return saveChanges(t.s, c);
   }, t.env);
