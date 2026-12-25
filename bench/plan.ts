@@ -19,7 +19,7 @@ import { countryAtFn, plannerPage, promptParts } from './plan-page.js';
 import type { Judge } from './judge.js';
 import type { Provider } from '../lib/llm/types.js';
 import { errText } from '../lib/local/util.js';
-import { dayFaults } from '../artifact/src/daycheck.js';
+import { dayFaults, travelBefore } from '../artifact/src/daycheck.js';
 
 // ---------- Scenarios (bench/trips.ts) ----------
 export type Cat = 'hike' | 'viewpoint' | 'beach' | 'food' | 'stay' | 'activity' | 'town' | 'other';
@@ -611,8 +611,8 @@ export const DAY_CHECKS: Check[] = [
       if (!timed.some((x: any) => x.a < 12 * 60) || !timed.some((x: any) => x.b > 15 * 60)) return;
       n0++;
       // A meal, a food place, or half an hour free on top of the way there. Long hikes: they eat on the way.
-      if (timed.some((x: any) => (x.it.kind === 'meal' || c.placeOf(x.it)?.cat === 'food') && x.b > 11 * 60 + 15 && x.a < 15 * 60) || timed.some((x: any) => c.placeOf(x.it)?.long_hike)) return;
-      const need = c.page.travelBefore(v.items, v.travel);
+      if (timed.some((x: any) => (x.it.kind === 'meal' || c.placeOf(x.it)?.cat === 'food' || /\b(lunch|picnic|brunch)\b/i.test(x.it.title)) && x.b > 11 * 60 + 15 && x.a < 15 * 60) || timed.some((x: any) => c.placeOf(x.it)?.long_hike)) return;
+      const need = travelBefore(v.items, v.travel);
       let free = 0;
       for (let k = 1; k < timed.length; k++) { const p = timed[k - 1], q = timed[k]; if (q.a > 11 * 60 + 30 && p.b < 14 * 60 + 30) free = Math.max(free, q.a - p.b - (need.get(v.items.indexOf(q.it)) || 0)); }
       if (free < 25) bad.push(`day ${i + 1}: no lunch and at most ${Math.max(0, free)} min free`);
