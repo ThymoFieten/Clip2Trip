@@ -3,6 +3,7 @@ import { MAX_PLACES, CATS } from "../base/constants.js";
 import { withSchema, clip, jsonObj, listOf, TXT, NUM } from "../base/values.js";
 import { state } from "../base/state.js";
 import { nameKey } from "../merge.js";
+import { localWords } from "../geomatch.js";
 import { aiName } from "./ai-messages.js";
 import { buildPrompt } from "./prompt.js";
 import { framesToSheets } from "./contact-sheets.js";
@@ -32,6 +33,8 @@ function cutPlaces(text) {
   }
   return null;
 }
+// To see whether two answers name the same place. nameKey keeps only a-z, so a name in another script (浅草寺) goes by its own letters.
+const readKey = (name) => localWords(name).join(" ") || nameKey(name || "") || String(name || "");
 const morePrompt = (names) => "\n\nYour earlier answer to this ran out of room after these places: " + JSON.stringify(names).replace(/<\/?reel>/gi, "") +
   ". Reply with ONLY the reel's other places, the ones not in that list, in the same JSON form. When there are none: {\"places\": []}.";
 const MORE_ASKS = 3;
@@ -72,7 +75,7 @@ export async function askClaude(reel, frames, job, tier = "quick", extra = "") {
   const res = await ask(""), cut = res.truncated ? cutPlaces(res.text) : null;
   if (!cut) return parseAnswer(res.text);
   // Cut off in the middle of a list (a model with a short answer limit): ask for the places that are still missing.
-  const key = (p) => nameKey((p && p.place_name) || "") || String((p && p.place_name) || ""); // nameKey keeps only a-z
+  const key = (p) => readKey(p && p.place_name);
   let places = cut.whole, rest = cut.all.slice(cut.whole.length), done = false;
   const hadImages = job.hadImages;
   for (let i = 0; i < MORE_ASKS && !done && places.length < MAX_PLACES && !job.cancelled; i++) {
@@ -107,7 +110,7 @@ const reelSchema = () => ({ name: "places", schema: jsonObj({ places: listOf({ p
 // How many places the reel's own text promises: its 📍 lines, or "7 hidden gems" (0 = it doesn't say).
 function promisedPlaces(reel) {
   const text = [reel.caption, reel.note].filter(Boolean).join("\n");
-  const tags = new Set((text.match(/📍(?=[^\n📍]*\p{L})[^\n📍]{2,}/gu) || []).map((t) => nameKey(t) || t)).size;
+  const tags = new Set((text.match(/📍(?=[^\n📍]*\p{L})[^\n📍]{2,}/gu) || []).map(readKey)).size;
   const n = /(?:^|[^\d.,:])(\d{1,2})\s+(?:[\p{L}'’-]+\s+){0,3}(?:places|spots|gems|stops|temples|shrines|beaches|waterfalls|hikes|walks|viewpoints|cafes|cafés|restaurants|towns|islands|lakes|things to do|things to see)\b/iu.exec(text);
   return Math.min(MAX_PLACES, Math.max(tags, n && Number(n[1]) >= 2 ? Number(n[1]) : 0));
 }
@@ -132,8 +135,8 @@ export async function readReel(reel, job, ask) {
     let more = null;
     // What was read already counts, whatever stops this question.
     try { more = job.noBig || single ? await ask("quick", extra) : await big(extra); } catch (e) { if (job.cancelled || (e && e.code === "cancelled")) throw e; }
-    const have = new Set(got.map((p) => nameKey((p && p.place_name) || "")));
-    const fresh = answerPlaces(more).filter((p) => p && p.place_name && !have.has(nameKey(p.place_name)))
+    const have = new Set(got.map((p) => readKey(p && p.place_name)));
+    const fresh = answerPlaces(more).filter((p) => p && p.place_name && !have.has(readKey(p.place_name)))
       .map((p) => (had && !job.hadImages && p.source === "on_screen" ? { ...p, source: "visual" } : p));
     if (fresh.length) { raw = { places: got.concat(fresh).slice(0, MAX_PLACES) }; job.stats.added = (job.stats.added || 0) + fresh.length; }
     job.hadImages = had;

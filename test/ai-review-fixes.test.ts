@@ -81,6 +81,14 @@ test('a caption that promises five places gets one more question for the ones mi
   await assert.rejects(p.readReel(reel, { stats: {}, cancelled: false }, async (_t: string, extra = '') => { if (extra) throw { code: 'cancelled' }; return { places: [place('Wanaka')] }; }));
 });
 
+test('places the second question adds are kept when their names are in another script', async () => {
+  const p = reader(), read = async (first: string, more: string[]) => (await p.readReel({ id: 'r', caption: [first, ...more].map((n) => `📍 ${n}`).join('\n') }, { stats: {} },
+    async (_t: string, extra = '') => ({ places: (extra ? [first, ...more] : [first]).map((n) => place(n)) }))).places.map((x: any) => x.place_name);
+  assert.deepEqual(await read('浅草寺', ['清水寺', '金閣寺']), ['浅草寺', '清水寺', '金閣寺']);
+  assert.deepEqual(await read('浅草寺 Temple', ['清水寺 Temple']), ['浅草寺 Temple', '清水寺 Temple'], 'the Latin word they share does not make them one');
+  assert.equal(p.promisedPlaces({ caption: '📍 浅草寺 Temple 📍 清水寺 Temple 📍 浅草寺 Temple' }), 2);
+});
+
 test('the answer key: found, missed and invented per reel', () => {
   assert.ok(sameAs('Aoraki / Mount Cook National Park', 'Mount Cook'));
   assert.ok(sameAs("Giants Head Mountain", "Giant's Head"));
