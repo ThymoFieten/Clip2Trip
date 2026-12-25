@@ -12,6 +12,10 @@ export const onItsDay = (key: string, f: (v: any, it: any, n: number, c: Ctx) =>
   const bad = hits.map((h) => f(h.v, h.it, h.n, c)).filter(Boolean) as string[];
   return { score: bad.length ? 0 : 1, detail: bad.join('; ') };
 };
+/** Whether this is about resting ("Rest at the hotel"), not a thing to do. What stands in brackets or after "while" can be about
+ * someone else: "Trümmelbach Falls (Paul, Fleur, Tijn; Riet and Karin rest at the hotel)" is a waterfall. */
+export const resting = (title: string) => words(title).replace(/\([^)]*\)/g, ' ').split(/\bwhile\b|\bmeanwhile\b|;/).filter((x) => x.trim())
+  .every((x) => /\b(rests?|resting|naps?|sleeps?|lie-?in|relax(es|ing)?|(slow|quiet|easy|lazy|free) (morning|start|time))\b|\b(stays?|staying|morning|time|at|in) (at |in )?(the |their )?hotel\b|^\s*(the )?hotel\b/.test(x));
 export const long = (it: any) => (it.minutes || 0) >= 180;
 export const hm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 

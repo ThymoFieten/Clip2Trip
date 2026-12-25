@@ -33,8 +33,9 @@ export interface Expect {
 }
 export interface KeyedReel extends SavedReel { expect?: Expect }
 
-const words = (s: string) => new Set(s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’]s\b/g, '').split(/[^a-z0-9]+/)
-  .filter((w) => w.length > 1 && !['the', 'and', 'of'].includes(w)).map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w)));
+// Letters of every script count: 浅草寺 is one word, and not 清水寺.
+const words = (s: string) => new Set(s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').toLowerCase().replace(/['’]s\b/g, '').split(/[^\p{L}\p{M}\p{N}]+/u)
+  .filter((w) => (w.length > 1 || /[^a-z0-9]/.test(w)) && !['the', 'and', 'of'].includes(w)).map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w)));
 const holds = (a: Set<string>, b: Set<string>) => [...b].every((w) => a.has(w));
 /** Whether a pinned name is the expected one. */
 export const sameAs = (pinned: string, expected: string) => {

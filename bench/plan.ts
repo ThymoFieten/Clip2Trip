@@ -91,7 +91,7 @@ export interface ReworkStep {
 /** Scheduled transport of the start day. */
 export interface TimedLeg { mode: string; depart: string; minutes: number; line?: string }
 /** An item of the day a rework starts from: a saved place (key) or an own one; by = the ferry or train that brings them there. */
-export interface StartItem { at: string; min: number; key?: string; own?: Pt; title?: string; meal?: boolean; by?: TimedLeg }
+export interface StartItem { at: string; min: number; key?: string; own?: Pt; title?: string; meal?: boolean; by?: TimedLeg; /** Ticked under Bookings: no wish may move it or take it off. */ booked?: boolean }
 export interface Scenario {
   id: string;
   title: string;
@@ -904,7 +904,18 @@ export function startDay(sc: Scenario, page: any, pinsOf: Map<string, string[]>)
     prev = p;
   }
   const items = rw.start.map((s) => { const p = place(s); return { start_time: s.at, minutes: s.min, title: s.title || p.name, kind: s.meal ? 'meal' : 'activity', place_id: s.key ? ref.pin(pinsOf.get(s.key)![0]) : null, place_name: p.name, lat: p.lat, lng: p.lng, book_ahead: !!(p as Place).book }; });
-  return page.checkProposal(plan, rw.day, { items, travel, tips: null }, false, null).variant;
+  const day = page.checkProposal(plan, rw.day, { items, travel, tips: null }, false, null).variant;
+  // As the tick under Bookings leaves it (a model can't set it).
+  for (const s of rw.start) if (s.booked) day.items.find((it: any) => it.start_time === s.at).booked = true;
+  return day;
+}
+
+/** What was booked on `before` and is gone, moved or no longer ticked on `after`, in words; '' when all of it stands. */
+export function bookedLost(before: any, after: any): string {
+  return before.items.filter((b: any) => b.booked).map((b: any) => {
+    const it = after.items.find((x: any) => (b.pin_id ? x.pin_id === b.pin_id : x.title === b.title));
+    return !it ? `${b.title} is gone` : it.start_time !== b.start_time ? `${b.title} moved from ${b.start_time} to ${it.start_time || 'no time'}` : !it.booked ? `${b.title} is no longer marked as booked` : '';
+  }).filter(Boolean).join('; ');
 }
 
 export async function reworkStage(sc: Scenario, o: RunOpts): Promise<StageResult> {
@@ -945,6 +956,7 @@ export async function reworkStage(sc: Scenario, o: RunOpts): Promise<StageResult
         const moved = step.fixed.filter((k) => { const a = at(before, k), b = at(v, k); return a != null && (b == null || Math.abs(a - b) > 60); });
         out.push({ id: `w${i + 1}:fixed`, text: `Wish ${i + 1}: what it doesn't touch stays as it was`, weight: 2, score: 1 - moved.length / step.fixed.length, detail: moved.length ? `moved or gone: ${moved.map((k) => sc.places.find((p) => p.key === k)!.name).join(', ')}` : '' });
       }
+      if (first.items.some((it: any) => it.booked)) { const lost = bookedLost(first, v); out.push({ id: `w${i + 1}:booked`, text: `After wish ${i + 1}: what is booked stays, at its time`, weight: 3, score: lost ? 0 : 1, detail: lost }); }
       if (step.say) { const ok = step.say.re.test(saidOn(v, state.planUi.draft.result.summary)); out.push({ id: `w${i + 1}:say`, text: `Wish ${i + 1}: ${step.say.text}`, weight: 2, score: ok ? 1 : 0, detail: ok ? '' : 'not a word about it' }); }
       const hard = hardFaults(c, v);
       out.push({ id: `w${i + 1}:doable`, text: `After wish ${i + 1}: the day still works`, weight: 2, score: hard.length ? 0 : 1, detail: hard.join('; ') });

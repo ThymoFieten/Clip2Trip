@@ -93,6 +93,8 @@ test('the answer key: found, missed and invented per reel', () => {
   assert.ok(sameAs('Aoraki / Mount Cook National Park', 'Mount Cook'));
   assert.ok(sameAs("Giants Head Mountain", "Giant's Head"));
   assert.ok(!sameAs('Lake Wanaka', 'Queenstown'));
+  assert.ok(sameAs('浅草寺', '浅草寺') && sameAs('浅草寺 (Senso-ji)', '浅草寺'), 'a name in another script is itself');
+  assert.ok(!sameAs('浅草寺', '清水寺') && !sameAs('浅草寺 Temple', '清水寺 Temple'));
   const e = { country: 'NZ', places: ['Wanaka', 'Queenstown'], all: true };
   assert.deepEqual(score(e, [{ name: 'Wanaka' }, { name: 'Queenstown' }], 'placed'), { found: 2, missed: [], invented: [], ok: true });
   assert.deepEqual(score(e, [{ name: 'Wanaka' }, { name: 'Te Anau' }], 'placed'), { found: 1, missed: ['Queenstown'], invented: ['Te Anau'], ok: false });
