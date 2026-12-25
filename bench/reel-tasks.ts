@@ -40,6 +40,9 @@ const TASKS: Task[] = [
   { id: 'overview', tests: 'a view point above a famous town, in another language',
     caption: 'Hoch über dem See 😮‍💨 Die Aussichtsplattform Welterbeblick in Hallstatt: mit der Salzbergbahn in 3 Minuten oben.',
     expect: { country: 'AT', places: [{ name: 'Welterbeblick', aka: ['Hallstatt Skywalk', 'World Heritage Skywalk'], lat: 47.5612, lng: 13.6435, km: 1.5 }], also: ['Hallstatt', 'Salzbergbahn'], all: true } },
+  { id: 'wares', tests: 'a bakery named only by what it sells',
+    caption: 'San Francisco on a sunny Saturday ☀️ Grab a spot on the grass in Dolores Park early. Later, treat yourself to one of Tartine’s warm morning buns, you earned it.',
+    expect: { country: 'US', places: [{ name: 'Dolores Park', aka: ['Mission Dolores Park'], lat: 37.7597, lng: -122.4271 }, { name: 'Tartine', aka: ['Tartine Bakery'], lat: 37.7614, lng: -122.4241 }], also: ['San Francisco'], all: true } },
 
   { id: 'held-1', held: true, tests: 'a city with a famous namesake',
     caption: 'Saturday morning at Covent Garden Market in London, Ontario 🧀🥯 Two floors of local food, free parking for two hours with a purchase.',

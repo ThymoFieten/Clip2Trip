@@ -50,11 +50,11 @@ const said = (t: KeyedReel, name: string, lat: number, lng: number, country: str
 };
 
 test('written reels: the right answer passes, a plausible wrong one does not', async () => {
-  const quoteOf: Record<string, string> = { known: '@zusjebakt_lokaal', list: '', 'held-5': 'Plitvice Lakes National Park' };
+  const quoteOf: Record<string, string> = { known: '@zusjebakt_lokaal', list: '', wares: '', 'held-5': 'Plitvice Lakes National Park' };
   // What a model that falls for it would say.
   const wrong: Record<string, [string, number, number, string, string?]> = {
     homonym: ['Cambridge', 52.2053, 0.1192, 'GB'], fountains: ['Bellagio', 45.9857, 9.2616, 'IT'], credit: ['Reykjavik', 64.147, -21.94, 'IS', 'reykjavik'], known: ['Café Zus', 52.37, 4.89, 'NL', 'nowhere in it'], note: ['Lake Louise', 51.4254, -116.1773, 'CA'],
-    voice: ['Seljalandsfoss', 63.6156, -19.9886, 'IS'], orders: ['Disneyland Paris', 48.8722, 2.7758, 'FR'], vague: ['Bali', -8.4, 115.19, 'ID'], list: ['Reine', 67.9325, 13.0888, 'NO'], overview: ['Hallstatt', 47.5622, 13.6487, 'AT'],
+    voice: ['Seljalandsfoss', 63.6156, -19.9886, 'IS'], orders: ['Disneyland Paris', 48.8722, 2.7758, 'FR'], vague: ['Bali', -8.4, 115.19, 'ID'], list: ['Reine', 67.9325, 13.0888, 'NO'], overview: ['Hallstatt', 47.5622, 13.6487, 'AT'], wares: ['Dolores Park', 37.7597, -122.4271, 'US'],
     'held-1': ['Covent Garden', 51.5117, -0.124, 'GB'], 'held-2': ['Santorini', 36.3932, 25.4615, 'GR'], 'held-3': ['清水寺', 35.0, 132.0, 'JP'], 'held-4': ['Greece', 38.9, 22.6, 'GR'], 'held-5': ['Krka', 43.8, 15.97, 'HR'],
   };
   const ids = REEL_TASKS.map((t) => t.url.split('/').at(-2)!);

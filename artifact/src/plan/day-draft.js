@@ -13,7 +13,7 @@ import { renderPins } from "../map/view.js";
 import { curPlan } from "./model.js";
 import { clone, canPlan } from "./store.js";
 import { ROUTED, routedLeg, writeDay } from "./sync.js";
-import { toMin, fmtMin, checkDay, dayFaults } from "../daycheck.js";
+import { toMin, fmtMin, checkDay, dayFaults, easeTimes } from "../daycheck.js";
 import { dayPrefs, stopById, planDays, shownVariant } from "./day.js";
 import {
   placeRefs, compactVariant, MAX_DRAFT_ITEMS, MAX_DRAFT_LEGS, stopForDay, startOfDay, dayDate, dayBrief, nearbyPlaces,
@@ -66,15 +66,17 @@ function draftPrompt(n, o) {
     "- Timed items (start_time HH:MM, minutes) that fit the pace: activity_hours of activities, not counting travel and meals. Start no earlier than wake unless the day only works early (say why in tips). Leave margin around scheduled departures.",
     "- Travel: keep self-drive under drive_normal_min, never over drive_max_min; all travel under travel_max_min, except on a travel day: when the day's big move (route_leg) is a long flight, night train, bus or ferry, set travel_day true, plan little else around it, and travel_max_min doesn't apply.",
     "- rhythm: averages over the trip, not rules. About every easy_day_about_every_days days an easy day (little travel, 2 h of activities at most; see days_since_easy_day); long days and early starts about as often as given. When the route needs two long days close together, allow it and keep the days around them lighter; say so in tips.",
-    "- Saved places: include the 'must' places near the route that fit; never 'skip' ones; don't repeat places_used_on_other_days. Give a saved place's id as place_id.",
+    "- Saved places: include the 'must' places near the route that fit; never 'skip' ones; a must that the notes rule out for someone in the group (stairs with a wheelchair) stays off, unless they are happy to split up: name it in tips; don't repeat places_used_on_other_days. Give a saved place's id as place_id.",
     "- Places nobody saved (a café, a lookout, a station, the campsite) have place_id null, a place_name and lat/lng. Keep them few.",
     "- travel: legs from where the day starts, between the places, to where they sleep, each with from_pt and to_pt points. Scheduled transport (train, bus, ferry, flight) also gets depart / arrive (HH:MM), line, cost per person + currency, and book_ahead + book_note when seats must be booked.",
     "- Meals only where they matter (a booked dinner, a known café stop): kind meal. Extras for if there is time: optional true.",
     "- Paid things: cost per person + currency; book_ahead + book_note when it sells out, and for the shuttle, permit or hut a hike needs.",
+    ...(o.inline && o.inline.brief.budget_left_pp != null ? ["- Budget: budget_left_pp is what the other days leave, per person, for budget_left_days days with this one. Keep this day to its share; only what the trip needs (a night train, a must) may cost more. When it is tight, take the bus instead of a taxi, and simple food."] : []),
     "- tips: one or two short sentences, under 200 characters: only what matters most for this day (a tide, a closing day, what to bring). Say \"check\" for anything that may be out of date. Put booking details in book_note, not in tips.",
     "- Use what you know about the country: season and daylight on the date, weekday opening hours, holidays, road rules, where sleeping is allowed. Never plan a place on a weekday it is closed.",
     "- notes are the travellers' own words about every day (who travels, what they like, food): plan for them.");
-  if (o.outline) L.push("The outline of the whole trip gives this day: " + JSON.stringify(o.outline) + ". Plan its places on this day where they fit; leave the places it keeps for other days to those days.");
+  if (o.outline) L.push("The outline of the whole trip gives this day: " + JSON.stringify(o.outline) + ". Plan its places on this day where they fit; leave the places it keeps for other days to those days." +
+    (o.outline.unfit ? " Someone in the group can't do the places under unfit: keep them off this day. One with say_so belongs near this day: name it in tips with the reason, and plan something like it that everyone can do when there is one nearby and room for it." : ""));
   if (o.inline) L.push("Day: " + JSON.stringify(o.inline.brief), "Saved places nearby: " + JSON.stringify(o.inline.places), ...(o.inline.along && o.inline.along.length ? ["Saved places along the drive, in driving order: " + JSON.stringify(o.inline.along)] : []));
   if (o.previous) L.push("Your previous proposal for this day: " + JSON.stringify(compactVariant(o.previous, o.ref)));
   else if (o.current && o.current.items.length) L.push("The day as planned now (rework it; keep what still works): " + JSON.stringify(compactVariant(o.current, o.ref)));
@@ -192,6 +194,9 @@ export async function askJson(prompt, opts) {
 // After the model: spots for places nobody saved (OpenStreetMap at the computer; else they stay "approximate"),
 // routed times for road legs, then the checks. Returns the faults ({text, hard}); out.warnings gets their texts.
 const FAR_KM = 120;
+// A place the model adds to a day fits between the stops around it, so a namesake further off is another one (a restaurant
+// in Hanoi was found 32 km away, in Bắc Ninh).
+const ADDED_KM = 10;
 async function finishDraft(plan, n, out) {
   const v = out.variant, extra = [], t = plan.trip;
   // How far a place is from the day: from its drive (a lunch halfway along a long drive is on the way), else from
@@ -206,7 +211,7 @@ async function finishDraft(plan, n, out) {
       looked++;
       try {
         const cc = countryAt(it.lat, it.lng) || (t.countries || [])[0] || "";
-        const m = pickCandidate({ name: it.place_name, country: cc, lat: it.lat, lng: it.lng, category: "other" }, await geocodeRows(it.place_name, cc));
+        const m = pickCandidate({ name: it.place_name, country: cc, lat: it.lat, lng: it.lng, category: "other" }, await geocodeRows(it.place_name, cc), ADDED_KM);
         if (m) { it.lat = m.lat; it.lng = m.lng; delete it.approx; }
       } catch (e) { console.warn("Looking up a planned place failed", e); }
     }
@@ -223,6 +228,7 @@ async function finishDraft(plan, n, out) {
       catch (e) { console.warn("Routing a planned leg failed", e); }
     }
   }
+  if (!extra.length) v.items = easeTimes(v.items, v.travel, dayPrefs(v, t.prefs || {})) || v.items;
   const faults = dayFaults(v.items, v.travel, dayPrefs(v, t.prefs || {})).concat(extra);
   out.warnings = faults.map((f) => f.text).concat(out.notes || []);
   return faults;

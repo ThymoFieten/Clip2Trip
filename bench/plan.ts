@@ -19,6 +19,7 @@ import { countryAtFn, plannerPage, promptParts } from './plan-page.js';
 import type { Judge } from './judge.js';
 import type { Provider } from '../lib/llm/types.js';
 import { errText } from '../lib/local/util.js';
+import { dayFaults } from '../artifact/src/daycheck.js';
 
 // ---------- Scenarios (bench/trips.ts) ----------
 export type Cat = 'hike' | 'viewpoint' | 'beach' | 'food' | 'stay' | 'activity' | 'town' | 'other';
@@ -343,11 +344,12 @@ const oddLeg = (l: any) => {
 };
 /** How far a leg is: the router's km, or the straight line and a bit when that is unknown or odd. */
 const legKm = (l: any) => (Number(l.km) && !oddLeg(l) ? Number(l.km) : hasPt(l.from_pt) && hasPt(l.to_pt) ? km(l.from_pt, l.to_pt) * 1.3 : 0);
-/** What can't work on a day, with odd legs at walking pace and 5% of room on the driving and travel max. */
+/** What can't work on a day, with odd legs at walking pace and 5% of room on the driving and travel max. By this folder's
+ * rules, also for the days of another version (npm run test-model against): one ruler for both. */
 function hardFaults(c: Ctx, v: any): string[] {
   const pr = c.page.dayPrefs(v, c.plan.trip.prefs || {}), room = (x: any) => (x ? Math.round(x * 1.05) : x);
   const travel = v.travel.map((l: any) => (oddLeg(l) ? { ...l, minutes: Math.round(km(l.from_pt, l.to_pt) * 1.3 / 4.5 * 60) } : l));
-  return c.page.dayFaults(v.items, travel, { ...pr, drive_max_min: room(pr.drive_max_min), travel_max_min: room(pr.travel_max_min) })
+  return dayFaults(v.items, travel, { ...pr, travellers: c.sc.travellers, drive_max_min: room(pr.drive_max_min), travel_max_min: room(pr.travel_max_min) })
     .filter((f: any) => f.hard && !byMinutes(f.text))
     .map((f: any) => f.text.replace(/over the long-day max of \d+/, `over the long-day max of ${pr.drive_max_min}`).replace(/of travel, over the max of \d+/, `of travel, over the max of ${pr.travel_max_min}`));
 }

@@ -7,7 +7,7 @@ import { loadTrip } from "../store/merged-places.js";
 import { curPlan } from "./model.js";
 import { ROUTED } from "./sync.js";
 import { DRIVE_MODES, toMin, fmtMin } from "../daycheck.js";
-import { dayDate, startOfDay } from "./day-brief.js";
+import { dayDate, startOfDay, tripTravellers } from "./day-brief.js";
 import { hasPt, samePt, estLeg, LEG_KMH, legMode } from "./route-draft.js";
 import { dayTimeline } from "../plan-screens/timeline.js";
 import { moveItemTo } from "../plan-screens/route.js";
@@ -16,7 +16,8 @@ import { moveItemTo } from "../plan-screens/route.js";
 // marked so. The max-travel preference doesn't apply to it (driving limits still do); it shows as "Travel day".
 export const TRAVEL_DAY_MIN = 240;
 export const travelDay = (v, prefs) => !!v && (v.travel_day === true || (v.travel || []).some((l) => !DRIVE_MODES.has(String(l.mode).toLowerCase()) && !["walk", "bike"].includes(String(l.mode).toLowerCase()) && (Number(l.minutes) || 0) >= TRAVEL_DAY_MIN));
-export const dayPrefs = (v, prefs) => (travelDay(v, prefs) ? { ...prefs, travel_max_min: null } : prefs);
+// What a day is checked against: the preferences, and who travels (so a group that splits up isn't "in two places").
+export const dayPrefs = (v, prefs) => ({ ...prefs, travellers: tripTravellers(), ...(travelDay(v, prefs) ? { travel_max_min: null } : {}) });
 
 export const driveMin = (v) => v.travel.filter((l) => DRIVE_MODES.has(String(l.mode).toLowerCase())).reduce((s, l) => s + l.minutes, 0);
 export const busyMin = (v) => v.items.filter((it) => !it.optional && it.kind === "activity").reduce((s, it) => s + (it.minutes || 0), 0);

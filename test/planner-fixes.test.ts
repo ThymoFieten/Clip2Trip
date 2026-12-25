@@ -183,3 +183,92 @@ test('route: a stop moved to its spot on OpenStreetMap keeps its bike legs', asy
   assert.deepEqual(o.stops.map((s: any) => s.lat), [48.32, 48.24], 'both were moved');
   assert.deepEqual(page.routeLegs(page.curPlan().trip, o.stops, o.endLeg).map((x: any) => [x.leg.mode, x.leg.minutes]), [['bike', 200], ['bike', 200], ['bike', 300]]);
 });
+
+// ---- What the first run with a real model found (2026-12-25): questions asked again about days that were fine ----
+test('day check: a ride into a town comes before the first stop there, one out of it after the last', async () => {
+  const { page } = await open('bike', null);
+  const grein = { lat: 48.2272, lng: 14.8552 }, abbey = { lat: 48.2286, lng: 15.3319 }, inn = { lat: 48.2272, lng: 15.337 };
+  const melk = [{ start_time: '12:15', minutes: 60, title: 'Lunch in Melk old town', lat: 48.2275, lng: 15.338 }, { start_time: '13:25', minutes: 120, title: 'Melk Abbey: state rooms and church', place_name: 'Melk Abbey', ...abbey }];
+  const ride = (to: string, pt: any) => [leg('Grein', to, 169, { mode: 'bike', from_pt: grein, to_pt: pt })];
+  assert.deepEqual([...page.travelBefore(melk, ride('Melk Abbey', abbey))], [[0, 169]]);
+  assert.deepEqual(page.dayFaults(melk, ride('Melk Abbey', abbey), { wake: '07:30' }), []);
+  const stroll = [melk[1], { start_time: '15:40', minutes: 45, title: 'Stroll by the river', ...inn }];
+  assert.deepEqual([...page.travelBefore(stroll, ride('Guesthouse', inn))], [[0, 169]]);
+
+  const trais = { lat: 48.3495, lng: 15.742 }, krems = { lat: 48.4108, lng: 15.6004 }, tulln = { lat: 48.3312, lng: 16.0518 };
+  const day = (museum: string) => [{ start_time: '11:00', minutes: 40, title: 'Old town stroll in Traismauer', ...trais }, { start_time: '11:50', minutes: 70, title: 'Lunch at a Heuriger', lat: 48.3517, lng: 15.7422 }, { start_time: museum, minutes: 60, title: 'Egon Schiele Museum', lat: 48.3335, lng: 16.0575 }];
+  const legs = [leg('Krems', 'Traismauer', 70, { mode: 'bike', from_pt: krems, to_pt: trais }), leg('Traismauer', 'Tulln an der Donau', 104, { mode: 'bike', from_pt: trais, to_pt: tulln })];
+  assert.deepEqual([...page.travelBefore(day('15:15'), legs)], [[0, 70], [2, 104]]);
+  assert.deepEqual(page.dayFaults(day('15:15'), legs, {}), []);
+  assert.equal(page.dayFaults(day('14:00'), legs, {}).length, 1, 'a real one is still found');
+});
+
+test('day check: a group that splits up can do two things at once, but nobody can be in two places', async () => {
+  const { page } = await open('frd', null);
+  const zip = { start_time: '14:00', minutes: 210, title: 'Zipline Canyon Učja (Daan, Sem, Bas, Julia)' }, noor = { start_time: '14:30', minutes: 90, title: 'Noor: free afternoon in Bovec while the others zipline' };
+  const people = page.dayPrefs({ travel: [], items: [] }, {});
+  assert.ok(people.travellers.includes('Noor'));
+  assert.deepEqual(page.dayFaults([zip, noor], [], people), []);
+  assert.equal(page.dayFaults([zip, noor], [], {}).length, 1, 'without the names it is an overlap');
+  assert.equal(page.dayFaults([zip, { ...noor, title: 'Noor and Julia walk to the waterfall' }], [], people).length, 1, 'Julia is in both');
+  assert.equal(page.dayFaults([zip, { ...noor, title: 'Lunch in Bovec' }], [], people).length, 1, 'nobody named: all of them');
+  assert.match(page.dayFaults([zip, noor, { start_time: '17:00', minutes: 60, title: 'Dinner together' }], [], people)[0].text, /Zipline.*overlaps "Dinner together"/, 'dinner waits for whoever is back last');
+});
+
+test('a day that misses by a few minutes is moved a little, without another question', async () => {
+  const pt = (lat: number) => ({ lat, lng: 176.38 }), items = (over: any = {}) => [{ start_time: '12:00', minutes: 40, title: 'Picnic lunch', ...pt(-38.36) }, { start_time: '13:00', minutes: 60, title: 'Kerosene Creek', ...pt(-38.33), ...over }, { start_time: '16:00', minutes: 60, title: 'Dinner in Taupo', kind: 'meal', ...pt(-38.3) }];
+  const drive = (min: number) => [leg('Picnic lunch', 'Kerosene Creek', min, { mode: 'drive' })];
+  let n = 0;
+  const run = async (list: any[], min: number) => { n = 0; const r = await open('nz', async () => { n++; return { text: JSON.stringify({ items: list, travel: drive(min) }) }; }); const d = await r.page.runDraft(r.plan, 3, { asks: [], noFix: true }); return d.variant.items.map((i: any) => i.start_time); };
+  assert.deepEqual(await run(items(), 27), ['12:00', '13:10', '16:00'], 'on a round time; what still fits stays');
+  assert.deepEqual(await run(items(), 60), ['12:00', '13:00', '16:00'], 'too much: that is for the model');
+  assert.deepEqual(await run(items({ book_ahead: true }), 27), ['12:00', '13:00', '16:00'], 'a set time stays');
+  assert.equal(n, 1);
+  const { page } = await open('nz', null);
+  assert.equal(page.easeTimes(items(), drive(15), {}), null, 'nothing wrong: nothing moves');
+  assert.equal(page.easeTimes(items().map((i) => (i.kind ? { ...i, start_time: '13:30' } : i)), drive(27), {}), null, 'not when it pushes something else too far');
+});
+
+test('a place the model adds is looked up near where it said: a namesake 32 km on is another restaurant', async () => {
+  const pho = { start_time: '12:35', minutes: 60, title: 'Phở lunch', kind: 'meal', place_id: null, place_name: 'Phở Thìn Lò Đúc', lat: 21.0178, lng: 105.8588 };
+  const run = async (lat: number, lng: number) => {
+    const backend = { geocode: async () => [{ name: 'Phở Thìn Lò Đúc', type: 'amenity/restaurant', lat, lng, cc: 'VN' }], travelTime: async () => ({}) } as unknown as Backend;
+    const r = await open('bak', async () => ({ text: JSON.stringify({ items: [pho], travel: [] }) }), backend);
+    return (await r.page.runDraft(r.plan, 2, { asks: [], noFix: true })).variant.items[0].lat;
+  };
+  assert.equal(await run(21.1715, 106.0613), 21.0178);
+  assert.equal(await run(21.02, 105.86), 21.02, 'a near one is taken');
+});
+
+test('build days: a must that someone in the group can\'t do goes on no day, is not asked for again, and the plan says why', async () => {
+  const run = async (unfit: boolean) => {
+    const prompts: string[] = [];
+    const r: any = await open('gen', async (prompt) => {
+      const refs = r.page.placeRefs(r.page.curPlan()), id = refs.short(refs.places.find((x: any) => x.p.place_name === 'Trümmelbach Falls'));
+      if (prompt.startsWith('You outline')) return { text: JSON.stringify({ days: [], unfit: unfit ? [{ id, why: 'many wet stairs, Riet uses a wheelchair' }] : [] }) };
+      prompts.push(prompt);
+      return { text: JSON.stringify({ items: [cafe], travel: [] }) };
+    });
+    await r.page.buildDays();
+    return { prompts, left: r.state.planUi.build.left as string[] };
+  };
+  const yes = await run(true), no = await run(false), pushed = (p: string[]) => p.filter((x) => /Trümmelbach Falls is a must|"name":"Trümmelbach Falls","must"/.test(x)).length;
+  assert.equal(pushed(yes.prompts), 0);
+  assert.ok(pushed(no.prompts) > 0, 'a must that was only forgotten still gets another chance');
+  assert.ok(yes.prompts.length < no.prompts.length, 'fewer questions');
+  assert.ok(yes.prompts.every((p) => /can't do the places under unfit/.test(p)));
+  assert.equal(yes.prompts.filter((p) => /"say_so":true/.test(p)).length, 1, 'one day says so');
+  assert.ok(yes.left.includes('Trümmelbach Falls (many wet stairs, Riet uses a wheelchair)'), yes.left.join());
+});
+
+test('budget: a day hears what the other days leave of it', async () => {
+  const { page, plan } = await open('bak', null), before = page.dayBrief(plan, 2);
+  assert.deepEqual([before.budget_left_pp, before.budget_left_days], [3500000, 9]);
+  const day = page.checkProposal(plan, 1, { items: [{ ...cafe, cost: 400000, currency: 'VND' }], travel: [{ mode: 'taxi', minutes: 40, from: 'A', to: 'B', cost: 100000, currency: 'VND' }] }, false, null).variant;
+  plan.days.push(day);
+  assert.deepEqual([page.dayBrief(plan, 2).budget_left_pp, page.dayBrief(plan, 2).budget_left_days], [3000000, 8]);
+  assert.equal(page.dayBrief(plan, 1).budget_left_pp, 3500000, 'its own cost is not counted against it');
+  assert.match(page.draftPrompt(2, { asks: [], inline: { brief: page.dayBrief(plan, 2), places: [] } }), /- Budget: budget_left_pp/);
+  const free = await open('gen', null);
+  assert.ok(!('budget_left_pp' in free.page.dayBrief(free.plan, 2)));
+});

@@ -74,7 +74,8 @@ export function precisionOf(type) {
   const t = type || "";
   return REGION_TYPE.test(t) ? "region" : AREA_TYPE.test(t) ? "area" : "exact";
 }
-export function pickCandidate(place, cands) {
+// maxKm: how far from Claude's guess it may be.
+export function pickCandidate(place, cands, maxKm = MAX_KM) {
   const cc = String(place.country || "").toUpperCase();
   const named = [place.search, place.name].filter((s) => !!s);
   const keys = named.filter((s) => !!fold(s)).map(coreWords);
@@ -97,7 +98,7 @@ export function pickCandidate(place, cands) {
     if (byName && !full) continue;
     if (!full && ((worship && !isWorship) || !keys.some(inWords))) continue;
     const km = hasGuess ? kmBetween(place.lat, place.lng, c.lat, c.lng) : null;
-    if (km != null && km > (worship ? WORSHIP_KM : MAX_KM)) continue;
+    if (km != null && km > (worship ? Math.min(WORSHIP_KM, maxKm) : maxKm)) continue;
     const good = worship ? (isWorship ? 2 : -1) : GOOD_TYPE.test(type) || (place.category === "town" && AREA_TYPE.test(type));
     out.push({ ...c, km, precision: precisionOf(type), full, good });
   }

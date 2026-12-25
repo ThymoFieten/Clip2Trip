@@ -36,6 +36,7 @@ export function buildPrompt(reel, nImages, coverOnly) {
     "- source: where the place's NAME comes from. \"tag\": a 📍 or \"Location:\" line in the caption. \"caption\": elsewhere in the caption. \"note\": the sender's note (including \"Where:\" hints). \"voiceover\": the transcript. \"on_screen\": text shown in the images. \"visual\": nothing names it; you recognise it from the images or guess from context.",
     "- quote: the exact words that name the place, copied character for character from the caption, note or transcript (for on_screen: as written on screen). Empty for visual. The map checks every quote against the text; a place whose name it cannot find there counts as a guess for the user to confirm, so never invent or tidy up a quote.",
     "- precision: \"exact\" when your lat/lng is the spot itself, \"area\" when it is the town or valley, \"region\" when it is only the region.",
+    "- A shop, bakery or restaurant can be named by what it sells (\"a cone from Rosa's\", \"Joe's famous pancakes\"): that names Rosa's and Joe's, so list them too.",
     "- Only list places the reel actually shows or names; skip vague mentions like \"the South Island\" or \"Bali\".",
     "",
     "<reel>",

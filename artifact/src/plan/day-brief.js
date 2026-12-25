@@ -7,6 +7,7 @@ import { toMin, PACE_HOURS } from "../daycheck.js";
 import { tripNights, stopById, planDays, shownVariant, busyMin, driveMin, TRAVEL_DAY_MIN } from "./day.js";
 import { hasPt } from "./route-draft.js";
 import { routeNight } from "./route-save.js";
+import { bookingRows, costTotals } from "../plan-screens/bookings.js";
 
 // ---------- Day builder: Claude drafts one day, the planner tweaks and accepts ----------
 // Ask → Claude drafts in one question (the day's frame and the saved places nearby are in it) → the page checks the answer (answer checks + checkDay) → ghost timeline and line on the map →
@@ -65,6 +66,13 @@ function routeLegOfDay(plan, n) {
   const how = to !== "end" ? to.arrive_by : null, max = (plan.trip.prefs || {}).travel_max_min;
   return { mode: leg.mode, minutes: leg.minutes, ...(how ? { how } : {}), travel_day_likely: leg.mode !== "drive" && (leg.minutes >= TRAVEL_DAY_MIN || (!!max && leg.minutes > max)) };
 }
+// What the other days leave of the budget, and for how many days: a day alone can't see that the trip is over it.
+function budgetLeft(plan, n, total) {
+  const pr = plan.trip.prefs || {}, cur = String(pr.currency || "").toUpperCase();
+  if (!pr.budget_pp) return {};
+  const others = plan.days.filter((v) => v.day_no !== n), planned = new Set(others.map((v) => v.day_no)).size;
+  return { budget_left_pp: Math.round(pr.budget_pp - (costTotals(bookingRows({ ...plan, days: others }), cur)[cur] || 0)), budget_left_days: Math.max(1, total - planned) };
+}
 // The frame of day n, as Claude gets it in the prompt.
 export function dayBrief(plan, n) {
   const t = plan.trip, pr = t.prefs || {}, total = tripDayCount(plan), nights = tripNights(t);
@@ -82,7 +90,7 @@ export function dayBrief(plan, n) {
     travellers: tripTravellers(), notes: pr.notes || null, sleep_preference: pr.sleep || null, skip_categories: pr.skip_categories || [],
     pace: pr.pace || "medium", activity_hours: PACE_HOURS[pr.pace || "medium"], wake: pr.wake || "07:30",
     drive_normal_min: pr.drive_normal_min ?? null, drive_max_min: pr.drive_max_min ?? null, travel_max_min: pr.travel_max_min ?? null,
-    rhythm: dayRhythm(plan, n), budget_pp: pr.budget_pp ?? null, currency: pr.currency || null,
+    rhythm: dayRhythm(plan, n), budget_pp: pr.budget_pp ?? null, ...budgetLeft(plan, n, total), currency: pr.currency || null,
     starts_at: briefPlace(startOfDay(plan, n)),
     sleeps_at: tonight ? { ...briefPlace(tonight), sleep: tonight.sleep || null, kind: tonight.sleep_kind || null } : total && n === total && t.end_place ? { ...briefPlace(t.end_place), trip_ends: true } : null,
     route_leg: routeLegOfDay(plan, n),

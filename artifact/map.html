@@ -1650,6 +1650,7 @@ function buildPrompt(reel, nImages, coverOnly) {
     "- source: where the place's NAME comes from. \"tag\": a 📍 or \"Location:\" line in the caption. \"caption\": elsewhere in the caption. \"note\": the sender's note (including \"Where:\" hints). \"voiceover\": the transcript. \"on_screen\": text shown in the images. \"visual\": nothing names it; you recognise it from the images or guess from context.",
     "- quote: the exact words that name the place, copied character for character from the caption, note or transcript (for on_screen: as written on screen). Empty for visual. The map checks every quote against the text; a place whose name it cannot find there counts as a guess for the user to confirm, so never invent or tidy up a quote.",
     "- precision: \"exact\" when your lat/lng is the spot itself, \"area\" when it is the town or valley, \"region\" when it is only the region.",
+    "- A shop, bakery or restaurant can be named by what it sells (\"a cone from Rosa's\", \"Joe's famous pancakes\"): that names Rosa's and Joe's, so list them too.",
     "- Only list places the reel actually shows or names; skip vague mentions like \"the South Island\" or \"Bali\".",
     "",
     "<reel>",
@@ -1866,7 +1867,8 @@ function precisionOf(type) {
   const t = type || "";
   return REGION_TYPE.test(t) ? "region" : AREA_TYPE.test(t) ? "area" : "exact";
 }
-function pickCandidate(place, cands) {
+// maxKm: how far from Claude's guess it may be.
+function pickCandidate(place, cands, maxKm = MAX_KM) {
   const cc = String(place.country || "").toUpperCase();
   const named = [place.search, place.name].filter((s) => !!s);
   const keys = named.filter((s) => !!fold(s)).map(coreWords);
@@ -1889,7 +1891,7 @@ function pickCandidate(place, cands) {
     if (byName && !full) continue;
     if (!full && ((worship && !isWorship) || !keys.some(inWords))) continue;
     const km = hasGuess ? kmBetween(place.lat, place.lng, c.lat, c.lng) : null;
-    if (km != null && km > (worship ? WORSHIP_KM : MAX_KM)) continue;
+    if (km != null && km > (worship ? Math.min(WORSHIP_KM, maxKm) : maxKm)) continue;
     const good = worship ? (isWorship ? 2 : -1) : GOOD_TYPE.test(type) || (place.category === "town" && AREA_TYPE.test(type));
     out.push({ ...c, km, precision: precisionOf(type), full, good });
   }
@@ -4407,6 +4409,10 @@ function checkDay(items, travel, prefs, label = "") {
 const plainText = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const sameName = (a, b) => { const x = plainText(a), y = plainText(b); return x.length >= 3 && y.length >= 3 && (` ${x} `.includes(` ${y} `) || ` ${y} `.includes(` ${x} `)); };
 const samePoint = (a, b) => !!a && !!b && a.lat != null && b.lat != null && Math.abs(a.lat - b.lat) < 0.004 && Math.abs(a.lng - b.lng) < 0.005;
+// In the same town: near one end of a leg, seen against how long the leg is ("Lunch in Melk" for a ride from Grein to Melk Abbey).
+const flatKm = (a, b) => Math.hypot((a.lat - b.lat) * 110.57, (a.lng - b.lng) * 111.32 * Math.cos((a.lat * Math.PI) / 180));
+const point = (p) => !!p && p.lat != null && p.lng != null;
+const inTown = (it, end, other) => point(it) && point(end) && point(other) && flatKm(it, end) <= Math.min(2, flatKm(end, other) / 5);
 function travelBefore(items, travel) {
   const need = new Map();
   const add = (i, min) => { if (min) need.set(i, (need.get(i) || 0) + min); };
@@ -4433,18 +4439,28 @@ function travelBefore(items, travel) {
     }
     if (i < 0) i = near(l.to_pt, after);
     const found = i >= 0;
-    if (!found) i = from < 0 ? -1 : from + 1;
+    // "Traismauer → Tulln" leaves after the last stop in Traismauer, not after the first.
+    if (!found) { while (from >= 0 && from + 1 < items.length && inTown(items[from + 1], l.from_pt, l.to_pt)) from++; i = from < 0 ? -1 : from + 1; }
     if (i < 0 || i >= items.length) continue;
     const reached = i;
-    // A stop at the same spot just before it (a stroll at the tower, then the tower): the way there comes before that one.
-    while (from >= 0 && i - 1 > from && items[i].lat != null && samePoint(items[i - 1], items[i])) i--;
+    // A stop at the same spot, or in the same town, just before it (a stroll at the tower, then the tower): the way there
+    // comes before that one.
+    const floor = Math.max(from, at);
+    while (found && i - 1 > floor && ((from >= 0 && items[i].lat != null && samePoint(items[i - 1], items[i])) || inTown(items[i - 1], l.to_pt, l.from_pt))) i--;
     add(i, min);
     if (found) { at = reached; since = []; } else { at = Math.max(at, from); since.push({ i, min }); }
   }
   return need;
 }
+// The group splits up: "Zipline (Daan, Sem)" and "Noor: free time in Bovec" can be at the same time. Only when both titles
+// name who goes and nobody is in both. people: the travellers' names.
+const whoGoes = (title, people) => { const t = ` ${plainText(title)} `; return (people || []).filter((p) => plainText(p) !== "" && t.includes(` ${plainText(p)} `)); };
+function apart(a, b, people) {
+  const x = whoGoes(a.title, people), y = whoGoes(b.title, people);
+  return x.length > 0 && y.length > 0 && !x.some((p) => y.includes(p));
+}
 // What is wrong with a day. hard: it can't be done like this (Claude is asked to fix it); else it is worth a look.
-// over: by how many minutes a hard one doesn't fit.
+// over: by how many minutes a hard one doesn't fit. prefs.travellers: who travels, by name (see apart).
 function dayFaults(items, travel, prefs, label = "") {
   const out = [], w = { push: (text, over = 0) => out.push({ text, hard: over > 0, ...(over > 0 ? { over } : {}) }) };
   const p = label ? `${label}: ` : "";
@@ -4458,7 +4474,8 @@ function dayFaults(items, travel, prefs, label = "") {
     w.push(`${p}starts at ${fmtMin(timed[0].start)}, before the wake-up time ${prefs.wake} (${timed[0].title})`);
   }
   for (let i = 0; i + 1 < timed.length; i++) {
-    const a = timed[i], b = timed[i + 1];
+    const a = timed[i], b = timed.slice(i + 1).find((x) => !apart(a, x, prefs.travellers));
+    if (!b) continue;
     const end = a.start + a.minutes;
     if (end > b.start) w.push(`${p}"${a.title}" (until ${fmtMin(end)}) overlaps "${b.title}" (${fmtMin(b.start)})`, end - b.start);
   }
@@ -4475,7 +4492,9 @@ function dayFaults(items, travel, prefs, label = "") {
     } else if (!last && wake != null && start >= wake && start - way < wake) {
       w.push(`${p}to be at "${it.title}" by ${fmtMin(start)} you leave at ${fmtMin((start - way + 1440) % 1440)}, before the wake-up time ${prefs.wake}`, wake - (start - way));
     }
-    last = { title: it.title, end: start + (it.minutes ?? 0) }; way = 0;
+    const end = start + (it.minutes ?? 0);
+    // Two at the same time: the next one waits for whoever is back last.
+    last = last && last.end > end && apart(last, it, prefs.travellers) ? last : { title: it.title, end }; way = 0;
   });
   const drive = travel.filter((l) => DRIVE_MODES.has(String(l.mode).toLowerCase())).reduce((s, l) => s + (Number(l.minutes) || 0), 0);
   if (prefs.drive_max_min && drive > prefs.drive_max_min) w.push(`${p}${drive} min driving, over the long-day max of ${prefs.drive_max_min}`, drive - prefs.drive_max_min);
@@ -4487,13 +4506,43 @@ function dayFaults(items, travel, prefs, label = "") {
   if (cap && busy > cap * 60) w.push(`${p}${(busy / 60).toFixed(1)} h of activities, more than a ${prefs.pace} day (${cap} h)`);
   return out;
 }
+// A day that misses by a few minutes (20 minutes for a drive that takes 27) needs no new answer: what comes after starts a
+// little later, on a round time. Gives the items with their new times when that solves every hard fault, else null. Never
+// more than EASE_MIN later than planned, and what is booked, or sells out for a set time, stays where it is.
+const EASE_MIN = 15;
+function easeTimes(items, travel, prefs) {
+  const hard = (list) => dayFaults(list, travel, prefs).some((f) => f.hard);
+  if (!hard(items)) return null;
+  const need = travelBefore(items, travel), wake = toMin(prefs.wake);
+  const legs = travel.map((l) => ({ start: toMin(l.depart), minutes: Number(l.minutes) || 0 })).filter((l) => l.start != null);
+  const out = [];
+  let last = null, way = 0;
+  for (const [i, it] of items.entries()) {
+    way += need.get(i) || 0;
+    const start = toMin(it.start_time);
+    if (start == null) { out.push(it); continue; }
+    const together = last && !apart(last, it, prefs.travellers);
+    let from = together ? last.end + way + legs.filter((l) => l.start >= last.end && l.start < start).reduce((s, l) => s + l.minutes, 0)
+      : !last && wake != null && start >= wake ? wake + way : start;
+    // The same slack as in dayFaults; an overlap has none.
+    if (together && start >= last.end && from - start <= 5) from = start;
+    for (const l of legs) if (l.start <= start) from = Math.max(from, l.start + l.minutes);
+    const at = from > start ? Math.ceil(from / 5) * 5 : start;
+    if (at > start && (at - start > EASE_MIN || at >= 24 * 60 || it.booked || it.book_ahead)) return null;
+    out.push(at > start ? { ...it, start_time: fmtMin(at) } : it);
+    const end = at + (it.minutes ?? 0);
+    last = last && last.end > end && !together ? last : { title: it.title, end }; way = 0;
+  }
+  return hard(out) ? null : out;
+}
 // </src daycheck.js>
 // ---------- end day check ----------
 // A travel day: a long flight, night train, bus or ferry (one leg of 4 h or more that nobody drives), or a day Claude
 // marked so. The max-travel preference doesn't apply to it (driving limits still do); it shows as "Travel day".
 const TRAVEL_DAY_MIN = 240;
 const travelDay = (v, prefs) => !!v && (v.travel_day === true || (v.travel || []).some((l) => !DRIVE_MODES.has(String(l.mode).toLowerCase()) && !["walk", "bike"].includes(String(l.mode).toLowerCase()) && (Number(l.minutes) || 0) >= TRAVEL_DAY_MIN));
-const dayPrefs = (v, prefs) => (travelDay(v, prefs) ? { ...prefs, travel_max_min: null } : prefs);
+// What a day is checked against: the preferences, and who travels (so a group that splits up isn't "in two places").
+const dayPrefs = (v, prefs) => ({ ...prefs, travellers: tripTravellers(), ...(travelDay(v, prefs) ? { travel_max_min: null } : {}) });
 
 const driveMin = (v) => v.travel.filter((l) => DRIVE_MODES.has(String(l.mode).toLowerCase())).reduce((s, l) => s + l.minutes, 0);
 const busyMin = (v) => v.items.filter((it) => !it.optional && it.kind === "activity").reduce((s, it) => s + (it.minutes || 0), 0);
@@ -4677,6 +4726,13 @@ function routeLegOfDay(plan, n) {
   const how = to !== "end" ? to.arrive_by : null, max = (plan.trip.prefs || {}).travel_max_min;
   return { mode: leg.mode, minutes: leg.minutes, ...(how ? { how } : {}), travel_day_likely: leg.mode !== "drive" && (leg.minutes >= TRAVEL_DAY_MIN || (!!max && leg.minutes > max)) };
 }
+// What the other days leave of the budget, and for how many days: a day alone can't see that the trip is over it.
+function budgetLeft(plan, n, total) {
+  const pr = plan.trip.prefs || {}, cur = String(pr.currency || "").toUpperCase();
+  if (!pr.budget_pp) return {};
+  const others = plan.days.filter((v) => v.day_no !== n), planned = new Set(others.map((v) => v.day_no)).size;
+  return { budget_left_pp: Math.round(pr.budget_pp - (costTotals(bookingRows({ ...plan, days: others }), cur)[cur] || 0)), budget_left_days: Math.max(1, total - planned) };
+}
 // The frame of day n, as Claude gets it in the prompt.
 function dayBrief(plan, n) {
   const t = plan.trip, pr = t.prefs || {}, total = tripDayCount(plan), nights = tripNights(t);
@@ -4694,7 +4750,7 @@ function dayBrief(plan, n) {
     travellers: tripTravellers(), notes: pr.notes || null, sleep_preference: pr.sleep || null, skip_categories: pr.skip_categories || [],
     pace: pr.pace || "medium", activity_hours: PACE_HOURS[pr.pace || "medium"], wake: pr.wake || "07:30",
     drive_normal_min: pr.drive_normal_min ?? null, drive_max_min: pr.drive_max_min ?? null, travel_max_min: pr.travel_max_min ?? null,
-    rhythm: dayRhythm(plan, n), budget_pp: pr.budget_pp ?? null, currency: pr.currency || null,
+    rhythm: dayRhythm(plan, n), budget_pp: pr.budget_pp ?? null, ...budgetLeft(plan, n, total), currency: pr.currency || null,
     starts_at: briefPlace(startOfDay(plan, n)),
     sleeps_at: tonight ? { ...briefPlace(tonight), sleep: tonight.sleep || null, kind: tonight.sleep_kind || null } : total && n === total && t.end_place ? { ...briefPlace(t.end_place), trip_ends: true } : null,
     route_leg: routeLegOfDay(plan, n),
@@ -4819,15 +4875,17 @@ function draftPrompt(n, o) {
     "- Timed items (start_time HH:MM, minutes) that fit the pace: activity_hours of activities, not counting travel and meals. Start no earlier than wake unless the day only works early (say why in tips). Leave margin around scheduled departures.",
     "- Travel: keep self-drive under drive_normal_min, never over drive_max_min; all travel under travel_max_min, except on a travel day: when the day's big move (route_leg) is a long flight, night train, bus or ferry, set travel_day true, plan little else around it, and travel_max_min doesn't apply.",
     "- rhythm: averages over the trip, not rules. About every easy_day_about_every_days days an easy day (little travel, 2 h of activities at most; see days_since_easy_day); long days and early starts about as often as given. When the route needs two long days close together, allow it and keep the days around them lighter; say so in tips.",
-    "- Saved places: include the 'must' places near the route that fit; never 'skip' ones; don't repeat places_used_on_other_days. Give a saved place's id as place_id.",
+    "- Saved places: include the 'must' places near the route that fit; never 'skip' ones; a must that the notes rule out for someone in the group (stairs with a wheelchair) stays off, unless they are happy to split up: name it in tips; don't repeat places_used_on_other_days. Give a saved place's id as place_id.",
     "- Places nobody saved (a café, a lookout, a station, the campsite) have place_id null, a place_name and lat/lng. Keep them few.",
     "- travel: legs from where the day starts, between the places, to where they sleep, each with from_pt and to_pt points. Scheduled transport (train, bus, ferry, flight) also gets depart / arrive (HH:MM), line, cost per person + currency, and book_ahead + book_note when seats must be booked.",
     "- Meals only where they matter (a booked dinner, a known café stop): kind meal. Extras for if there is time: optional true.",
     "- Paid things: cost per person + currency; book_ahead + book_note when it sells out, and for the shuttle, permit or hut a hike needs.",
+    ...(o.inline && o.inline.brief.budget_left_pp != null ? ["- Budget: budget_left_pp is what the other days leave, per person, for budget_left_days days with this one. Keep this day to its share; only what the trip needs (a night train, a must) may cost more. When it is tight, take the bus instead of a taxi, and simple food."] : []),
     "- tips: one or two short sentences, under 200 characters: only what matters most for this day (a tide, a closing day, what to bring). Say \"check\" for anything that may be out of date. Put booking details in book_note, not in tips.",
     "- Use what you know about the country: season and daylight on the date, weekday opening hours, holidays, road rules, where sleeping is allowed. Never plan a place on a weekday it is closed.",
     "- notes are the travellers' own words about every day (who travels, what they like, food): plan for them.");
-  if (o.outline) L.push("The outline of the whole trip gives this day: " + JSON.stringify(o.outline) + ". Plan its places on this day where they fit; leave the places it keeps for other days to those days.");
+  if (o.outline) L.push("The outline of the whole trip gives this day: " + JSON.stringify(o.outline) + ". Plan its places on this day where they fit; leave the places it keeps for other days to those days." +
+    (o.outline.unfit ? " Someone in the group can't do the places under unfit: keep them off this day. One with say_so belongs near this day: name it in tips with the reason, and plan something like it that everyone can do when there is one nearby and room for it." : ""));
   if (o.inline) L.push("Day: " + JSON.stringify(o.inline.brief), "Saved places nearby: " + JSON.stringify(o.inline.places), ...(o.inline.along && o.inline.along.length ? ["Saved places along the drive, in driving order: " + JSON.stringify(o.inline.along)] : []));
   if (o.previous) L.push("Your previous proposal for this day: " + JSON.stringify(compactVariant(o.previous, o.ref)));
   else if (o.current && o.current.items.length) L.push("The day as planned now (rework it; keep what still works): " + JSON.stringify(compactVariant(o.current, o.ref)));
@@ -4945,6 +5003,9 @@ async function askJson(prompt, opts) {
 // After the model: spots for places nobody saved (OpenStreetMap at the computer; else they stay "approximate"),
 // routed times for road legs, then the checks. Returns the faults ({text, hard}); out.warnings gets their texts.
 const FAR_KM = 120;
+// A place the model adds to a day fits between the stops around it, so a namesake further off is another one (a restaurant
+// in Hanoi was found 32 km away, in Bắc Ninh).
+const ADDED_KM = 10;
 async function finishDraft(plan, n, out) {
   const v = out.variant, extra = [], t = plan.trip;
   // How far a place is from the day: from its drive (a lunch halfway along a long drive is on the way), else from
@@ -4959,7 +5020,7 @@ async function finishDraft(plan, n, out) {
       looked++;
       try {
         const cc = countryAt(it.lat, it.lng) || (t.countries || [])[0] || "";
-        const m = pickCandidate({ name: it.place_name, country: cc, lat: it.lat, lng: it.lng, category: "other" }, await geocodeRows(it.place_name, cc));
+        const m = pickCandidate({ name: it.place_name, country: cc, lat: it.lat, lng: it.lng, category: "other" }, await geocodeRows(it.place_name, cc), ADDED_KM);
         if (m) { it.lat = m.lat; it.lng = m.lng; delete it.approx; }
       } catch (e) { console.warn("Looking up a planned place failed", e); }
     }
@@ -4976,6 +5037,7 @@ async function finishDraft(plan, n, out) {
       catch (e) { console.warn("Routing a planned leg failed", e); }
     }
   }
+  if (!extra.length) v.items = easeTimes(v.items, v.travel, dayPrefs(v, t.prefs || {})) || v.items;
   const faults = dayFaults(v.items, v.travel, dayPrefs(v, t.prefs || {})).concat(extra);
   out.warnings = faults.map((f) => f.text).concat(out.notes || []);
   return faults;
@@ -6312,7 +6374,8 @@ function dayRow(plan, n, day) {
 // usage limit, and when the page goes away; a day that fails is left open (try it on its own).
 // Before the days: one question over the whole trip that gives each open day its saved places, so a must lands on
 // the day that passes it, and two days never both plan (or both leave out) the same place. Checked here: known
-// ids, each place once, open days only; a must it leaves out goes to the open day that starts or sleeps nearest.
+// ids, each place once, open days only; a must it leaves out goes to the open day that starts or sleeps nearest, unless
+// it says that someone in the group can't do it (unfit): that one goes on no day, and the plan says why.
 const OUTLINE_TIER = "default";
 function outlineInput(plan, todo) {
   const ref = placeRefs(plan), used = new Set(plan.days.flatMap((v) => v.items.map((i) => i.pin_id).filter(Boolean)));
@@ -6331,30 +6394,38 @@ function outlinePrompt(plan, inp) {
     "Rules:",
     "- Put a place on a day only when it lies near where that day starts or sleeps, or on the way between them.",
     "- Every 'must' that fits somewhere goes on a day. Each place on one day at most. Leave out what fits nowhere.",
+    "- A place that the notes rule out for someone in the group (stairs with a wheelchair) goes on no day, also a must: put it under unfit with the reason in a few words. Not when they are happy to split up for it, and not for a place that is only far or closed.",
     "- Weekdays: many museums, markets and restaurants close one or two days a week. Never put a place on a weekday it is closed; give it another day there and move something else.",
     "- Fill a day to its pace (activity_hours), not more; a travel day gets little besides the drive.",
     "Reply with ONLY one JSON object, no other text:",
-    '{"days": [{"day_no": 2, "places": ["<id>"], "theme": "<a few words>"}]}',
+    '{"days": [{"day_no": 2, "places": ["<id>"], "theme": "<a few words>"}], "unfit": [{"id": "<id>", "why": "<who cannot, and why>"}]}',
   ].join("\n");
 }
 function checkOutline(inp, raw) {
   const out = new Map(inp.days.map((d) => [d.day_no, { places: [], theme: null }])), seen = new Set();
+  out.unfit = new Map(); // place id → {x, why, day}: day is where it would have gone, which says so
   const byShort = new Map(inp.places.map((x) => [inp.ref.short(x), x]));
+  const known = (id) => byShort.get(String(id).toLowerCase().trim()) || inp.ref.find(id);
+  const near = (d, x) => Math.min(...[d.starts_at, d.sleeps_at].filter(hasPt).map((p) => distanceKm(p, x.p)), Infinity);
+  const nearest = (x) => { const best = inp.days.slice().sort((a, b) => near(a, x) - near(b, x))[0]; return best && near(best, x) <= 150 ? best.day_no : null; };
   for (const d of Array.isArray(raw && raw.days) ? raw.days : []) {
     const day = out.get(Number(d && d.day_no));
     if (!day) continue;
     day.theme = ctext(d.theme, 80);
     for (const id of Array.isArray(d.places) ? d.places : []) {
-      const x = byShort.get(String(id).toLowerCase().trim()) || inp.ref.find(id);
+      const x = known(id);
       if (!x || seen.has(x.id) || !inp.places.includes(x)) continue;
       seen.add(x.id); day.places.push(x);
     }
   }
+  for (const u of Array.isArray(raw && raw.unfit) ? raw.unfit : []) {
+    const x = u && known(u.id), why = u && ctext(u.why, 80);
+    if (x && why && inp.places.includes(x) && !seen.has(x.id)) { seen.add(x.id); out.unfit.set(x.id, { x, why, day: nearest(x) }); }
+  }
   for (const x of inp.places) {
     if (x.verdict !== "must" || seen.has(x.id)) continue;
-    const near = (d) => Math.min(...[d.starts_at, d.sleeps_at].filter(hasPt).map((p) => distanceKm(p, x.p)), Infinity);
-    const best = inp.days.slice().sort((a, b) => near(a) - near(b))[0];
-    if (best && near(best) <= 150) { out.get(best.day_no).places.push(x); seen.add(x.id); }
+    const day = nearest(x);
+    if (day != null) { out.get(day).places.push(x); seen.add(x.id); }
   }
   return out;
 }
@@ -6362,15 +6433,16 @@ async function outlineDays(plan, todo, signal) {
   const inp = outlineInput(plan, todo);
   if (todo.length < 2 || !inp.places.length) return null;
   const { raw } = await askJson(outlinePrompt(plan, inp), withSchema({ modelTier: OUTLINE_TIER, signal }, () => ({ name: "outline",
-    schema: jsonObj({ days: listOf({ day_no: NUM, places: { type: "array", items: TXT }, theme: TXT }) }) })));
+    schema: jsonObj({ days: listOf({ day_no: NUM, places: { type: "array", items: TXT }, theme: TXT }), unfit: listOf({ id: TXT, why: TXT }) }) })));
   return checkOutline(inp, raw);
 }
 // Day n's part of the outline: its own places, and which ones the other days take (so it leaves them alone).
 function outlineFor(plan, map, n) {
   const d = map && map.get(n), ref = placeRefs(plan);
   if (!d) return null;
-  return { theme: d.theme, places: d.places.map((x) => ({ id: ref.short(x), name: x.p.place_name, ...(d.moved && d.moved.has(x.id) ? { must: `could not go on day ${d.moved.get(x.id)}, so it needs this day` } : {}) })),
-    other_days: [...map].filter(([m]) => m !== n).flatMap(([m, o]) => o.places.map((x) => `${x.p.place_name} (day ${m})`)).slice(0, 40) };
+  return { theme: d.theme, places: d.places.map((x) => ({ id: ref.short(x), name: x.p.place_name, ...(d.moved && d.moved.has(x.id) ? { must: `could not go on day ${d.moved.get(x.id)}, so it needs this day, unless the notes rule it out for someone` } : {}) })),
+    other_days: [...map].filter(([m]) => m !== n).flatMap(([m, o]) => o.places.map((x) => `${x.p.place_name} (day ${m})`)).slice(0, 40),
+    ...(map.unfit.size ? { unfit: [...map.unfit.values()].map((u) => ({ name: u.x.p.place_name, why: u.why, ...(u.day === n ? { say_so: true } : {}) })) } : {}) };
 }
 // The day of `days` that can best take place x: one that starts or sleeps within 50 km of it or drives past it (what the
 // day's own question lists), the nearest, then the one with the fewest activities (load: day → a number).
@@ -6404,7 +6476,7 @@ async function placeMusts(tripId, b, built, map, dropped, show) {
   const open = curPlan();
   if (!open || open.trip.id !== tripId) return;
   let asks = 0;
-  for (const id of mustPlacesLeft(open).map((x) => x.id)) {
+  for (const id of mustPlacesLeft(open).map((x) => x.id).filter((k) => !(map && map.unfit.has(k)))) {
     const plan = curPlan();
     if (asks >= MAX_MUST_ASKS || b.ctl.signal.aborted || !plan || plan.trip.id !== tripId) return;
     const x = tripPlaces(plan).find((y) => y.id === id), of = (n) => plan.days.filter((v) => v.day_no === n);
@@ -6417,7 +6489,7 @@ async function placeMusts(tripId, b, built, map, dropped, show) {
     const has = (day, y) => day.items.some((i) => i.pin_id && y.pinIds.includes(i.pin_id));
     try {
       const r = await runDraft(plan, n, { current: v, previous: null, signal: b.ctl.signal, outline: null,
-        asks: [`${x.p.place_name} is a must and is on no day yet: put it on this day, and drop or shorten a lesser stop to make room. Keep the other musts.`] });
+        asks: [`${x.p.place_name} is a must and is on no day yet: put it on this day, and drop or shorten a lesser stop to make room. Keep the other musts. Only when the notes rule it out for someone in the group: leave it off.`] });
       const now = curPlan(), cur = now && now.days.filter((d) => d.day_no === n);
       if (!r.variant || !now || now.trip.id !== tripId || cur.length !== 1 || cur[0].rev !== built.get(n)) continue;
       if (!has(r.variant, x) || musts.some((y) => !has(r.variant, y)) || hard(r.faults || []) > hard(dayFaults(v.items, v.travel, dayPrefs(v, pr)))) continue;
@@ -6432,7 +6504,7 @@ async function placeMusts(tripId, b, built, map, dropped, show) {
 }
 // The musts no day of the plan visits (after Build days, for the summary).
 const mustPlacesLeft = (plan) => tripPlaces(plan).filter((x) => x.verdict === "must" && !onDays(plan, x));
-const mustsLeft = (plan) => mustPlacesLeft(plan).map((x) => x.p.place_name);
+const mustsLeft = (plan, map) => mustPlacesLeft(plan).map((x) => { const u = map && map.unfit.get(x.id); return x.p.place_name + (u ? ` (${u.why})` : ""); });
 const openDays = (plan) => { const total = tripDayCount(plan), had = new Set(plan.days.map((d) => d.day_no)); return Array.from({ length: total }, (_, i) => i + 1).filter((n) => !had.has(n)); };
 async function buildDays() {
   const ui = state.planUi, plan0 = curPlan();
@@ -6479,7 +6551,7 @@ async function buildDays() {
   }
   if (b.status === "running") b.status = b.ctl.signal.aborted ? "stopped" : "done";
   b.current = null; b.ctl = null;
-  if (b.status === "done") { const p = curPlan(); b.left = p ? mustsLeft(p) : []; }
+  if (b.status === "done") { const p = curPlan(); b.left = p ? mustsLeft(p, outline) : []; }
   if (b.status === "done" && state.panel === "plan") toast(`${b.done} day${b.done === 1 ? "" : "s"} built.` + (b.failed.length ? ` Day ${b.failed.join(", ")} didn't work out: open ${b.failed.length > 1 ? "them" : "it"} to try again.` : "") +
     (b.warned.length ? ` Check day ${b.warned.join(", ")}: something doesn't fit.` : "") + (b.left.length ? ` Not on any day: ${b.left.slice(0, 4).join(", ")}${b.left.length > 4 ? "…" : ""}.` : ""));
   show();

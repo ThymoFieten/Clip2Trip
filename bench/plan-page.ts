@@ -34,7 +34,7 @@ export function plannerPage(state: any, standIns: Record<string, unknown>, src?:
 
 /** The planner's prompts and checks as text: a change to them shows as a new stamp in the benchmark's results. */
 export const promptParts = (page: any) => ['draftPrompt', 'runDraft', 'routePrompt', 'outlinePrompt', 'wishPrompt', 'checkProposal', 'checkRoute',
-  'checkOutline', 'outlineFor', 'placeMusts', 'finishDraft', 'finishRoute', 'dayFaults'].map((name) => String(page[name])).join('\n');
+  'checkOutline', 'outlineFor', 'placeMusts', 'finishDraft', 'finishRoute', 'dayFaults', 'travelBefore', 'easeTimes'].map((name) => String(page[name])).join('\n');
 
 /**
  * The country at a point, the page's own way. Without d3 the page has no land shapes, only boxes, and the smallest box
