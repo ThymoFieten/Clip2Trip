@@ -272,3 +272,10 @@ test('budget: a day hears what the other days leave of it', async () => {
   const free = await open('gen', null);
   assert.ok(!('budget_left_pp' in free.page.dayBrief(free.plan, 2)));
 });
+
+test('day check: a ride that is on the day as an item of its own is not counted again', async () => {
+  const { page } = await open('bike', null);
+  const items = [{ start_time: '09:00', minutes: 200, title: 'Ride Schlögen to Linz on the Danube cycle path' }, { start_time: '12:33', minutes: 60, title: 'Lunch in Linz city centre' }];
+  assert.deepEqual(page.dayFaults(items, [leg('Schlögen', 'Linz', 139, { mode: 'bike' })], { wake: '07:30' }), []);
+  assert.equal(page.dayFaults([{ ...items[0], title: 'Ruin above Schlögen' }, items[1]], [leg('Schlögen', 'Linz', 139, { mode: 'bike' })], {}).length, 1);
+});

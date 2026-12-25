@@ -44,16 +44,22 @@ export interface Shot {
   est: boolean;
   calls: number;
   error?: string;
+  /** What it lost points on, in words. */
+  lost?: string[];
+  /** A reel: the pins that came out. */
+  pins?: CompareRow['places'];
 }
-export interface Task { name: string; kind: Shot['kind']; held: boolean; shoot: (v: Version) => Promise<Pick<Shot, 'score' | 'critical' | 'input' | 'output' | 'est' | 'calls' | 'error'>> }
+export interface Task { name: string; kind: Shot['kind']; held: boolean; shoot: (v: Version) => Promise<Pick<Shot, 'score' | 'critical' | 'input' | 'output' | 'est' | 'calls' | 'error' | 'lost' | 'pins'>> }
 
 /** Codes that are about the provider or the network. Anything else that leaves no plan (no JSON, no usable day) is the version's own doing. */
 const OUTSIDE = /^(provider_auth|provider_config|no_key|quota_exhausted|plan_unavailable|rate_limited|limit|timeout|upstream_error|request_too_large|too_many_images|images_unavailable|cancelled)\b/;
 export const outside = (error: string | undefined) => !!error && OUTSIDE.test(error);
 export const ofStage = (r: StageResult) => ({ score: outside(r.error) ? null : r.score ?? (r.error ? 0 : null), critical: r.results.filter((x) => x.critical).map((x) => `${x.text}${x.detail ? `: ${x.detail}` : ''}`),
-  input: r.input ?? 0, output: r.output ?? 0, est: !!r.est, calls: r.calls, ...(r.error ? { error: r.error } : {}) });
+  input: r.input ?? 0, output: r.output ?? 0, est: !!r.est, calls: r.calls, ...(r.error ? { error: r.error } : {}),
+  lost: r.results.filter((x) => x.score != null && x.score < 1).map((x) => `${x.text} (${Math.round(x.score! * 100)}%, weight ${x.weight})${x.detail ? `: ${x.detail}` : ''}`) });
 export const ofReel = (r: CompareRow) => ({ score: r.status === 'failed' && outside(r.note.replace(/^the bigger[^.]*\. /, '')) ? null : r.key?.ok ? 1 : 0, critical: r.key?.critical ?? [], input: r.input ?? 0, output: r.output ?? 0, est: !!r.est, calls: r.calls,
-  ...(r.status === 'failed' ? { error: r.note } : {}) });
+  ...(r.status === 'failed' ? { error: r.note } : {}), pins: r.places,
+  lost: !r.key || r.key.ok ? [] : [[...r.key.missed.map((x) => `missed ${x}`), ...r.key.misplaced.map((x) => `in the wrong spot: ${x}`), ...r.key.invented.map((x) => `invented ${x}`), ...(r.key.waits ? ['left waiting'] : [])].join(', ') || `not right (${r.status})`] });
 
 /** Every task `runs` times by both versions, `parallel` at a time. Old and new take turns, so an hour in which the model is slow or odd hits both. */
 export async function shootAll(tasks: Task[], runs: number, o: { parallel?: number; stop?: () => boolean; onShot?: (s: Shot, done: number, all: number) => void }): Promise<Shot[]> {
@@ -144,6 +150,9 @@ export function versusReport(shots: Shot[], names: Record<Version, string>, runs
   const crit = new Map<string, Record<Version, number>>();
   for (const s of shots) if (!s.held) for (const c of new Set(s.critical)) { const k = `${s.task}: ${c}`; const e = crit.get(k) ?? { old: 0, new: 0 }; e[s.version]++; crit.set(k, e); }
   if (crit.size) L.push('## Critical failures on the open tasks', '', '| What | Runs old | Runs new |', '|---|---|---|', ...[...crit].sort((a, b) => b[1].new - a[1].new || b[1].old - a[1].old).slice(0, 20).map(([k, n]) => `| ${k.replace(/\|/g, '/')} | ${n.old} | ${n.new} |`), '');
+  const points = shots.filter((s) => !s.held && s.lost?.length);
+  if (points.length) L.push('## Where the open tasks lost points', '', '| Task | Version, run | What |', '|---|---|---|', ...points.sort((a, b) => a.task.localeCompare(b.task) || b.version.localeCompare(a.version) || a.run - b.run)
+    .map((s) => `| ${s.task} | ${s.version} ${s.run + 1} | ${s.lost!.join('; ').replace(/\|/g, '/')} |`), '');
   const lost = shots.filter((s) => s.score == null);
   if (lost.length) L.push(`${lost.length} run${lost.length === 1 ? '' : 's'} gave no result because of a limit or the network (${lost[0]!.error?.slice(0, 120) ?? 'nothing to score'}): not counted, nor is the same run of the other version.`, '');
   return { text: L.join('\n'), outcome };

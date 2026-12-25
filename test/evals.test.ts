@@ -175,6 +175,9 @@ test('old against new: a run lost to a limit doesn\'t count for either side; an 
   assert.deepEqual([stage('timeout: no answer'), stage('quota_exhausted: x'), stage('invalid_json: x'), stage('plain: no items')], [null, null, 0, 0]);
   const held = versusReport([...s, ...shots([[[1], [1]]], { held: true, critical: ['SECRET'] }, undefined, 'h')], { old: 'a', new: 'b' }, 2).text;
   assert.match(held, /1 run gave no result/);
+  const why = versusReport([...shots([[[1], [1]]], { lost: ['Dinner by 18:30 (0%, weight 1): 20:00'] }, undefined, 'x'), ...shots([[[1], [1]]], { held: true, lost: ['SECRET'] }, undefined, 'h')], { old: 'a', new: 'b' }, 1).text;
+  assert.match(why, /\| old 1 \| Dinner by 18:30/);
+  assert.ok(!why.includes('SECRET'));
   assert.ok(!held.includes('SECRET'));
 });
 

@@ -15,10 +15,13 @@ export const BAD_TYPE = /^building\/(?!(church|cathedral|chapel|temple|shrine|mo
 // lighthouses, bridges, piers, stations and ticket shops. A station only when the name says station: every town has one.
 export const TRAIL_TYPE = /^highway\/(path|footway|track|steps)$/;
 export const LANDMARK_TYPE = /^man_made\/(tower|lighthouse|bridge|pier)$|^shop\/ticket$/;
+// A bakery or an ice cream shop is a "shop" to OpenStreetMap, and exactly what a food reel is about.
+export const FOOD_SHOP_TYPE = /^shop\/(bakery|pastry|confectionery|chocolate|ice_cream|coffee|tea|cheese|deli|wine|farm)$/;
 export const STATION_TYPE = /^(railway\/station|building\/train_station)$/;
 export const STATION_NAME = /station|bahnhof|\bgare\b|\beki\b|estaci[oó]n|esta[cç][aã]o|stazione|駅|역$/i;
 export function namedType(type, place) {
   if (TRAIL_TYPE.test(type)) return place.category === "hike";
+  if (FOOD_SHOP_TYPE.test(type)) return place.category === "food";
   if (STATION_TYPE.test(type)) return [place.name, place.search].some((n) => STATION_NAME.test(n || ""));
   return LANDMARK_TYPE.test(type) && place.category !== "town";
 }

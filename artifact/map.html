@@ -1808,10 +1808,13 @@ const BAD_TYPE = /^building\/(?!(church|cathedral|chapel|temple|shrine|mosque|mo
 // lighthouses, bridges, piers, stations and ticket shops. A station only when the name says station: every town has one.
 const TRAIL_TYPE = /^highway\/(path|footway|track|steps)$/;
 const LANDMARK_TYPE = /^man_made\/(tower|lighthouse|bridge|pier)$|^shop\/ticket$/;
+// A bakery or an ice cream shop is a "shop" to OpenStreetMap, and exactly what a food reel is about.
+const FOOD_SHOP_TYPE = /^shop\/(bakery|pastry|confectionery|chocolate|ice_cream|coffee|tea|cheese|deli|wine|farm)$/;
 const STATION_TYPE = /^(railway\/station|building\/train_station)$/;
 const STATION_NAME = /station|bahnhof|\bgare\b|\beki\b|estaci[oó]n|esta[cç][aã]o|stazione|駅|역$/i;
 function namedType(type, place) {
   if (TRAIL_TYPE.test(type)) return place.category === "hike";
+  if (FOOD_SHOP_TYPE.test(type)) return place.category === "food";
   if (STATION_TYPE.test(type)) return [place.name, place.search].some((n) => STATION_NAME.test(n || ""));
   return LANDMARK_TYPE.test(type) && place.category !== "town";
 }
@@ -4422,6 +4425,9 @@ function travelBefore(items, travel) {
   let at = -1, since = [], prev = null;
   for (const l of travel) {
     const min = toMin(l.depart) != null ? 0 : Number(l.minutes) || 0; // a timed leg only says where they are
+    // The ride is on the day as an item of its own ("Ride Schlögen to Linz"): its time is in there.
+    const self = sameName(l.from, l.to) ? -1 : items.findIndex((it, k) => k >= Math.max(0, at) && sameName(it.title, l.from) && sameName(it.title, l.to) && (Number(it.minutes) || 0) >= min / 2);
+    if (self >= 0) { at = self; since = []; prev = l; continue; }
     const chained = at >= 0 && prev && plainText(prev.to) !== "" && plainText(prev.to) === plainText(l.from);
     prev = l;
     let from = chained ? at : named(l.from, Math.max(0, at));
@@ -4885,7 +4891,7 @@ function draftPrompt(n, o) {
     "- Use what you know about the country: season and daylight on the date, weekday opening hours, holidays, road rules, where sleeping is allowed. Never plan a place on a weekday it is closed.",
     "- notes are the travellers' own words about every day (who travels, what they like, food): plan for them.");
   if (o.outline) L.push("The outline of the whole trip gives this day: " + JSON.stringify(o.outline) + ". Plan its places on this day where they fit; leave the places it keeps for other days to those days." +
-    (o.outline.unfit ? " Someone in the group can't do the places under unfit: keep them off this day. One with say_so belongs near this day: name it in tips with the reason, and plan something like it that everyone can do when there is one nearby and room for it." : ""));
+    (o.outline.unfit ? " Someone in the group can't do the places under unfit: keep them off this day. One with say_so belongs near this day: name it in tips with the reason, and plan something like it that everyone can do when there is one nearby and room for it. Say nothing about the others: another day does." : ""));
   if (o.inline) L.push("Day: " + JSON.stringify(o.inline.brief), "Saved places nearby: " + JSON.stringify(o.inline.places), ...(o.inline.along && o.inline.along.length ? ["Saved places along the drive, in driving order: " + JSON.stringify(o.inline.along)] : []));
   if (o.previous) L.push("Your previous proposal for this day: " + JSON.stringify(compactVariant(o.previous, o.ref)));
   else if (o.current && o.current.items.length) L.push("The day as planned now (rework it; keep what still works): " + JSON.stringify(compactVariant(o.current, o.ref)));
@@ -5020,7 +5026,7 @@ async function finishDraft(plan, n, out) {
       looked++;
       try {
         const cc = countryAt(it.lat, it.lng) || (t.countries || [])[0] || "";
-        const m = pickCandidate({ name: it.place_name, country: cc, lat: it.lat, lng: it.lng, category: "other" }, await geocodeRows(it.place_name, cc), ADDED_KM);
+        const m = pickCandidate({ name: it.place_name, country: cc, lat: it.lat, lng: it.lng, category: it.kind === "meal" ? "food" : "other" }, await geocodeRows(it.place_name, cc), ADDED_KM);
         if (m) { it.lat = m.lat; it.lng = m.lng; delete it.approx; }
       } catch (e) { console.warn("Looking up a planned place failed", e); }
     }

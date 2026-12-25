@@ -243,7 +243,7 @@ export async function testModel(args: string[]): Promise<number> {
       const dir = join(home, 'results'), file = join(dir, `against-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}-${p.models.default.replace(/[^\w.-]+/g, '_')}`);
       mkdirSync(dir, { recursive: true });
       writeFileSync(file + '.md', `${text}\nModel: ${label}.\n`);
-      writeFileSync(file + '.json', JSON.stringify({ label, old: old.commit, runs, shots: shots.map((s) => (s.held ? { ...s, critical: s.critical.map(() => 'held back') } : s)) }, null, 1));
+      writeFileSync(file + '.json', JSON.stringify({ label, old: old.commit, runs, shots: shots.map((s) => (s.held ? { ...s, critical: s.critical.map(() => 'held back'), lost: undefined, pins: undefined, error: s.error && 'held back' } : s)) }, null, 1));
       writeFileSync(file + '-calls.jsonl', asked.map((c) => JSON.stringify(c)).join('\n') + '\n');
       say(`\n${text}\nDetails: ${file}.md`);
       return 0;

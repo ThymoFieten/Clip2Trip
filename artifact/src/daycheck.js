@@ -30,6 +30,9 @@ export function travelBefore(items, travel) {
   let at = -1, since = [], prev = null;
   for (const l of travel) {
     const min = toMin(l.depart) != null ? 0 : Number(l.minutes) || 0; // a timed leg only says where they are
+    // The ride is on the day as an item of its own ("Ride Schlögen to Linz"): its time is in there.
+    const self = sameName(l.from, l.to) ? -1 : items.findIndex((it, k) => k >= Math.max(0, at) && sameName(it.title, l.from) && sameName(it.title, l.to) && (Number(it.minutes) || 0) >= min / 2);
+    if (self >= 0) { at = self; since = []; prev = l; continue; }
     const chained = at >= 0 && prev && plainText(prev.to) !== "" && plainText(prev.to) === plainText(l.from);
     prev = l;
     let from = chained ? at : named(l.from, Math.max(0, at));

@@ -76,7 +76,7 @@ function draftPrompt(n, o) {
     "- Use what you know about the country: season and daylight on the date, weekday opening hours, holidays, road rules, where sleeping is allowed. Never plan a place on a weekday it is closed.",
     "- notes are the travellers' own words about every day (who travels, what they like, food): plan for them.");
   if (o.outline) L.push("The outline of the whole trip gives this day: " + JSON.stringify(o.outline) + ". Plan its places on this day where they fit; leave the places it keeps for other days to those days." +
-    (o.outline.unfit ? " Someone in the group can't do the places under unfit: keep them off this day. One with say_so belongs near this day: name it in tips with the reason, and plan something like it that everyone can do when there is one nearby and room for it." : ""));
+    (o.outline.unfit ? " Someone in the group can't do the places under unfit: keep them off this day. One with say_so belongs near this day: name it in tips with the reason, and plan something like it that everyone can do when there is one nearby and room for it. Say nothing about the others: another day does." : ""));
   if (o.inline) L.push("Day: " + JSON.stringify(o.inline.brief), "Saved places nearby: " + JSON.stringify(o.inline.places), ...(o.inline.along && o.inline.along.length ? ["Saved places along the drive, in driving order: " + JSON.stringify(o.inline.along)] : []));
   if (o.previous) L.push("Your previous proposal for this day: " + JSON.stringify(compactVariant(o.previous, o.ref)));
   else if (o.current && o.current.items.length) L.push("The day as planned now (rework it; keep what still works): " + JSON.stringify(compactVariant(o.current, o.ref)));
@@ -211,7 +211,7 @@ async function finishDraft(plan, n, out) {
       looked++;
       try {
         const cc = countryAt(it.lat, it.lng) || (t.countries || [])[0] || "";
-        const m = pickCandidate({ name: it.place_name, country: cc, lat: it.lat, lng: it.lng, category: "other" }, await geocodeRows(it.place_name, cc), ADDED_KM);
+        const m = pickCandidate({ name: it.place_name, country: cc, lat: it.lat, lng: it.lng, category: it.kind === "meal" ? "food" : "other" }, await geocodeRows(it.place_name, cc), ADDED_KM);
         if (m) { it.lat = m.lat; it.lng = m.lng; delete it.approx; }
       } catch (e) { console.warn("Looking up a planned place failed", e); }
     }

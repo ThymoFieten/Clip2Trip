@@ -86,3 +86,11 @@ test('names in their own script are compared whole, not by a part', () => {
   assert.ok(pickCandidate(at, [c('鷲峰山 高台寺', 35, 135.78, 'amenity/place_of_worship', 'JP')]));
   assert.equal(pickCandidate(at, [c('高台寺前旅館', 35, 135.78, 'tourism/hotel', 'JP')]), null);
 });
+
+test('a bakery is a shop on OpenStreetMap: found for food, under its own name only', () => {
+  const at = { name: 'Tartine Bakery', country: 'US', lat: 37.7614, lng: -122.4241, category: 'food' }, shop = (name: string, type = 'shop/bakery') => c(name, 37.76146, -122.42395, type, 'US');
+  assert.equal(pickCandidate(at, [shop('Tartine Bakery')])?.name, 'Tartine Bakery');
+  assert.equal(pickCandidate({ ...at, category: 'town' }, [shop('Tartine Bakery')]), null);
+  assert.equal(pickCandidate({ ...at, name: 'Tartine Cafe' }, [shop('Tartine Bakery')]), null);
+  assert.equal(pickCandidate(at, [shop('Tartine Bakery', 'shop/clothes')]), null);
+});
