@@ -48,7 +48,9 @@ This is for Instagram. For Telegram, see [its own table](telegram-setup.md#what-
 | A link to a reel or post | the same as a shared reel; a carousel gives its photos |
 | A link to a TikTok or YouTube Short | the same as a reel. In TikTok: **Share → Copy link**, then paste it in the chat with the bot |
 
-- **TikTok messages can't be read.** TikTok has no way for a personal app to do that, so a TikTok always comes in as a link.
+- **There is no TikTok bot.** Messages sent inside TikTok can't be read, so send a TikTok to your Instagram or Telegram bot instead. TikTok does
+  have an API for messages, but only for business accounts and approved apps, and not for accounts registered in the EEA, the UK or
+  Switzerland ([respond.io's overview](https://respond.io/help/tiktok/tiktok-overview), checked December 2026). Clip2Trip doesn't use it.
 - **TikTok photo posts** work too: up to 20 slides and the caption. If TikTok changes its page, only the cover may come through.
 - **Reels with licensed music** are read from their frames and caption only.
 - **Private or removed videos** can't be opened. When a video can't be downloaded, the map falls back to the cover picture and the caption.

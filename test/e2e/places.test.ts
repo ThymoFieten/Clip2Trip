@@ -94,7 +94,9 @@ test('inbox: accept a guess, let someone in', async () => {
   if (process.env.E2E_SHOTS) await panel(desk).screenshot({ path: `${process.env.E2E_SHOTS}/invite.png` });
   await btn(desk, 'Copy invite').click();
   await toast(desk, 'Invite copied');
-  assert.match(await desk.evaluate(() => navigator.clipboard.readText()), /https:\/\/t\.me\/trip_test_bot/);
+  const invite = await desk.evaluate(() => navigator.clipboard.readText());
+  assert.match(invite, /https:\/\/t\.me\/trip_test_bot/);
+  assert.match(invite, /reel or TikTok/);
 });
 
 test('whose places, country, filter and search', async () => {
