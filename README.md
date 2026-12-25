@@ -3,7 +3,7 @@
 [![CI](https://github.com/ThymoFieten/Clip2Trip/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThymoFieten/Clip2Trip/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-5cc3bd)](LICENSE)
 
-**You saved 214 travel reels. This turns them into a trip.**
+**You saved 214 travel clips. This turns them into a trip.**
 
 <!-- VIDEO, launch day: in the public repo, edit this file on github.com and drop docs/video/demo.mp4 on the empty line BELOW this comment.
      (Not accepted there? Drop it in the text box of a new issue in the same repo and copy the link; the issue needn't be posted.)
@@ -13,12 +13,12 @@
 
 
 <!-- VIDEO FALLBACK: start -->
-<a href="docs/video/demo.mp4"><img src="docs/video/demo-loop.webp" width="100%" alt="Demo: reels fly into a chat with a bot, land as pins on a world map and become a trip through Japan by train"></a>
+<a href="docs/video/demo.mp4"><img src="docs/video/demo-loop.webp" width="100%" alt="Demo: clips fly into a chat with a bot, land as pins on a world map and become a trip through Japan by train"></a>
 
-*[Watch the whole video, with sound](docs/video/demo.mp4) (26 s).*
+*[Watch the whole video, with sound](docs/video/demo.mp4) (35 s).*
 <!-- VIDEO FALLBACK: end -->
 
-*The app is real and sped up; the people, reels and trips are samples.*
+*The app is real and sped up; the people, clips and trips are samples.*
 
 Send travel reels and TikToks to your own bot on Instagram or Telegram, the way you would send them to a friend. An AI model
 finds the places in them and puts them on your map. Then plan the trip from those pins, in any country.
