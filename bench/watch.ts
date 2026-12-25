@@ -19,6 +19,8 @@ export interface Note {
   /** too_many_images: how many it does take. */
   maxImages?: number;
   truncated: boolean;
+  /** Tokens in the answer, when the provider says it. */
+  output?: number;
   /** The answer was JSON the map can read (a cut-off one isn't counted against this). */
   json: boolean;
   prompt: string;
@@ -72,7 +74,7 @@ export class Watch {
         try {
           const r = await p.chat(req);
           this.row = { code: '', n: 0 };
-          return (Object.assign(note, { answer: r.text, model: r.model, truncated: r.truncated, json: r.truncated || readable(r.text) }), r);
+          return (Object.assign(note, { answer: r.text, model: r.model, truncated: r.truncated, ...(r.usage ? { output: r.usage.output } : {}), json: r.truncated || readable(r.text) }), r);
         } catch (e) {
           const err = e instanceof LlmError ? e : new LlmError('upstream_error', errText(e));
           Object.assign(note, { code: err.code, message: err.message, ...(err.maxImages ? { maxImages: err.maxImages } : {}) });

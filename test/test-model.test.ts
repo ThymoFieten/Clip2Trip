@@ -62,6 +62,8 @@ test('verdict: a broken setup is named, with what to change, and the model is no
     ['timeout', [note({ code: 'timeout' }), note({ code: 'timeout' })], /no answer within 180 s, twice[\s\S]*LLM_TIMEOUT_S=600[\s\S]*faster model/],
     ['cut off', three({ truncated: true }), /2 of 3 answers were cut off[\s\S]*LLM_MAX_TOKENS=8192 in \.env/],
     ['cut off, higher', three({ truncated: true }), /LLM_MAX_TOKENS=32768/, { maxTokens: 16384 }],
+    ['cut off at our own limit', three({ truncated: true, output: 4096 }), /LLM_MAX_TOKENS=8192/],
+    ['cut off by the service', three({ truncated: true, output: 1000 }), /service stops this model at about 1000 tokens, and your setup allows 4096[\s\S]*higher limits, or choose another model/],
     ['empty', three({ code: 'empty_completion' }), /cut off[\s\S]*LLM_MAX_TOKENS/],
     ['cut off on a plan', three({ truncated: true }), /another model/, { kind: 'chatgpt' }],
     ['no JSON', three({ json: false }), /not in the form the map asks for \(JSON\)[\s\S]*another model/],
@@ -74,6 +76,7 @@ test('verdict: a broken setup is named, with what to change, and the model is no
     assert.equal(v.kind, 'setup', name);
     assert.match(v.text, /^Your setup needs a change\./, name);
     assert.match(v.text, says, name);
+    if (name === 'cut off by the service') assert.ok(!/LLM_MAX_TOKENS/.test(v.text), v.text);
     assert.ok(!/makes (many )?mistakes/.test(v.text), `${name}: ${v.text}`);
   }
 });

@@ -64,7 +64,10 @@ export function troubles(found: Note[], s: SetupFacts, images = false): { seriou
   if (down.length) put(much(down), { line: `The model's service gave no answer${says(down)}.`, todo: [s.kind === 'local' ? 'Is the program that runs the model started?' : 'Is the internet on? Else try again later.'] });
 
   const cut = answered.filter((n) => n.truncated).length + of('empty_completion').length, all = answered.length + of('empty_completion').length;
-  if (cut) put(cut * 3 >= all, { line: `${answersWere(cut, all)} cut off before the end.`, todo: s.kind === 'claude' || s.kind === 'chatgpt' ? [other] : [`Allow longer answers: LLM_MAX_TOKENS=${Math.max(8192, s.maxTokens * 2)} in ${s.file}`] });
+  // Cut off well before our own limit: the service has a lower one (Groq's free tier), and a higher LLM_MAX_TOKENS changes nothing.
+  const ends = answered.filter((n) => n.truncated).map((n) => n.output ?? Infinity), cap = Math.max(0, ...ends);
+  if (cut && cap > 0 && cap < s.maxTokens * 0.9) put(cut * 3 >= all, { line: `${answersWere(cut, all)} cut off before the end: the service stops this model at about ${cap} tokens, and your setup allows ${s.maxTokens}.`, todo: [`A setting can't change that. Use an account with higher limits, or choose another model: ${s.change}`] });
+  else if (cut) put(cut * 3 >= all, { line: `${answersWere(cut, all)} cut off before the end.`, todo: s.kind === 'claude' || s.kind === 'chatgpt' ? [other] : [`Allow longer answers: LLM_MAX_TOKENS=${Math.max(8192, s.maxTokens * 2)} in ${s.file}`] });
   const odd = answered.filter((n) => !n.json).length;
   if (odd) put(odd * 3 >= answered.length, { line: `${answersWere(odd, answered.length)} not in the form the map asks for (JSON).`, todo: [other] });
 
