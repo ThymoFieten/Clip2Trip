@@ -23,6 +23,8 @@ export interface Note {
   json: boolean;
   prompt: string;
   answer: string;
+  /** Not asked: an earlier question showed that it was pointless (the code and message say why). */
+  blocked?: boolean;
 }
 
 /** The same for every model of this setup. */
@@ -33,7 +35,10 @@ const MODEL = new Set(['provider_config', 'quota_exhausted']);
 const IN_A_ROW: Record<string, number> = { timeout: 2, upstream_error: 4 };
 
 export class Watch {
+  /** The questions that were really asked. */
   notes: Note[] = [];
+  /** Per job and reason one that was not. */
+  private skipped: Note[] = [];
   /** Why nothing more is asked at all. */
   stopped: LlmError | null = null;
   private job: Job = 'reels';
@@ -47,8 +52,9 @@ export class Watch {
     this.row = { code: '', n: 0 };
   }
 
+  /** What the verdict on a job goes by: its questions, and why others were not asked. */
   of(job: Job): Note[] {
-    return this.notes.filter((n) => n.job === job);
+    return [...this.notes, ...this.skipped].filter((n) => n.job === job);
   }
 
   wrap(p: Provider): Provider {
@@ -56,7 +62,10 @@ export class Watch {
       ...p,
       chat: async (req) => {
         const model = p.models[req.tier], stop = this.stopped ?? this.jobStop ?? this.models.get(model);
-        if (stop) throw stop; // not asked, so not counted
+        if (stop) {
+          if (!this.skipped.some((n) => n.job === this.job && n.code === stop.code && n.model === model)) this.skipped.push({ job: this.job, model, images: 0, seconds: 0, code: stop.code, message: stop.message, truncated: false, json: true, prompt: '', answer: '', blocked: true });
+          throw stop;
+        }
         const parts = req.messages.flatMap((m) => m.content), t0 = Date.now();
         const note: Note = { job: this.job, model, images: parts.filter((x) => x.type === 'image').length, seconds: 0, truncated: false, json: true, prompt: parts.map((x) => (x.type === 'text' ? x.text : '')).join('\n').trim(), answer: '' };
         this.notes.push(note);

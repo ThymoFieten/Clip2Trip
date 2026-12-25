@@ -228,7 +228,7 @@ function saveRun(home: string, r: { label: string; model: string; verdict: strin
   writeFileSync(base + '.md', parts.join('\n'));
   writeFileSync(base + '.json', JSON.stringify({ label: r.label, model: r.model, prompts: promptStamp(), at, overall: overall(r.rows), rows: r.rows, reels: r.reels.map((x) => ({ url: x.url, ok: !!x.key?.ok })) }, null, 1));
   // Every question and answer; the planning ones can be scored again (replay).
-  const reelCalls = r.watch.of('reels').map((n) => ({ stage: 'reels', prompt: n.prompt, answer: n.answer, images: n.images, seconds: n.seconds, ...(n.code ? { error: `${n.code}: ${n.message}` } : {}) }));
+  const reelCalls = r.watch.notes.filter((n) => n.job === 'reels').map((n) => ({ stage: 'reels', prompt: n.prompt, answer: n.answer, images: n.images, seconds: n.seconds, ...(n.code ? { error: `${n.code}: ${n.message}` } : {}) }));
   writeFileSync(base + '-calls.jsonl', [...reelCalls, ...r.calls.log].map((c) => JSON.stringify(c)).join('\n') + '\n');
   return base + '.md';
 }

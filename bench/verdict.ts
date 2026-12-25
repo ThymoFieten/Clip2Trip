@@ -3,7 +3,7 @@
  * change when it doesn't. First the setup (key, time, cut-off answers, no JSON, no images): only when that is fine do
  * wrong places and bad plans count as the model's own mistakes. What this computer couldn't fetch is nobody's mistake.
  */
-import { overall, type BenchRow, type Result } from './plan.js';
+import { overall, scoreOf, type BenchRow, type Result } from './plan.js';
 import type { CompareRow } from './reels.js';
 import type { Note } from './watch.js';
 
@@ -35,10 +35,13 @@ const many = (n: number, one: string, more = one + 's') => `${n} ${n === 1 ? one
 const answersWere = (n: number, all: number) => (n === all ? (all === 1 ? 'The only answer was' : `All ${all} answers were`) : `${n} of ${all} answers ${n === 1 ? 'was' : 'were'}`);
 const short = (s: string | undefined) => { const t = (s ?? '').replace(/\s+/g, ' ').trim(); return t.length > 180 ? t.slice(0, 180) + '…' : t; };
 
+const KNOWN = new Set(['provider_auth', 'no_key', 'provider_config', 'plan_unavailable', 'quota_exhausted', 'rate_limited', 'timeout', 'upstream_error', 'empty_completion', 'refused', 'request_too_large', 'too_many_images', 'images_unavailable']);
 /** What is wrong with the setup, worst first. `serious`: enough to explain a bad result; the rest is only worth a remark. */
-export function troubles(notes: Note[], s: SetupFacts, images = false): { serious: Trouble[]; hints: Trouble[] } {
-  const serious: Trouble[] = [], hints: Trouble[] = [];
-  const of = (...codes: string[]) => notes.filter((n) => codes.includes(n.code ?? ''));
+export function troubles(found: Note[], s: SetupFacts, images = false): { serious: Trouble[]; hints: Trouble[] } {
+  const serious: Trouble[] = [], hints: Trouble[] = [], notes = found.filter((n) => !n.blocked), blocked = found.filter((n) => n.blocked);
+  // Enough to spoil the result: a third of the questions, or the rest was not asked because of it.
+  const much = (n: Note[]) => n.length * 3 >= notes.length || blocked.some((b) => b.code === n[0]!.code);
+  const of = (...codes: string[]) => { const asked = notes.filter((n) => codes.includes(n.code ?? '')); return asked.length ? asked : blocked.filter((n) => codes.includes(n.code ?? '')); };
   const answered = notes.filter((n) => !n.code), other = `Choose another model: ${s.change}`;
   const put = (heavy: boolean, t: Trouble) => void (heavy ? serious : hints).push(t);
   const says = (n: Note[]) => (short(n[0]?.message) ? ` (${short(n[0]?.message)})` : '');
@@ -46,24 +49,31 @@ export function troubles(notes: Note[], s: SetupFacts, images = false): { seriou
   const auth = of('provider_auth', 'no_key');
   if (auth.length) put(true, s.kind === 'claude' ? { line: 'Claude Code is not signed in.', todo: ['Sign in: claude auth login'] } : s.kind === 'chatgpt' ? { line: `ChatGPT refused the sign-in${says(auth)}.`, todo: ['Sign in again: npm run chatgpt-login'] } : { line: `The key was refused${says(auth)}.`, todo: [`Enter the key again: ${s.change}`] });
   const config = of('provider_config');
-  if (config.length) put(!answered.length, { line: `The model ${config[0]!.model} or its address is not right${says(config)}.`, todo: [other] });
+  if (config.length) put(true, { line: `The model ${config[0]!.model} or its address is not right${says(config)}.`, todo: [other] });
   const plan = of('plan_unavailable');
   if (plan.length) put(true, { line: `This account can't be used for it${says(plan)}.`, todo: [other] });
   // Used up is not broken: the same setup works again later.
   const used = of('quota_exhausted');
-  if (used.length) put(!answered.length || used.length > 1 || notes.at(-1)?.code === 'quota_exhausted', { kind: 'untested', line: `The limit or the credit is used up${says(used)}.`, todo: ['Try again when there is room again, or ' + other[0]!.toLowerCase() + other.slice(1)] });
+  if (used.length) put(true, { kind: 'untested', line: `The limit or the credit is used up${says(used)}.`, todo: ['Try again when there is room again, or ' + other[0]!.toLowerCase() + other.slice(1)] });
   const rate = of('rate_limited');
   if (rate.length) put(true, { kind: 'untested', line: `The limit per minute stayed full${says(rate)}.`, todo: ['Try again later, or ' + other[0]!.toLowerCase() + other.slice(1)] });
 
   const late = of('timeout');
-  if (late.length) put(late.length > 1 || !answered.length, { line: `The model gave no answer within ${s.timeoutS} s, ${late.length === 1 ? 'once' : late.length === 2 ? 'twice' : late.length + ' times'}.`, todo: [`Wait longer: LLM_TIMEOUT_S=${Math.max(600, s.timeoutS * 2)} in ${s.file}`, `Or choose a faster model: ${s.change}`] });
+  if (late.length) put(much(late), { line: `The model gave no answer within ${s.timeoutS} s, ${late.length === 1 ? 'once' : late.length === 2 ? 'twice' : late.length + ' times'}.`, todo: [`Wait longer: LLM_TIMEOUT_S=${Math.max(600, s.timeoutS * 2)} in ${s.file}`, `Or choose a faster model: ${s.change}`] });
   const down = of('upstream_error');
-  if (down.length) put(!answered.length || down.length > answered.length, { line: `The model's service gave no answer${says(down)}.`, todo: [s.kind === 'local' ? 'Is the program that runs the model started?' : 'Is the internet on? Else try again later.'] });
+  if (down.length) put(much(down), { line: `The model's service gave no answer${says(down)}.`, todo: [s.kind === 'local' ? 'Is the program that runs the model started?' : 'Is the internet on? Else try again later.'] });
 
   const cut = answered.filter((n) => n.truncated).length + of('empty_completion').length, all = answered.length + of('empty_completion').length;
   if (cut) put(cut * 3 >= all, { line: `${answersWere(cut, all)} cut off before the end.`, todo: s.kind === 'claude' || s.kind === 'chatgpt' ? [other] : [`Allow longer answers: LLM_MAX_TOKENS=${Math.max(8192, s.maxTokens * 2)} in ${s.file}`] });
   const odd = answered.filter((n) => !n.json).length;
   if (odd) put(odd * 3 >= answered.length, { line: `${answersWere(odd, answered.length)} not in the form the map asks for (JSON).`, todo: [other] });
+
+  const long = images ? [] : of('request_too_large', 'too_many_images');
+  if (long.length) put(much(long), { line: `The question was too long for this model${says(long)}.`, todo: [`Choose a model with room for longer questions: ${s.change}`] });
+  const no = of('refused');
+  if (no.length) put(much(no), { line: `The model refused to answer ${many(no.length, 'question')}${says(no)}.`, todo: [other] });
+  const rest = notes.filter((n) => n.code && !KNOWN.has(n.code));
+  if (rest.length) put(much(rest), { line: `${many(rest.length, 'question')} got no answer${says(rest)}.`, todo: [other] });
 
   if (images) {
     const few = of('too_many_images', 'request_too_large'), none = of('images_unavailable'), sent = answered.map((n) => n.images);
@@ -80,9 +90,10 @@ export function troubles(notes: Note[], s: SetupFacts, images = false): { seriou
 
 function judge(notes: Note[], s: SetupFacts, images: boolean, perfect: boolean, own: () => Verdict): Verdict {
   const { serious, hints } = troubles(notes, s, images);
+  // Without one answer there is nothing to judge a model by.
   const stopped = !notes.some((n) => !n.code);
   // A right result is a right result: then what went wrong on the way is only a remark.
-  const main = !perfect || stopped ? serious[0] : undefined, rest = [...serious.filter((t) => t !== main), ...hints];
+  const main = !perfect || stopped ? serious[0] ?? (stopped ? hints[0] ?? { kind: 'untested' as const, line: 'The model was asked nothing.', todo: [] } : undefined) : undefined, rest = [...serious.filter((t) => t !== main), ...hints];
   const v: Verdict = main ? { kind: main.kind ?? 'setup', line: `${main.kind === 'untested' ? 'Not finished.' : 'Your setup needs a change.'} ${main.line}`, more: [], todo: main.todo } : own();
   const last = main ? rest.slice(0, 1) : rest;
   return { ...v, more: [...v.more, ...last.map((t) => t.line)], todo: [...new Set([...v.todo, ...last.flatMap((t) => t.todo)])] };
@@ -110,7 +121,7 @@ export function tripsVerdict(rows: BenchRow[], notes: Note[], s: SetupFacts, o: 
   // Without OpenStreetMap a real place looks invented: not the model's fault.
   const counts = (r: Result) => r.score != null && r.score < 1 && !(o.lookupsFailed && ['real', 'found', 'route:found'].includes(r.id));
   const bad = stages.flatMap((x) => x.results.filter(counts).map((r) => ({ ...r, trip: x.trip }))).sort((a, b) => b.weight * (1 - b.score!) - a.weight * (1 - a.score!));
-  const failed = stages.filter((x) => x.error || x.score == null), heavy = bad.filter((r) => r.weight >= 2), score = overall(rows) ?? 0;
+  const failed = stages.filter((x) => x.error || x.score == null), heavy = bad.filter((r) => r.weight >= 2), score = overall(!o.lookupsFailed ? rows : rows.map((r) => ({ ...r, stages: r.stages.map((x) => (x.score == null ? x : { ...x, score: scoreOf(x.results.filter((y) => y.score === 1 || y.score == null || counts(y))) })) }))) ?? 0;
   return judge(notes, s, false, !!stages.length && !failed.length && !heavy.length, () => {
     const show = [...new Set(bad.filter((r) => r.weight >= 1).map((r) => `${rows.length > 1 ? r.trip + ': ' : ''}${r.text}${r.detail ? ` → ${r.detail}` : ''}`))].slice(0, 4);
     const more = [...(show.length ? ['These checks did not pass:', ...show.map((x) => '  ' + x)] : []), ...(failed.length ? [`${many(failed.length, 'part')} of the test gave no plan.`] : [])];

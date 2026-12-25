@@ -91,6 +91,8 @@ test('verdict: mistakes are the model\'s only when the setup works; what could n
   assert.match(reels([note(), note({ code: 'quota_exhausted' })], [true, false]).text, /^Not finished\. The limit or the credit is used up/);
   const none = reels([], []);
   assert.deepEqual([none.kind, /could not be downloaded\. That says nothing about the model/.test(none.line)], ['untested', true]);
+  assert.match(reels([note({ code: 'refused', message: 'declined' }), note({ code: 'refused' })]).text, /refused to answer 2 questions/);
+  assert.match(reels([]).text, /^Not finished\. The model was asked nothing/);
   assert.match(reels([note()], [true, true], {}, 1).text, /1 sample reel could not be downloaded, so that one is not counted/);
 
   const rows = (score: number, results: object[], error?: string) => [{ scenario: 'par', title: 'Paris', stages: [{ stage: 'days', score, results, calls: 1, seconds: 1, tokens: 1, notes: [], ...(error ? { error } : {}) }] }] as any;
@@ -100,6 +102,15 @@ test('verdict: mistakes are the model\'s only when the setup works; what could n
   assert.match(trips(rows(0.9, [check(2, 0.5)])), /^Works, with small mistakes[\s\S]*Full days leave time to eat → day 2: no lunch/);
   assert.match(trips(rows(0.4, [check(3, 0)])), /many mistakes in its plans[\s\S]*another model/);
   assert.match(trips(rows(1, [check(1, 0, 'real')]), undefined, true), /^Works\. \([^)]*\)$/, 'no OpenStreetMap: a place that was not found is no mistake');
+  // One real mistake with OpenStreetMap away: only that one counts.
+  const mixed = [check(3, 0.8), check(3, 0, 'real'), check(2, 0, 'found'), ...Array(5).fill(check(3, 1))];
+  assert.match(trips(rows(0.3, mixed), undefined, true), /^Works, with small mistakes/);
+  assert.match(trips(rows(0.3, mixed)), /many mistakes/);
+  const often = (n: number, o: Partial<Note>) => [...Array(100 - n).fill(note({ job: 'trips' })), ...Array(n).fill(note({ job: 'trips', ...o }))];
+  assert.match(trips(rows(0.9, [check(2, 0.5)]), often(2, { code: 'timeout' })), /^Works, with small mistakes[\s\S]*no answer within 180 s, twice/, 'two of a hundred: a remark');
+  assert.match(trips(rows(0.9, [check(2, 0.5)]), [...often(2, { code: 'timeout' }), note({ job: 'trips', code: 'timeout', blocked: true })]), /^Your setup needs a change\. The model gave no answer/, 'the rest was not asked');
+  assert.match(trips(rows(0.2, [check(3, 0)]), [note({ job: 'trips', code: 'request_too_large' }), note({ job: 'trips' })]), /question was too long for this model[\s\S]*longer questions/);
+  for (const code of ['request_too_large', 'refused', 'cancelled', 'quota_exhausted', 'provider_config']) for (const blocked of [false, true]) assert.ok(!/mistakes/.test(trips(rows(0, []), [note({ job: 'trips', code, blocked })])), code);
   assert.match(trips(rows(0, [], 'timeout: x'), [note({ code: 'timeout' }), note({ code: 'timeout' })]), /^Your setup needs a change\. The model gave no answer within 180 s, twice/);
 });
 
@@ -197,6 +208,21 @@ test('npm run test-model: no means no; a wrong key costs one question; no model,
   assert.match(none.out, /No AI model chosen yet/);
   assert.match(talk.out, /Reads reels {3}Your setup needs a change\. All \d answers were not in the form[\s\S]*Plans trips {3}Your setup needs a change\. All \d+ answers/);
   assert.match(sample.out, /sample-model \(from npm run try\)[\s\S]*Works\. 3 of 3/);
+});
+
+test('npm run test-model: the bigger model has no quota or does not exist: trips says that, not that the model makes mistakes', { timeout: 90_000 }, async () => {
+  const two = (url: string) => `LLM_PROVIDER=openai\nLLM_BASE_URL=${url}/v1\nLLM_API_KEY=k\nLLM_MODEL=big\nLLM_MODEL_QUICK=small\nLLM_VISION=yes\n`;
+  const only = (big: object): Reply => (s, n) => (s.body.model === 'big' ? big : /temples you must see/.test(textOf(s)) ? { json: chatAnswer('{"places": []}') } : (good as any)(s, n));
+  const [quota, gone] = await Promise.all([
+    run(['offline', 'yes', 'try'], only({ status: 402, json: { error: { message: 'no credit' } } }), { env: '', tryEnv: two('{url}') }),
+    run(['offline', 'yes', 'try'], only({ status: 404, json: { error: { message: 'no such model' } } }), { env: '', tryEnv: two('{url}') }),
+  ]);
+  assert.match(quota.out, /Plans trips {3}Not finished\. The limit or the credit is used up/, quota.out);
+  assert.match(gone.out, /Plans trips {3}Your setup needs a change\. The model big or its address is not right/, gone.out);
+  for (const r of [quota, gone]) {
+    assert.equal(r.seen.filter((s) => s.body.model === 'big').length, 1, 'asked once, on a reel');
+    assert.ok(!/mistakes/.test(r.out.slice(r.out.indexOf('Plans trips'))), r.out);
+  }
 });
 
 test('npm run try compare and npm run try plan name the new command and do nothing else', async () => {
