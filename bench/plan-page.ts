@@ -13,9 +13,9 @@ const FILES = ['base/constants.js', 'base/values.js', 'base/countries.js', 'base
 /**
  * A page of its own, with its own `state`. The stand-ins read from it: geocode(q, cc), countryAt(lat, lng),
  * countryBox(c), and the page's own fields (pins, users, trips, db, sample, mcp, mode). `standIns`: write, curTrip,
- * uuid4, and what else a caller wants to replace.
+ * uuid4, and what else a caller wants to replace. `src`: another version of artifact/src (npm run test-model against).
  */
-export function plannerPage(state: any, standIns: Record<string, unknown>) {
+export function plannerPage(state: any, standIns: Record<string, unknown>, src?: string) {
   return loadSrc(FILES, {
     state,
     sleep: (ms: number) => new Promise((r) => setTimeout(r, ms)),
@@ -29,7 +29,7 @@ export function plannerPage(state: any, standIns: Record<string, unknown>) {
     countryName: (c: string) => c,
     geocodeRows: async (q: string, cc: string) => (state.geocode ? state.geocode(q, cc) : []),
     ...standIns,
-  });
+  }, src);
 }
 
 /** The planner's prompts and checks as text: a change to them shows as a new stamp in the benchmark's results. */

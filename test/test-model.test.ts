@@ -7,6 +7,7 @@ import { gatherReels, QUICK_REELS, readWords } from '../bench/main.js';
 import { benchmark, DEFAULT_STAGES, newCalls } from '../bench/plan.js';
 import { add, questionsText, reelQuestions, tripQuestions } from '../bench/questions.js';
 import { KEYS } from '../bench/reel-keys.js';
+import { REEL_TASKS } from '../bench/reel-tasks.js';
 import { TRIPS } from '../bench/trips.js';
 import { reelsVerdict, tripsVerdict, type SetupFacts } from '../bench/verdict.js';
 import { type Note, Watch } from '../bench/watch.js';
@@ -32,6 +33,20 @@ test('words: quick, full, one job, some trips; a typo stops before anything is a
   for (const bad of [['ful'], ['only', 'atlantis'], ['stage', 'nights'], ['only'], ['parallel', 'x']]) assert.throws(() => readWords(bad), /not a word|no trip|no part|needs/, bad.join(' '));
 });
 
+test('words: what is held back only comes with "all", "held" and "against"', () => {
+  const plan = (...a: string[]) => { const w = readWords(a); return [w.reels, w.tasks.filter((t) => !t.held).length, w.tasks.filter((t) => t.held).length, w.trips.filter((t) => t.held).length, w.trips.length]; };
+  const open = REEL_TASKS.filter((t) => !t.held).length, held = REEL_TASKS.filter((t) => t.held).length, trips = TRIPS.filter((t) => t.held).length, core = TRIPS.filter((t) => t.core).length;
+  assert.ok(open >= 8 && held >= 4 && trips >= 2);
+  assert.deepEqual(plan(), [3, 0, 0, 0, 1]);
+  assert.deepEqual(plan('full'), [10, open, 0, 0, core]);
+  assert.deepEqual(plan('held'), [0, 0, held, trips, trips]);
+  assert.deepEqual(plan('all'), [10, open, held, trips, TRIPS.length]);
+  assert.deepEqual(plan('against', 'main'), [0, open, held, trips, core + trips]);
+  assert.deepEqual(plan('against', 'main', 'reels'), [0, open, held, 0, 0]);
+  assert.deepEqual(plan('against', 'main', 'only', 'par'), [0, 0, 0, 0, 1]);
+  for (const bad of [['runs', '3'], ['against', 'main', 'runs', '0'], ['against']]) assert.throws(() => readWords(bad), /needs|goes with/, bad.join(' '));
+});
+
 test('the number of questions said before the start fits what is really asked, and what setup says', async () => {
   const quick = add(reelQuestions(3), await tripQuestions(TRIPS.filter((t) => t.id === 'par'), DEFAULT_STAGES));
   assert.match(readFileSync(join(ROOT, 'scripts/setup.ts'), 'utf8'), new RegExp(`plans a trip: ${questionsText(quick)} questions`));
@@ -50,7 +65,7 @@ test('the number of questions said before the start fits what is really asked, a
 // ---------- The verdict ----------
 const facts: SetupFacts = { kind: 'key', sees: true, maxTokens: 4096, timeoutS: 180, maxImages: 4, change: 'npm run setup ai', file: '.env' };
 const note = (o: Partial<Note> = {}): Note => ({ job: 'reels', model: 'm', images: 4, seconds: 1, truncated: false, json: true, prompt: '', answer: '', ...o });
-const reel = (ok: boolean, o: object = {}) => ({ url: 'u', tests: 'five 📍 places', status: ok ? 'placed' : 'unplaced', found: 0, evidenced: 0, osm: 0, places: [], seconds: 1, calls: 1, images: 4, models: [], note: '', key: { found: 0, missed: ok ? [] : ['Kaikoura'], invented: [], ok }, ...o });
+const reel = (ok: boolean, o: object = {}) => ({ url: 'u', tests: 'five 📍 places', status: ok ? 'placed' : 'unplaced', found: 0, evidenced: 0, osm: 0, places: [], seconds: 1, calls: 1, images: 4, models: [], note: '', key: { found: 0, missed: ok ? [] : ['Kaikoura'], invented: [], misplaced: [], critical: [], ok }, ...o });
 const reels = (notes: Note[], ok = [true, false, false], f: Partial<SetupFacts> = {}, missing = 0) => { const v = reelsVerdict({ rows: ok.map((x) => reel(x)), missing }, notes, { ...facts, ...f }); return { ...v, text: [v.line, ...v.more, ...v.todo].join('\n') }; };
 
 test('verdict: a broken setup is named, with what to change, and the model is not blamed', () => {
@@ -172,7 +187,8 @@ async function run(words: string[], reply: Reply, o: { env?: string; answers?: s
   return { out, code, seen: ep.seen, dir, results };
 }
 const textOf = (s: { body: any }) => { const c = s.body.messages.at(-1).content; return typeof c === 'string' ? c : c.filter((p: any) => p.type === 'text').map((p: any) => p.text).join(''); };
-const place = (name: string, country: string, source: string) => ({ place_name: name, search: name, country, lat: country === 'NZ' ? -44 : 35, lng: country === 'NZ' ? 169 : 135.7, category: 'viewpoint', precision: 'exact', source, quote: name });
+const NZ: Record<string, [number, number]> = { 'Milford Sound': [-44.65, 167.9], 'Mount Cook': [-43.6, 170.14], Wanaka: [-44.69, 169.14], Queenstown: [-45.03, 168.66], Kaikoura: [-42.4, 173.68] };
+const place = (name: string, country: string, source: string) => ({ place_name: name, search: name, country, lat: NZ[name]?.[0] ?? 35, lng: NZ[name]?.[1] ?? 135.7, category: 'viewpoint', precision: 'exact', source, quote: name });
 const good: Reply = (s) => {
   const t = textOf(s);
   const answer = t.includes('Milford Sound') ? { places: ['Milford Sound', 'Mount Cook', 'Wanaka', 'Queenstown', 'Kaikoura'].map((n) => place(n, 'NZ', 'caption')) }
@@ -192,6 +208,16 @@ test('npm run test-model: a good model, end to end; the real setup is only read'
   const again = await run(['replay', join(r.dir, 'results', r.results.find((f) => f.endsWith('.jsonl'))!), 'offline'], good);
   assert.match(again.out, /Replay of [\s\S]*Paris weekend by train/);
   assert.equal(again.seen.length, 0, 'a replay asks nothing');
+});
+
+test('npm run test-model against: both versions on the same tasks, in turns; a commit git does not know asks nothing', { timeout: 90_000 }, async () => {
+  const [r, none] = await Promise.all([run(['against', 'HEAD', 'runs', '2', 'only', 'par', 'stage', 'days', 'offline', 'yes'], good), run(['against', 'no-such-commit', 'yes'], good)]);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /1 of 4: old, par days: \d+%[\s\S]*4 of 4: /);
+  assert.match(r.out, /# Old and new on the same tasks, 2 times each[\s\S]*Can't tell: that takes at least 5 open tasks/);
+  assert.deepEqual(r.results.map((f) => f.replace(/^against-[\d-]+-my-model/, '')).sort(), ['-calls.jsonl', '.json', '.md']);
+  assert.deepEqual([none.code, none.seen.length], [1, 0]);
+  assert.match(none.out, /git knows no commit "no-such-commit"/);
 });
 
 test('npm run test-model: no means no; a wrong key costs one question; no model, no JSON', { timeout: 90_000 }, async () => {

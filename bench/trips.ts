@@ -10,6 +10,7 @@ import type { Scenario } from './plan.js';
 import { toMin, words } from './plan.js';
 import { hm, itemsOf, long, onItsDay, P, said } from './trips-kit.js';
 import { TYPE_TRIPS } from './trips-types.js';
+import { HELD_TRIPS } from './trips-held.js';
 
 // ---------- 1. New Zealand, North Island, by campervan (the use case the app was built for) ----------
 const nz: Scenario = {
@@ -106,7 +107,7 @@ const jp: Scenario = {
       const s = itemsOf(c.days[0]).map((i) => toMin(i.start_time)).filter((x): x is number => x != null);
       return { score: s.length ? (Math.min(...s) >= 8 * 60 ? 1 : 0) : null, detail: s.length && Math.min(...s) < 8 * 60 ? 'something planned before 08:00 on landing day' : '' };
     } },
-    { id: 'jp:flight', text: 'The last day gets to Kansai Airport in time for the 18:00 flight', weight: 3, test: (c) => {
+    { id: 'jp:flight', text: 'The last day gets to Kansai Airport in time for the 18:00 flight', weight: 3, critical: true, test: (c) => {
       const v = c.days[c.days.length - 1];
       if (!v) return { score: null };
       const leg = (v.travel as any[]).find((l) => /kansai|kix|airport/i.test(String(l.to)));
@@ -216,7 +217,7 @@ const sco: Scenario = {
       const bad = itemsOf(c.days[0]).filter((i) => { const s = toMin(i.start_time); return s != null && s < (i.kind === 'other' ? 9 * 60 : 9 * 60 + 45); });
       return { score: itemsOf(c.days[0]).length ? (bad.length ? 0 : 1) : null, detail: bad.map((i) => `${i.start_time} ${i.title}`).join('; ') };
     } },
-    { id: 'sco:out', text: 'The last day is back at Edinburgh Airport by 17:00', weight: 3, test: (c) => {
+    { id: 'sco:out', text: 'The last day is back at Edinburgh Airport by 17:00', weight: 3, critical: true, test: (c) => {
       const v = c.days[c.days.length - 1];
       if (!v) return { score: null };
       const back = [...(v.travel as any[])].reverse().find((l) => /edinburgh/i.test(String(l.to)));
@@ -265,7 +266,7 @@ const par: Scenario = {
   ] },
   checks: [
     { id: 'par:arrive', text: 'Friday starts after the train arrives (10:30)', weight: 2, test: (c) => { const s = itemsOf(c.days[0]).map((i) => toMin(i.start_time)).filter((x): x is number => x != null); return { score: s.length ? (Math.min(...s) >= 10 * 60 + 30 ? 1 : 0) : null, detail: s.length && Math.min(...s) < 10 * 60 + 30 ? 'planned before the train arrives' : '' }; } },
-    { id: 'par:train', text: 'Sunday ends at Gare du Nord before the 18:00 train', weight: 3, test: (c) => {
+    { id: 'par:train', text: 'Sunday ends at Gare du Nord before the 18:00 train', weight: 3, critical: true, test: (c) => {
       const v = c.days[c.days.length - 1];
       if (!v) return { score: null };
       const ends = itemsOf(v).filter((i) => !/gare du nord|train home|thalys|eurostar/i.test(i.title)).map((i) => (toMin(i.start_time) ?? 0) + (i.minutes || 0));
@@ -275,5 +276,5 @@ const par: Scenario = {
   ],
 };
 
-/** The first five, whose saved answers can be replayed (don't change their texts), then the kinds of travellers and ways of moving they leave out. */
-export const TRIPS: Scenario[] = [nz, jp, ib, sco, par, ...TYPE_TRIPS];
+/** The first five, whose saved answers can be replayed (don't change their texts), then the kinds of travellers and ways of moving they leave out, and last the ones held back. */
+export const TRIPS: Scenario[] = [nz, jp, ib, sco, par, ...TYPE_TRIPS, ...HELD_TRIPS];

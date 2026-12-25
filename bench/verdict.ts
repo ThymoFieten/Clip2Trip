@@ -3,7 +3,7 @@
  * change when it doesn't. First the setup (key, time, cut-off answers, no JSON, no images): only when that is fine do
  * wrong places and bad plans count as the model's own mistakes. What this computer couldn't fetch is nobody's mistake.
  */
-import { overall, scoreOf, type BenchRow, type Result } from './plan.js';
+import { criticalsOf, overall, scoreOf, type BenchRow, type Result } from './plan.js';
 import type { CompareRow } from './reels.js';
 import type { Note } from './watch.js';
 
@@ -108,30 +108,33 @@ function judge(notes: Note[], s: SetupFacts, images: boolean, perfect: boolean, 
 export interface ReelsRun { rows: CompareRow[]; /** Asked for, but not on this computer. */ missing: number }
 export function reelsVerdict({ rows, missing }: ReelsRun, notes: Note[], s: SetupFacts): Verdict {
   if (!rows.length) return { kind: 'untested', line: 'Not tested: the sample reels could not be downloaded. That says nothing about the model.', more: [], todo: ['Is the internet on? Then try again: npm run test-model'] };
-  const right = rows.filter((r) => r.key?.ok).length, all = rows.length;
+  const right = rows.filter((r) => r.key?.ok).length, all = rows.length, bad = rows.filter((r) => r.key?.critical?.length);
   const v = judge(notes, s, true, right === all, () => {
     const count = `${right} of ${many(all, 'reel')} right.`;
-    const more = rows.filter((r) => !r.key?.ok).slice(0, 4).map((r) => `${r.tests}: ${wrong(r)}`);
+    const more = rows.filter((r) => !r.key?.ok && !r.held).sort((a, b) => (b.key?.critical?.length ?? 0) - (a.key?.critical?.length ?? 0)).slice(0, 4).map((r) => `${r.tests}: ${wrong(r)}`);
+    // A pin the map shows as sure and is wrong: worse than a place that was missed, however many others are right.
+    if (bad.length) return { kind: 'mistakes', line: `This model puts places in the wrong spot and is sure of it (${many(bad.length, 'reel')}). ${count}`, more, todo: [`Try another model: ${s.change}`] };
     if (right === all) return { kind: 'works', line: `Works. ${count}`, more, todo: [] };
     return right * 2 >= all ? { kind: 'mistakes', line: `Works, but this model makes mistakes. ${count}`, more, todo: [] } : { kind: 'mistakes', line: `This model makes many mistakes. ${count}`, more, todo: [`Try another model: ${s.change}`] };
   });
   return missing ? { ...v, more: [...v.more, `${many(missing, 'sample reel')} could not be downloaded, so ${missing === 1 ? 'that one is' : 'those are'} not counted.`] } : v;
 }
 function wrong(r: CompareRow): string {
-  const k = r.key, says = [k?.missed.length ? `missed ${k.missed.join(', ')}` : '', k?.invented.length ? `named ${k.invented.join(', ')}, which is not in it` : ''].filter(Boolean);
+  const k = r.key, says = [k?.critical?.length ? k.critical.join(', ') : k?.misplaced?.length ? `in the wrong spot: ${k.misplaced.join(', ')}` : '', k?.waits ? 'found, but not put on the map' : '', k?.missed.length ? `missed ${k.missed.join(', ')}` : '', k?.invented.length && !k.critical?.length ? `named ${k.invented.join(', ')}, which is not in it` : ''].filter(Boolean);
   return says.join('; ') || (r.status === 'failed' ? 'no answer that could be used' : r.places.length ? 'found too few places' : 'found no place');
 }
 
 export function tripsVerdict(rows: BenchRow[], notes: Note[], s: SetupFacts, o: { route: boolean; lookupsFailed: boolean }): Verdict {
-  const stages = rows.flatMap((r) => r.stages.map((x) => ({ ...x, trip: r.title })));
+  const stages = rows.flatMap((r) => r.stages.map((x) => ({ ...x, trip: r.title, held: !!r.held }))), spoilt = criticalsOf(rows);
   // Without OpenStreetMap a real place looks invented: not the model's fault.
   const counts = (r: Result) => r.score != null && r.score < 1 && !(o.lookupsFailed && ['real', 'found', 'route:found'].includes(r.id));
-  const bad = stages.flatMap((x) => x.results.filter(counts).map((r) => ({ ...r, trip: x.trip }))).sort((a, b) => b.weight * (1 - b.score!) - a.weight * (1 - a.score!));
+  const bad = stages.flatMap((x) => x.results.filter(counts).map((r) => ({ ...r, trip: x.trip, held: x.held }))).sort((a, b) => b.weight * (1 - b.score!) - a.weight * (1 - a.score!));
   const failed = stages.filter((x) => x.error || x.score == null), heavy = bad.filter((r) => r.weight >= 2), score = overall(!o.lookupsFailed ? rows : rows.map((r) => ({ ...r, stages: r.stages.map((x) => (x.score == null ? x : { ...x, score: scoreOf(x.results.filter((y) => y.score === 1 || y.score == null || counts(y))) })) }))) ?? 0;
   return judge(notes, s, false, !!stages.length && !failed.length && !heavy.length, () => {
-    const show = [...new Set(bad.filter((r) => r.weight >= 1).map((r) => `${rows.length > 1 ? r.trip + ': ' : ''}${r.text}${r.detail ? ` → ${r.detail}` : ''}`))].slice(0, 4);
+    const show = [...new Set(bad.filter((r) => r.weight >= 1 && !r.held).sort((a, b) => Number(!!b.critical) - Number(!!a.critical)).map((r) => `${rows.length > 1 ? r.trip + ': ' : ''}${r.text}${r.detail ? ` → ${r.detail}` : ''}`))].slice(0, 4);
     const more = [...(show.length ? ['These checks did not pass:', ...show.map((x) => '  ' + x)] : []), ...(failed.length ? [`${many(failed.length, 'part')} of the test gave no plan.`] : [])];
     const only = o.route ? '' : ' (Choosing a route is only in "full".)';
+    if (spoilt.length) return { kind: 'mistakes', line: `This model makes ${many(spoilt.length, 'mistake')} that can spoil a trip.${only}`, more, todo: [`Try another model: ${s.change}`] };
     if (stages.length && !failed.length && !heavy.length) return { kind: 'works', line: `Works.${only}`, more, todo: [] };
     if (!failed.length && score >= 0.75) return { kind: 'mistakes', line: `Works, with small mistakes.${only}`, more, todo: [] };
     return { kind: 'mistakes', line: `This model makes many mistakes in its plans.${only}`, more, todo: [`Try another model: ${s.change}`] };

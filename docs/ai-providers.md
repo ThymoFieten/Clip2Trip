@@ -72,7 +72,7 @@ It only reads which model your setup uses, and changes nothing there. If you hav
 **With a Claude plan** the test asks through [Claude Code](https://claude.com/claude-code), which must be installed and signed in. That is close to the map on
 claude.ai, but not the same. It counts towards the limit of your plan, and stops when 95% of your week is used.
 
-`npm run test-model help` shows more words, for people who change Clip2Trip.
+`npm run test-model help` shows more words, for people who change Clip2Trip; [evals.md](evals.md) says how the test is set up.
 
 ## Setting up each one
 

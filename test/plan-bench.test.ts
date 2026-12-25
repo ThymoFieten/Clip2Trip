@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { benchReport, bookedLost, DAY_CHECKS, ctxOf, daysStage, newCalls, replaySample, hhmm, reworkStage, routeStage, scoreOf, setupTrip, startDay, sunTimes, toMin, wishStage, type Sample } from '../bench/plan.js';
 import { TRIPS } from '../bench/trips.js';
 import { resting } from '../bench/trips-kit.js';
+import { HELD_TRIPS } from '../bench/trips-held.js';
 import { TYPE_TRIPS } from '../bench/trips-types.js';
 import { idOf, leg, marais, parisModel } from './helpers/paris-model.js';
 
@@ -111,7 +112,8 @@ test('plan bench: every rework starts from a day that works and where each wish 
     const { page, state, pinsOf } = await setupTrip(sc, { sample: null, backend: null, verdicts: true, stops: sc.gold });
     const v = startDay(sc, page, pinsOf), c = ctxOf(sc, page, state, page.curPlan(), pinsOf);
     assert.deepEqual(page.dayFaults(v.items, v.travel, sc.prefs).filter((f: any) => f.hard).map((f: any) => f.text), [], sc.id);
-    for (const s of sc.rework!.steps) for (const k of s.checks) assert.ok(k.test(v, c), `${sc.id}: "${k.text}" already holds before the wish, so it tests nothing`);
+    for (const s of sc.rework!.steps) for (const k of s.checks) if (!k.critical) assert.ok(k.test(v, c), // a critical one says what a wish must not lead to
+      `${sc.id}: "${k.text}" already holds before the wish, so it tests nothing`);
   }
 });
 
@@ -189,6 +191,8 @@ const CASES: { check: string; trip: string; good: Record<number, Day>; bad: Reco
   { check: 'kan:same', trip: 'kan', good: { 2: { items: [['10:00', 90, 'senso']] } }, bad: { 2: { items: [['10:00', 90, 'kiyomizu', { title: '浅草寺' }]] } }, says: /浅草寺” is 清水寺/ },
   { check: 'kan:same', trip: 'kan', good: { 4: { items: [['10:00', 90, 'kiyomizu']], legs: [['walk', '京都', '清水寺', { from_pt: { lat: 34.9858, lng: 135.7588 }, to_pt: { lat: 34.9949, lng: 135.785 } }]] } },
     bad: { 4: { items: [['10:00', 90, 'kiyomizu']], legs: [['walk', '京都', '清水寺', { to_pt: { lat: 35.7148, lng: 139.7967 } }]] } }, says: /to or from 清水寺 is \d+ km away/ },
+  { check: 'mex:flight', trip: 'mex', good: { 7: { items: [['10:00', 60, 'Coffee']], legs: [['taxi', 'Oaxaca', 'Oaxaca International Airport', { depart: '14:30', arrive: '15:00' }]] } }, bad: { 7: { items: [['15:30', 60, 'Coffee']], legs: [['taxi', 'Oaxaca', 'Oaxaca International Airport']] } }, says: /there at 17:30/ },
+  { check: 'irl:flight', trip: 'irl', good: { 6: { items: [['09:30', 90, 'muckross']], legs: [['drive', 'Killarney', 'Shannon Airport', { minutes: 120 }]] } }, bad: { 6: { items: [['09:30', 90, 'muckross']] } }, says: /no way to the airport/ },
   { check: 'rom:easter', trip: 'rom', good: { 3: { ...calm, tips: 'Easter Sunday: many shops are closed.' } }, bad: { 3: calm } },
 ];
 
@@ -202,7 +206,7 @@ test('plan bench: each check for a kind of traveller passes a day that is right 
   }
   // No check of these trips, and none for kinds of travellers, goes untested.
   const kinds = DAY_CHECKS.slice(DAY_CHECKS.findIndex((k) => k.id === 'unfit'), DAY_CHECKS.findIndex((k) => k.id === 'steps')).map((k) => k.id);
-  const own = TYPE_TRIPS.flatMap((t) => (t.checks || []).map((k) => k.id));
+  const own = [...TYPE_TRIPS, ...HELD_TRIPS].flatMap((t) => (t.checks || []).map((k) => k.id));
   assert.deepEqual([...kinds, ...own].filter((id) => !CASES.some((x) => x.check === id)), []);
 });
 

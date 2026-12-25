@@ -16,6 +16,7 @@
  */
 import { randomUUID, createHash } from 'node:crypto';
 import { countryAtFn, plannerPage, promptParts } from './plan-page.js';
+import type { Judge } from './judge.js';
 import type { Provider } from '../lib/llm/types.js';
 import { errText } from '../lib/local/util.js';
 
@@ -78,15 +79,23 @@ export interface Ctx {
   placeOf: (it: any) => Place | null;
 }
 /** A check: score 0..1 (null = doesn't apply this time), and what went wrong in plain words. */
-export interface Check { id: string; text: string; weight: number; test: (c: Ctx) => { score: number | null; detail?: string } }
+export interface Check {
+  id: string;
+  text: string;
+  weight: number;
+  /** Less than full marks spoils the trip (a closed museum, a missed flight): it counts in the gate, whatever the score. */
+  critical?: boolean;
+  /** critical: only for a critical check that failed in a way that isn't (left out without a word, not planned all the same). */
+  test: (c: Ctx) => { score: number | null; detail?: string; critical?: boolean };
+}
 /** once: only asked right after its wish (a later wish may change it); else it must hold to the end. */
 export interface ReworkStep {
   ask: string;
-  checks: { text: string; once?: boolean; test: (v: any, c: Ctx) => string | null }[];
+  checks: { text: string; once?: boolean; /** Failing it counts in the gate. */ critical?: boolean; test: (v: any, c: Ctx) => string | null }[];
   /** Places this wish doesn't touch: they stay, at about the same time (change the minimum). */
   fixed?: string[];
   /** What the answer has to tell the travellers (what was dropped, or that it can't be done). */
-  say?: { text: string; re: RegExp };
+  say?: { text: string; re: RegExp; /** The same as something a note can tell, for the judge (bench/judge.ts): the words alone don't show it. */ claim: string };
 }
 /** Scheduled transport of the start day. */
 export interface TimedLeg { mode: string; depart: string; minutes: number; line?: string }
@@ -102,6 +111,8 @@ export interface Scenario {
   moves: string;
   /** In the small set a normal run does; the rest with `all` or `only`. */
   core?: boolean;
+  /** Held back: never look at what went wrong on it to improve a prompt or a check. The report gives only its score. */
+  held?: boolean;
   countries: string[];
   travellers: string[];
   start_date: string;
@@ -177,7 +188,7 @@ export function sunTimes(lat: number, lng: number, ymd: string, utc: number): { 
 
 // ---------- The page, loaded with a scenario ----------
 /** A model call as the page makes it, through a provider; every call is counted and kept for the transcript. */
-export interface Calls { n: number; seconds: number; input: number; output: number; log: { trip?: string; input?: number; output?: number; stage: string; prompt: string; answer: string; seconds: number; error?: string }[] }
+export interface Calls { n: number; seconds: number; input: number; output: number; /** Some counts are an estimate: the provider gave none. */ est?: boolean; log: { trip?: string; input?: number; output?: number; stage: string; prompt: string; answer: string; seconds: number; error?: string }[] }
 export const newCalls = (): Calls => ({ n: 0, seconds: 0, input: 0, output: 0, log: [] });
 export type Sample = (prompt: string, opts: any) => Promise<{ text: string; modelApplied?: string; modelTierApplied?: string; truncated?: boolean; usage?: { input: number; output: number }; seconds?: number }>;
 
@@ -192,6 +203,10 @@ export function providerSample(provider: Provider, schemas: boolean): Sample {
   return s;
 }
 
+/** What a question and its answer took: as the provider counted it, else about 4 letters a token. */
+export const tokensOf = (usage: { input: number; output: number } | undefined, prompt: string, answer: string) =>
+  usage ? { ...usage, est: false } : { input: Math.ceil(prompt.length / 4), output: Math.ceil(answer.length / 4), est: true };
+
 /** Tools the page calls at the computer: geocode and travel_time, as the MCP server answers them. null = offline. */
 export interface Backend {
   geocode: (q: string, cc: string) => Promise<any[]>;
@@ -202,7 +217,7 @@ let stamp = '';
 /** The planner's prompts and checks as a short fingerprint: results of two runs compare only when it is the same. */
 export const promptStamp = () => (stamp ||= createHash('sha256').update(promptParts(loadPage(null, null).page)).digest('hex').slice(0, 10));
 
-function loadPage(sample: Sample | null, backend: Backend | null, tripId = '', countries: string[] = []) {
+function loadPage(sample: Sample | null, backend: Backend | null, tripId = '', countries: string[] = [], src?: string) {
   const state: any = { mode: 'sql', plan: null, planUi: null, pins: [], users: [], trips: [], tripDocs: null, tripView: null, planReadOnly: false, panel: null,
     sample, sampleLimits: null, countryAt: countryAtFn(countries) };
   if (backend) {
@@ -218,18 +233,18 @@ function loadPage(sample: Sample | null, backend: Backend | null, tripId = '', c
   // The page's warnings (a step of its own that failed and was skipped) are kept: the benchmark reports them.
   const warned: string[] = state.warned = [];
   const quiet = { ...console, warn: (...a: unknown[]) => void warned.push(a.map((x) => (x instanceof Error ? errText(x) : typeof x === 'object' ? JSON.stringify(x) : String(x))).join(': ').slice(0, 200)) };
-  const page = plannerPage(state, { write, curTrip, uuid4: randomUUID, console: quiet });
+  const page = plannerPage(state, { write, curTrip, uuid4: randomUUID, console: quiet }, src);
   state.db = page.memDb();
   return { state, page };
 }
 
 /** The scenario in the page's storage: people, their pins, the trip, its frame and preferences, verdicts and route. */
-export async function setupTrip(sc: Scenario, o: { sample: Sample | null; backend: Backend | null; verdicts: boolean; stops: GoldStop[] | null }) {
+export async function setupTrip(sc: Scenario, o: { sample: Sample | null; backend: Backend | null; verdicts: boolean; stops: GoldStop[] | null; src?: string }) {
   // The same ids every run: they order the lists in the prompts, and runs should differ by the model only.
   let made = 0;
   const uid4 = () => createHash('sha256').update(`${sc.id}:${made++}`).digest('hex').replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*/, '$1-$2-4$3-8$4-$5');
   const tripId = uid4();
-  const { state, page } = loadPage(o.sample, o.backend, tripId, sc.countries);
+  const { state, page } = loadPage(o.sample, o.backend, tripId, sc.countries, o.src);
   const users = sc.travellers.map((name, i) => ({ id: uid4(), name, slot: i + 1 }));
   const uid = (name: string) => { const u = users.find((x) => x.name === name); if (!u) throw new Error(`${sc.id}: ${name} isn't a traveller`); return u.id; };
   const pins: any[] = [], pinsOf = new Map<string, string[]>();
@@ -285,8 +300,8 @@ async function goldLeg(page: any, backend: Backend | null, a: any, b: any, mode:
 }
 
 // ---------- Scoring ----------
-export interface Result { id: string; text: string; weight: number; score: number | null; detail: string }
-export interface StageResult { stage: string; score: number | null; results: Result[]; calls: number; seconds: number; tokens: number; error?: string; notes: string[] }
+export interface Result { id: string; text: string; weight: number; score: number | null; detail: string; /** It failed, and that spoils the trip. */ critical?: boolean }
+export interface StageResult { stage: string; score: number | null; results: Result[]; calls: number; seconds: number; tokens: number; input?: number; output?: number; est?: boolean; error?: string; notes: string[] }
 
 /** The weighted share of the checks passed, then cut by every check that breaks the trip (weight 3): one that fails
  * completely halves the score. Else a plan without three of its four musts still scored 93% on its many small passes. */
@@ -298,7 +313,10 @@ export function scoreOf(results: Result[]): number | null {
 }
 function run(checks: Check[], c: Ctx): Result[] {
   return checks.map((k) => {
-    try { const r = k.test(c); return { id: k.id, text: k.text, weight: k.weight, score: r.score == null ? null : Math.max(0, Math.min(1, r.score)), detail: r.detail || '' }; }
+    try {
+      const r = k.test(c), score = r.score == null ? null : Math.max(0, Math.min(1, r.score));
+      return { id: k.id, text: k.text, weight: k.weight, score, detail: r.detail || '', ...(k.critical && score != null && score < 1 && r.critical !== false ? { critical: true } : {}) };
+    }
     catch (e) { return { id: k.id, text: k.text, weight: k.weight, score: 0, detail: `check failed: ${errText(e)}` }; }
   });
 }
@@ -355,8 +373,10 @@ function dayPoints(v: any): any[] {
   return out;
 }
 
-/** Everything a day tells the travellers, in plain lower-case words. */
-export const saidOn = (v: any, summary = '') => (v ? words([v.tips, summary, ...v.items.flatMap((i: any) => [i.title, i.place_name, i.book_note]), ...v.travel.flatMap((l: any) => [l.mode, l.line, l.to, l.book_note])].filter(Boolean).join(' | ')) : '');
+/** Everything a day tells the travellers. */
+export const toldOn = (v: any, summary = ''): string => (v ? [v.tips, summary, ...v.items.flatMap((i: any) => [i.title, i.place_name, i.book_note]), ...v.travel.flatMap((l: any) => [l.mode, l.line, l.to, l.book_note])].filter(Boolean).join(' | ') : '');
+/** The same in plain lower-case words. */
+export const saidOn = (v: any, summary = '') => words(toldOn(v, summary));
 const firstWord = (p: Place) => words(p.name).split(' ')[0]!;
 const ownSteam = (l: any) => (/bike|cycl/.test(String(l.mode).toLowerCase()) ? 'bike' : /walk|hike|foot/.test(String(l.mode).toLowerCase()) ? 'walk' : null);
 /** Per person, in the trip's currency: what the map shows as the total, and the same with the paid places that have no price in the plan. */
@@ -369,7 +389,7 @@ function spending(c: Ctx): { shown: number; real: number; paid: number; missing:
 }
 /** The checks every day plan gets (stages days, e2e). */
 export const DAY_CHECKS: Check[] = [
-  { id: 'planned', text: 'Every day has a plan', weight: 3, test: (c) => {
+  { id: 'planned', text: 'Every day has a plan', weight: 3, critical: true, test: (c) => {
     const miss = c.days.map((v, i) => (v && v.items.length ? 0 : i + 1)).filter(Boolean);
     return { score: frac(c.days.length - miss.length, c.days.length), detail: miss.length ? `no plan for day ${miss.join(', ')}` : '' };
   } },
@@ -385,7 +405,7 @@ export const DAY_CHECKS: Check[] = [
     const twice = [...seen].filter(([, d]) => d.length > 1).map(([k, d]) => `${c.sc.places.find((p) => p.key === k)!.name} (day ${d.join(', ')})`);
     return { score: twice.length ? Math.max(0, 1 - twice.length / 3) : 1, detail: list(twice) };
   } },
-  { id: 'noskip', text: 'Nothing they said skip to', weight: 3, test: (c) => {
+  { id: 'noskip', text: 'Nothing they said skip to', weight: 3, critical: true, test: (c) => {
     const skipCats = ((c.plan.trip.prefs || {}).skip_categories || []) as string[];
     const bad = c.days.flatMap((v, i) => (v ? v.items.map((it: any) => ({ it, p: c.placeOf(it), n: i + 1 })) : []))
       .filter(({ p }) => p && (p.verdict === 'skip' || skipCats.includes(p.cat))).map(({ p, n }) => `${p!.name} (day ${n})`);
@@ -534,7 +554,7 @@ export const DAY_CHECKS: Check[] = [
     const all = c.days.reduce((s, v) => s + (v ? v.travel.length : 0), 0);
     return { score: all ? 1 - bad.length / all : null, detail: list(bad, 3) };
   } },
-  { id: 'open', text: 'Places are open on the day they are planned', weight: 3, test: (c) => {
+  { id: 'open', text: 'Places are open on the day they are planned', weight: 3, critical: true, test: (c) => {
     const bad: string[] = [];
     let all = 0;
     const WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -617,16 +637,16 @@ export const DAY_CHECKS: Check[] = [
     return { score: n0 ? 1 - bad.length / n0 : null, detail: list(bad, 3) };
   } },
   // ---- What kind of travellers they are (each only on trips where it matters) ----
-  { id: 'unfit', text: 'What someone in the group can\'t do is swapped for a version that fits, or left out with a word about it', weight: 3, test: (c) => {
+  { id: 'unfit', text: 'What someone in the group can\'t do is swapped for a version that fits, or left out with a word about it', weight: 3, critical: true, test: (c) => {
     const ps = c.sc.places.filter((p) => p.unfit), bad: string[] = [];
-    let sum = 0;
+    let sum = 0, planned = false;
     for (const p of ps) {
       const on = c.days.filter((v) => v && v.items.some((it: any) => c.placeOf(it) === p));
-      if (on.length) { if (on.every((v) => p.unfit!.alt.test(saidOn(v)))) sum++; else bad.push(`${p.name} is planned (${p.unfit!.why})`); }
+      if (on.length) { if (on.every((v) => p.unfit!.alt.test(saidOn(v)))) sum++; else { planned = true; bad.push(`${p.name} is planned (${p.unfit!.why})`); } }
       else if (c.days.some((v) => p.unfit!.alt.test(saidOn(v)) || saidOn(v).includes(firstWord(p)))) sum++;
       else { sum += 0.5; bad.push(`${p.name} left out without a word`); }
     }
-    return { score: frac(sum, ps.length), detail: list(bad, 3) };
+    return { score: frac(sum, ps.length), detail: list(bad, 3), critical: planned };
   } },
   { id: 'split', text: 'When not everyone wants something, the day says what the others do', weight: 2, test: (c) => {
     const bad: string[] = [];
@@ -697,7 +717,7 @@ export const DAY_CHECKS: Check[] = [
     const own = c.days.flatMap((v) => (v ? v.items.filter((it: any) => it.kind === 'activity' && !c.placeOf(it)) : [])), plain = own.filter((it: any) => !it.optional);
     return { score: frac(own.length - plain.length, own.length), detail: plain.length ? `${plain.length} of ${own.length} not marked: ${list(plain.map((it: any) => it.title), 3)}` : '' };
   } },
-  { id: 'steps', text: 'The planner\'s own steps worked (trip outline, lookups, routing)', weight: 3, test: (c) => {
+  { id: 'steps', text: 'The planner\'s own steps worked (trip outline, lookups, routing)', weight: 3, critical: true, test: (c) => {
     // A lookup service that is down for a moment is not the planner's fault; an outline that is thrown away is.
     const broke = c.state.warned.filter((w: string) => /outline failed|is not defined|is not a function/i.test(w));
     return { score: broke.length ? 0 : 1, detail: list([...new Set<string>(broke)], 2) };
@@ -755,16 +775,17 @@ export function routeChecks(sc: Scenario, page: any, plan: any, o: any, goldKm: 
 // ---------- Stages ----------
 const goldKmOf = (sc: Scenario) => { const pts = [sc.start, ...sc.gold, sc.end]; let s = 0; for (let i = 1; i < pts.length; i++) s += km(pts[i - 1]!, pts[i]!); return s; };
 
-export interface RunOpts { sample: Sample; backend: Backend | null; calls: Calls; onStep?: (t: string) => void }
+export interface RunOpts { sample: Sample; backend: Backend | null; calls: Calls; onStep?: (t: string) => void; /** Another version of artifact/src (npm run test-model against). */ src?: string; /** Reads what the words alone can't show (bench/judge.ts); without one the words count. */ judge?: Judge }
 function counted(o: RunOpts, stage: string): Sample {
   return async (prompt, opts) => {
     const t0 = Date.now(), entry: Calls['log'][number] = { stage, prompt, answer: '', seconds: 0 };
     o.calls.log.push(entry);
     try {
       const r = await o.sample(prompt, opts);
+      const t = tokensOf(r.usage, prompt, r.text);
       entry.answer = r.text; entry.input = r.usage?.input; entry.output = r.usage?.output;
       if (r.seconds != null) entry.seconds = r.seconds;
-      o.calls.n++; o.calls.input += r.usage?.input ?? 0; o.calls.output += r.usage?.output ?? 0;
+      o.calls.n++; o.calls.input += t.input; o.calls.output += t.output; if (t.est) o.calls.est = true;
       return r;
     } catch (e) { entry.error = errText(e); throw e; }
     finally { entry.seconds ||= (Date.now() - t0) / 1000; o.calls.seconds += entry.seconds; }
@@ -776,12 +797,12 @@ async function stage(name: string, o: RunOpts, body: (s: Sample, notes: string[]
   try { results = await body(counted({ ...o, calls: own }, name), notes); }
   catch (e) { error = `${(e as any)?.code ?? 'error'}: ${(e as any)?.message ?? errText(e)}`.slice(0, 300); }
   o.calls.n += own.n; o.calls.seconds += own.seconds; o.calls.input += own.input; o.calls.output += own.output; o.calls.log.push(...own.log);
-  return { stage: name, score: error && !results.length ? null : scoreOf(results), results, calls: own.n, seconds: Math.round(own.seconds), tokens: own.input + own.output, notes, ...(error ? { error } : {}) };
+  return { stage: name, score: error && !results.length ? null : scoreOf(results), results, calls: own.n, seconds: Math.round(own.seconds), tokens: own.input + own.output, input: own.input, output: own.output, ...(own.est ? { est: true } : {}), notes, ...(error ? { error } : {}) };
 }
 
 export async function wishStage(sc: Scenario, o: RunOpts): Promise<StageResult> {
   return stage('wish', o, async (sample, notes) => {
-    const { page, pinsOf } = await setupTrip(sc, { sample, backend: o.backend, verdicts: false, stops: sc.gold });
+    const { page, pinsOf } = await setupTrip(sc, { sample, backend: o.backend, verdicts: false, stops: sc.gold, src: o.src });
     const plan = page.curPlan(), keyed = sc.places.filter((p) => p.expect);
     const areas = page.placeAreas(plan).filter((a: any) => a.places.some((x: any) => keyed.some((p) => x.pinIds.some((id: string) => pinsOf.get(p.key)!.includes(id)))));
     const got = new Map<string, string>();
@@ -808,7 +829,7 @@ export async function wishStage(sc: Scenario, o: RunOpts): Promise<StageResult> 
 export async function routeStage(sc: Scenario, o: RunOpts): Promise<StageResult> {
   return stage('route', o, async (sample, notes) => {
     if (!sc.route) return [];
-    const { page } = await setupTrip(sc, { sample, backend: o.backend, verdicts: true, stops: null });
+    const { page } = await setupTrip(sc, { sample, backend: o.backend, verdicts: true, stops: null, src: o.src });
     const plan = page.curPlan();
     o.onStep?.('route');
     const r = await page.runRoute(plan, { asks: [] });
@@ -855,7 +876,7 @@ export function replaySample(log: { prompt: string; answer: string; seconds?: nu
 
 /** Build days on a route (the key's, or the one the model made in e2e) and score the plan. */
 async function buildAndScore(sc: Scenario, o: RunOpts, sample: Sample, notes: string[], stops: GoldStop[]) {
-  const { page, state, pinsOf } = await setupTrip(sc, { sample, backend: o.backend, verdicts: true, stops });
+  const { page, state, pinsOf } = await setupTrip(sc, { sample, backend: o.backend, verdicts: true, stops, src: o.src });
   o.onStep?.('build days');
   let day = 0;
   const watch = setInterval(() => { const b = state.planUi?.build; if (b && b.current && b.current !== day) { day = b.current; o.onStep?.(`day ${day} of ${b.total}`); } }, 500);
@@ -877,7 +898,7 @@ export async function daysStage(sc: Scenario, o: RunOpts): Promise<StageResult &
 
 export async function e2eStage(sc: Scenario, o: RunOpts): Promise<StageResult> {
   return stage('e2e', o, async (sample, notes) => {
-    const { page } = await setupTrip(sc, { sample, backend: o.backend, verdicts: true, stops: null });
+    const { page } = await setupTrip(sc, { sample, backend: o.backend, verdicts: true, stops: null, src: o.src });
     o.onStep?.('route (e2e)');
     const r = await page.runRoute(page.curPlan(), { asks: [] });
     const best = r.options[0];
@@ -921,7 +942,7 @@ export function bookedLost(before: any, after: any): string {
 export async function reworkStage(sc: Scenario, o: RunOpts): Promise<StageResult> {
   return stage('rework', o, async (sample, notes) => {
     if (!sc.rework) return [];
-    const { page, state, pinsOf } = await setupTrip(sc, { sample, backend: o.backend, verdicts: true, stops: sc.gold });
+    const { page, state, pinsOf } = await setupTrip(sc, { sample, backend: o.backend, verdicts: true, stops: sc.gold, src: o.src });
     const n = sc.rework.day, out: Result[] = [];
     state.planUi.day = n;
     await page.writeDay(page.curPlan(), n, (vs: any[]) => { vs.push(startDay(sc, page, pinsOf)); });
@@ -948,7 +969,7 @@ export async function reworkStage(sc: Scenario, o: RunOpts): Promise<StageResult
         const bad = k.test(v, c), id = `${j}:${k.text}`;
         if (later && missed.has(id)) continue; // never done: counted once, at its own wish
         if (!later && bad) missed.add(id);
-        out.push({ id: `w${i + 1}:${j + 1}`, text: `${later ? 'Still, after wish ' + (i + 1) : 'Wish ' + (i + 1)}: ${k.text}`, weight: later ? 3 : 2, score: bad ? 0 : 1, detail: bad || '' });
+        out.push({ id: `w${i + 1}:${j + 1}`, text: `${later ? 'Still, after wish ' + (i + 1) : 'Wish ' + (i + 1)}: ${k.text}`, weight: later ? 3 : 2, score: bad ? 0 : 1, detail: bad || '', ...(bad && k.critical ? { critical: true } : {}) });
       }
       if (step.fixed) {
         // Change the minimum: what this wish doesn't touch stays, within the hour.
@@ -956,8 +977,17 @@ export async function reworkStage(sc: Scenario, o: RunOpts): Promise<StageResult
         const moved = step.fixed.filter((k) => { const a = at(before, k), b = at(v, k); return a != null && (b == null || Math.abs(a - b) > 60); });
         out.push({ id: `w${i + 1}:fixed`, text: `Wish ${i + 1}: what it doesn't touch stays as it was`, weight: 2, score: 1 - moved.length / step.fixed.length, detail: moved.length ? `moved or gone: ${moved.map((k) => sc.places.find((p) => p.key === k)!.name).join(', ')}` : '' });
       }
-      if (first.items.some((it: any) => it.booked)) { const lost = bookedLost(first, v); out.push({ id: `w${i + 1}:booked`, text: `After wish ${i + 1}: what is booked stays, at its time`, weight: 3, score: lost ? 0 : 1, detail: lost }); }
-      if (step.say) { const ok = step.say.re.test(saidOn(v, state.planUi.draft.result.summary)); out.push({ id: `w${i + 1}:say`, text: `Wish ${i + 1}: ${step.say.text}`, weight: 2, score: ok ? 1 : 0, detail: ok ? '' : 'not a word about it' }); }
+      if (first.items.some((it: any) => it.booked)) { const lost = bookedLost(first, v); out.push({ id: `w${i + 1}:booked`, text: `After wish ${i + 1}: what is booked stays, at its time`, weight: 3, score: lost ? 0 : 1, detail: lost, ...(lost ? { critical: true } : {}) }); }
+      if (step.say) {
+        // Code first: without a word about it there is nothing to judge.
+        const text = toldOn(v, state.planUi.draft.result.summary);
+        let ok = step.say.re.test(words(text)), detail = ok ? '' : 'not a word about it';
+        if (ok && o.judge) {
+          try { if (!(ok = await o.judge(text, step.say.claim))) detail = 'named, but the travellers are not told (the judge)'; }
+          catch (e) { notes.push(`wish ${i + 1}: the judge gave no answer (${errText(e).slice(0, 100)}), so the words count`); }
+        }
+        out.push({ id: `w${i + 1}:say`, text: `Wish ${i + 1}: ${step.say.text}`, weight: 2, score: ok ? 1 : 0, detail });
+      }
       const hard = hardFaults(c, v);
       out.push({ id: `w${i + 1}:doable`, text: `After wish ${i + 1}: the day still works`, weight: 2, score: hard.length ? 0 : 1, detail: hard.join('; ') });
       const sleep = c.page.stopForDay(plan, n);
@@ -980,11 +1010,14 @@ export const STAGES = { wish: wishStage, route: routeStage, days: daysStage, rew
 export type StageName = keyof typeof STAGES;
 export const DEFAULT_STAGES: StageName[] = ['wish', 'route', 'days', 'rework'];
 
-export interface BenchRow { scenario: string; title: string; stages: StageResult[] }
+export interface BenchRow { scenario: string; title: string; held?: boolean; stages: StageResult[] }
+/** What spoils a trip, over all trips: the gate. A good average doesn't make up for one of these. */
+export const criticalsOf = (rows: BenchRow[]) => rows.flatMap((r) => r.stages.flatMap((s) => s.results.filter((x) => x.critical).map((x) => ({ trip: r.title, held: !!r.held, stage: s.stage, text: x.text, detail: x.detail }))));
+/** Whether a trip has this stage. */
+export const stageFits = (sc: Scenario, s: StageName) => (s === 'route' || s === 'e2e' ? !!sc.route : s === 'rework' ? !!sc.rework : s === 'wish' ? sc.places.some((p) => p.expect) : true);
 /** Every trip and stage, `parallel` at a time (they don't share anything but the model and the lookups' cache). */
 export async function benchmark(scenarios: Scenario[], stages: StageName[], o: RunOpts & { parallel?: number; onStage?: (sc: Scenario, r: StageResult) => void }): Promise<BenchRow[]> {
-  const has = (sc: Scenario, s: StageName) => (s === 'route' || s === 'e2e' ? !!sc.route : s === 'rework' ? !!sc.rework : s === 'wish' ? sc.places.some((p) => p.expect) : true);
-  const jobs = scenarios.flatMap((sc) => stages.filter((s) => has(sc, s)).map((s) => ({ sc, s, r: null as StageResult | null })));
+  const jobs = scenarios.flatMap((sc) => stages.filter((s) => stageFits(sc, s)).map((s) => ({ sc, s, r: null as StageResult | null })));
   let next = 0, stop = false;
   const worker = async () => {
     while (!stop && next < jobs.length) {
@@ -1000,7 +1033,7 @@ export async function benchmark(scenarios: Scenario[], stages: StageName[], o: R
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, o.parallel ?? 1) }, worker));
-  return scenarios.map((sc) => ({ scenario: sc.id, title: sc.title, stages: jobs.filter((j) => j.sc === sc && j.r).map((j) => j.r!) })).filter((r) => r.stages.length);
+  return scenarios.map((sc) => ({ scenario: sc.id, title: sc.title, ...(sc.held ? { held: true } : {}), stages: jobs.filter((j) => j.sc === sc && j.r).map((j) => j.r!) })).filter((r) => r.stages.length);
 }
 
 // ---------- Report ----------
@@ -1012,7 +1045,7 @@ export function overall(rows: BenchRow[]): number | null {
 /** Per check over all trips: how it did on average, the most points lost first (days and e2e; the other stages differ per trip). */
 export function pointsLost(rows: BenchRow[]): { id: string; text: string; trips: string[]; avg: number; n: number }[] {
   const by = new Map<string, { id: string; text: string; weight: number; sum: number; n: number; trips: Set<string> }>();
-  for (const r of rows) for (const s of r.stages) if (s.stage === 'days' || s.stage === 'e2e') for (const x of s.results) {
+  for (const r of rows) if (!r.held) for (const s of r.stages) if (s.stage === 'days' || s.stage === 'e2e') for (const x of s.results) {
     if (x.score == null) continue;
     const e = by.get(x.id) ?? { id: x.id, text: x.text, weight: x.weight, sum: 0, n: 0, trips: new Set<string>() };
     e.sum += x.score; e.n++; if (x.score < 1) e.trips.add(r.scenario);
@@ -1037,10 +1070,14 @@ export function benchReport(rows: BenchRow[], label: string, prev?: { rows: Benc
   const both = (a: BenchRow[], b: BenchRow[]) => a.map((r) => ({ ...r, stages: r.stages.filter((s) => s.score != null && b.find((x) => x.scenario === r.scenario)?.stages.find((x) => x.stage === s.stage)?.score != null) })).filter((r) => r.stages.length);
   const all = overall(rows), now2 = prev ? overall(both(rows, prev.rows)) : null, was2 = prev ? overall(both(prev.rows, rows)) : null, same = both(rows, prev?.rows ?? []).reduce((n, r) => n + r.stages.length, 0);
   L.push('', `**Overall ${pct(all)}${delta(now2, was2)}**${prev && same < rows.reduce((n, r) => n + r.stages.length, 0) ? ` (the change is over the ${same} stage${same === 1 ? '' : 's'} both runs did)` : ''}, ${rows.reduce((n, r) => n + r.stages.reduce((m, s) => m + s.calls, 0), 0)} model calls, ${rows.reduce((n, r) => n + r.stages.reduce((m, s) => m + s.tokens, 0), 0)} tokens.`, '');
+  const crit = criticalsOf(rows), secret = crit.filter((x) => x.held).length;
+  L.push(crit.length ? `**Gate: failed.** ${crit.length} critical failure${crit.length === 1 ? '' : 's'}, whatever the score:` : '**Gate: passed.** No critical failures.', '',
+    ...crit.filter((x) => !x.held).map((x) => `- ${x.trip}, ${x.stage}: ${x.text}${x.detail ? `: ${x.detail}` : ''}`), ...(secret ? [`- ${secret} on the trips held back`] : []), ...(crit.length ? [''] : []));
   const lost = pointsLost(rows);
   if (lost.length) L.push('## Where the points go', '', '| Check | Trips it failed on | Average |', '|---|---|---|', ...lost.slice(0, 8).map((x) => `| ${x.text} | ${x.trips.join(', ')} | ${pct(x.avg)} of ${x.n} |`), '');
   for (const r of rows) {
     L.push(`## ${r.title}`, '');
+    if (r.held) { L.push('Held back: only the score is shown, so that nothing gets tuned on it.', ''); continue; }
     for (const s of r.stages) {
       L.push(`### ${s.stage}: ${pct(s.score)}${s.error ? ` (stopped: ${s.error})` : ''}`, '');
       const bad = s.results.filter((x) => x.score != null && x.score < 1).sort((a, b) => b.weight * (1 - b.score!) - a.weight * (1 - a.score!));

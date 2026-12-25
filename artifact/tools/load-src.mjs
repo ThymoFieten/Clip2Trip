@@ -6,7 +6,7 @@ import { pageFiles, pagePart } from "./build-page.mjs";
 
 const DECLARES = (name) => new RegExp(`^(?:async function|function|const|let) ${name.replace(/\$/g, "\\$")}(?![\\w$])`, "m");
 const LISTED = (name) => new RegExp(`^(?:const|let) .*[ ,{]${name.replace(/\$/g, "\\$")} =`, "m"); // the second name of a const, too
-let known = null; // every name in the page, joined: finds a stand-in for something that is gone
+const known = new Map(); // per version every name in the page, joined: finds a stand-in for something that is gone
 
 /**
  * `files`: names under artifact/src ("reels/read.js"), or a folder ("plan/"). `standIns`: what takes the place of a name
@@ -14,16 +14,18 @@ let known = null; // every name in the page, joined: finds a stand-in for someth
  * The answer has every top-level name of the files.
  * @param {string[]} files
  * @param {Record<string, any>} standIns
+ * @param {string} [src] another version of artifact/src (npm run test-model against)
  * @returns {any}
  */
-export function loadSrc(files, standIns = {}) {
-  const all = pageFiles().filter((n) => n.endsWith(".js"));
+export function loadSrc(files, standIns = {}, src = undefined) {
+  const part = (n) => pagePart(n, src), all = pageFiles(src).filter((n) => n.endsWith(".js"));
   for (const f of files) if (!all.some((n) => n === f || (f.endsWith("/") && n.startsWith(f)))) throw new Error(`artifact/src has no ${f}`);
-  let code = all.filter((n) => files.some((f) => n === f || (f.endsWith("/") && n.startsWith(f)))).map(pagePart).join("");
-  known ??= all.map(pagePart).join("");
+  let code = all.filter((n) => files.some((f) => n === f || (f.endsWith("/") && n.startsWith(f)))).map(part).join("");
+  if (!known.has(src)) known.set(src, all.map(part).join(""));
+  const names = known.get(src);
   const given = [], replaced = [];
   for (const name of Object.keys(standIns)) {
-    if (!DECLARES(name).test(known) && !LISTED(name).test(known) && !(name in globalThis) && !["window", "document", "addEventListener"].includes(name)) throw new Error(`the map has no ${name} to stand in for`);
+    if (!DECLARES(name).test(names) && !LISTED(name).test(names) && !(name in globalThis) && !["window", "document", "addEventListener"].includes(name)) throw new Error(`the map has no ${name} to stand in for`);
     if (!DECLARES(name).test(code)) { given.push(name); continue; }
     // A const can't be given another value; the page's functions can.
     code = code.replace(new RegExp(`^const (?=${name.replace(/\$/g, "\\$")}(?![\\w$]))`, "m"), "let ");
