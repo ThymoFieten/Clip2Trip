@@ -2142,7 +2142,7 @@ const answerPlaces = (raw) => (Array.isArray(raw) ? raw : raw && Array.isArray(r
 const missedPrompt = (n, names) => `\n\nThe reel's text speaks of about ${n} places. An earlier reading found only these: ` + JSON.stringify(names).replace(/<\/?reel>/gi, "") +
   ". Look again and reply with ONLY the places that are missing from that list, in the same JSON form. When there are none: {\"places\": []}.";
 // One reel, from the first question to the final answer. `ask(tier, extra)` asks once (Process waits out limits in it;
-// `npm run try compare` asks directly). The quick model reads first. The bigger one steps in when no place can be
+// `npm run test-model` asks directly). The quick model reads first. The bigger one steps in when no place can be
 // proved, and once more when the text promises more places than were found.
 async function readReel(reel, job, ask) {
   const single = !!(state.sampleLimits && state.sampleLimits.singleModel);

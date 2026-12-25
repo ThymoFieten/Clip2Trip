@@ -1,5 +1,5 @@
 /**
- * Reads a set of reels with the configured model, the way the map's Process does, and reports what came out. The
+ * The reel test (npm run test-model): reads a set of reels with the configured model, the way the map's Process does, and reports what came out. The
  * prompt, the answer checks, the evidence rules and the OpenStreetMap match are the page's own code, from
  * artifact/src, so a change there changes the result here. One difference: the page draws the contact sheets on
  * a canvas, here ffmpeg does (same grids, same order, same frame number). Nothing is saved on the map.
@@ -53,7 +53,7 @@ export function score(e: Expect, pins: { name: string; country?: string | null; 
   return { found: found.length, missed: e.places.filter((x) => !found.includes(x)), invented: invented.map((p) => p.name), ok };
 }
 
-interface CompareRow {
+export interface CompareRow {
   url: string;
   tests: string;
   /** placed | unplaced | failed */
@@ -77,6 +77,13 @@ interface CompareRow {
 /** The files of artifact/src that read a reel. */
 const FILES = ['base/constants.js', 'base/geo-data.js', 'base/values.js', 'base/countries.js', 'base/rows.js', 'merge.js', 'reels/prompt.js', 'reels/contact-sheets.js',
   'reels/answer.js', 'geomatch.js', 'evidence.js', 'reels/locate.js', 'reels/read.js'];
+
+let reader: any = null;
+/** Whether the map can read this answer (parseAnswer in artifact/src/reels/read.js). */
+export function readable(text: string): boolean {
+  reader ??= loadSrc(FILES, { state: {}, aiName: () => 'The model', renderJob: () => {}, senderName: () => '', toolValue: (v: unknown) => v, framesToSheets: () => [], opInsertPins: () => {}, opSetStatus: () => {} });
+  try { return typeof reader.parseAnswer(text) === 'object'; } catch { return false; }
+}
 
 /** The page's framesToSheets with ffmpeg: tiles in reading order, each with its frame number in the corner. */
 export async function sheets(frames: { idx: number; b64: string }[], maxCount: number, grids: [number, number][]): Promise<Buffer[]> {

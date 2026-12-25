@@ -148,6 +148,7 @@ and has a free tier. Put it in `.env` as `GROQ_API_KEY`. The sound of each new r
 | `npm run setup channels` | choose Instagram, Telegram or both again |
 | `npm start` | the map in your browser (any model except a Claude plan) |
 | `npm run try` | a separate map with sample reels, to [try a model](ai-providers.md#trying-a-model) |
+| `npm run test-model` | [test](ai-providers.md#testing-it) how well your model reads reels and plans trips |
 | `npm run reels status` | what is stored, and the last backup |
 | `npm run reels users` | who is on the map and who wants to join |
 | `npm run reels add-user <Name> <instagram username>` | add someone before they write |

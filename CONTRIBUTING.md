@@ -31,6 +31,7 @@ Read [docs/architecture.md](docs/architecture.md) first: it is one page, with a 
 | how a video is downloaded | `lib/local/media.ts` |
 | what the map can read or save | `lib/local/map-api.ts` |
 | an AI provider | `lib/llm/` |
+| the test of a model: its trips, reels and checks | `bench/`; a new check needs a good and a bad plan in `test/plan-bench.test.ts` |
 | the guided setup | `scripts/setup.ts`, and `lib/llm/setup.ts` for the AI part |
 
 Good to know:
@@ -76,9 +77,10 @@ To test another part of the map, `loadSrc` in `artifact/tools/load-src.mjs` load
 For the browser tests, `test/e2e/world.ts` puts these together into a complete app with a fake internet. To watch the browser, set
 `HEADED=1`. For a picture of a step that fails, set `E2E_SHOTS` to a folder.
 
-**Changed a question to the AI model?** The tests can't tell whether the answers got better. Try it with a real model: `npm run try compare` reads the sample reels, and
-`npm run try plan` plans sample trips and lists what is wrong with them. Compare before and after with the same model. Both use your own key or plan
-([more](docs/ai-providers.md#trying-a-model)).
+**Changed a question to the AI model?** The tests can't tell whether the answers got better. Try it with a real model: `npm run test-model full` reads
+the sample reels, plans sample trips and lists what is wrong with them. Run it before and after with the same model: the report shows what changed. It uses your
+own key or plan ([more](docs/ai-providers.md#testing-it)). `npm run test-model help` shows how to test only one trip or one part, or to score saved answers again
+without asking anything. Keep scores and results of models out of the repository.
 
 ## A good pull request
 

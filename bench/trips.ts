@@ -1,5 +1,5 @@
 /**
- * The trips of the planning benchmark (npm run try plan; bench/plan.ts): what travellers saved, what they
+ * The trips of the planning benchmark (npm run test-model; bench/plan.ts): what travellers saved, what they
  * told the planner, and an answer key: a good route, the verdicts a sensible planner gives, and what they would
  * notice in a plan (a closed museum, a must left out, a wish undone by the next one). Real places, real coordinates
  * (checked against OpenStreetMap), dates in 2027 so the model reasons about a season still ahead. Each trip tests

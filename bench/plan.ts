@@ -1,6 +1,6 @@
 /**
- * The planning benchmark (npm run try plan): the map's planner, run with a real model on trips with an answer key,
- * scored on what the travellers would notice. Like `npm run try compare` for reels, the prompts, the answer checks,
+ * The planning test (npm run test-model): the map's planner, run with a real model on trips with an answer key,
+ * scored on what the travellers would notice. As in bench/reels.ts for reels, the prompts, the answer checks,
  * the OpenStreetMap lookups and the routing are the page's own code (bench/plan-page.ts loads it from
  * artifact/src), so a change to the planner changes the score. Nothing is saved on the real map.
  *
@@ -97,7 +97,7 @@ export interface Scenario {
   title: string;
   /** What this trip tests, in one line. */
   tests: string;
-  /** Who travels and how they move, a few words each (npm run try plan list). */
+  /** Who travels and how they move, a few words each (npm run test-model list). */
   who: string;
   moves: string;
   /** In the small set a normal run does; the rest with `all` or `only`. */

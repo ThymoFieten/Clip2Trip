@@ -1,7 +1,7 @@
 /**
  * The map's planner (the Plan tab) as code that runs outside a browser: the page's own files from artifact/src, with
  * small stand-ins for what they need from the rest of the page. Used by the planning benchmark (bench/plan.ts,
- * npm run try plan) and the Plan tab's tests (test/helpers/map-page.ts), so both run exactly the prompts and checks the
+ * npm run test-model) and the Plan tab's tests (test/helpers/map-page.ts), so both run exactly the prompts and checks the
  * published page has.
  */
 import { loadSrc } from '../artifact/tools/load-src.mjs';

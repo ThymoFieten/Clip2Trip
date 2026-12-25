@@ -119,7 +119,7 @@ test('a reading is kept with its reel, and the report counts what people correct
   assert.deepEqual(r.key.map((k) => k.places.map((p) => p.name)), [['Lake Hawea']]);
 });
 
-test('npm run try compare runs the page code, end to end (a fake model, no images)', async () => {
+test('the reel test runs the page code, end to end (a fake model, no images)', async () => {
   const answer = { places: [{ place_name: 'Milford Sound', search: 'Milford Sound', country: 'NZ', lat: -44.67, lng: 167.92, category: 'nature', precision: 'exact', source: 'tag', quote: 'Milford Sound' }] };
   const provider: any = {
     name: 'Fake', models: { quick: 'fake-small', default: 'fake-big' },

@@ -14,16 +14,19 @@
  *   npm run setup check      checks every step, asks nothing, writes nothing
  *   npm run setup channels   pick Instagram / Telegram again
  *   npm run setup ai         pick the AI model again
+ *                            (after a new choice it offers a short test of that model: npm run test-model)
  *   npm run setup page       only write the page to publish (dist/map/index.html), for a new version of your map
  *   npm run setup config <path to claude_desktop_config.json>
  * The Claude config is backed up next to itself (.bak) before it is changed.
  */
+import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { dbDir, ROOT, useRepoRoot } from '../lib/local/app.js';
 import { autostartFile, autostartOn, turnOnAutostart } from '../lib/local/autostart.js';
 import { tokenDaysLeft } from '../lib/local/bot-token.js';
 import { chooseChannels, enabledChannels } from '../lib/local/channels/index.js';
+import { claudeCode, claudeCodeHelp } from '../lib/local/claude-code.js';
 import { claudeRunning, extensionFolder, findConfig, withServer } from '../lib/local/claude-app.js';
 import { botAccount, GraphClient, isPageToken } from '../lib/local/instagram.js';
 import { askPageLogin, pageEnv, PAGE_PERMISSIONS } from '../lib/local/page-login.js';
@@ -312,7 +315,27 @@ async function you(): Promise<boolean> {
 /** 2: who reads the reels: Claude in claude.ai (default), or a model of your own (docs/ai-providers.md). */
 async function aiModel() {
   step(2, 'AI model (reads the reels, plans the days)');
-  return aiStep({ ...io, env: process.env, claudeApp: () => !!configPath(), knownKey: tryKey }, undefined, words.has('ai'));
+  const chosen = () => JSON.stringify([process.env.LLM_PROVIDER, process.env.LLM_BASE_URL, process.env.LLM_MODEL, process.env.LLM_API_KEY]), before = chosen();
+  const r = await aiStep({ ...io, env: process.env, claudeApp: () => !!configPath(), knownKey: tryKey }, undefined, words.has('ai'));
+  // Only after a new choice: setup is run again for other reasons too.
+  if (r.done && !CHECK && chosen() !== before) await offerTest(r.provider === 'claude');
+  return r;
+}
+
+/** A short test of the model just chosen, in a process of its own: it uses the test copy's folder, never this setup's. */
+async function offerTest(claudePlan: boolean): Promise<void> {
+  const state = claudePlan ? await claudeCode() : 'ready';
+  if (state !== 'ready') return say(`You can test how well it reads and plans with npm run test-model. For a Claude plan, ${claudeCodeHelp(state)}.`);
+  say('You can test how well it reads reels and plans a trip: 10 to 25 questions, a few minutes or more.');
+  say(claudePlan ? 'They count towards the limit of your Claude plan.' : 'With a paid key that costs money.');
+  if (!(await yes('        Test it now?', false))) return say('Later: npm run test-model');
+  console.log('');
+  await new Promise<void>((done) => {
+    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', 'tsx', join(ROOT, 'scripts', 'test-model.ts'), 'yes'], { cwd: ROOT, stdio: ['ignore', 'inherit', 'inherit'] });
+    child.on('error', (e) => (say(`The test did not start: ${errMsg(e)}`), done()));
+    child.on('close', () => done());
+  });
+  console.log('');
 }
 
 /** 5 (another model than Claude): the map runs in your browser, served by this computer. */
