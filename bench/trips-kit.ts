@@ -1,6 +1,6 @@
 /** Small helpers the benchmark's trips share (bench/trips.ts, bench/trips-types.ts). */
 import type { Check, Ctx, Place } from './plan.js';
-import { toMin, words } from './plan.js';
+import { words } from './plan.js';
 
 export const itemsOf = (v: any) => (v ? (v.items as any[]) : []);
 export const placeKeys = (v: any, c: Ctx) => itemsOf(v).map((i) => c.placeOf(i)?.key).filter(Boolean) as string[];
