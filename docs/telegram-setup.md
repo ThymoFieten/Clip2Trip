@@ -61,7 +61,7 @@ are gone for good. The messages stay visible in your friend's own chat, so they 
 
 Clip2Trip picks up Telegram messages when it starts, every 15 minutes while it runs, and on every Update. So: open the Claude app at
 least once a day while people are sending. With another AI model than Claude, keep `npm start` running (setup can start it with Windows). If there was a gap of more than 24
-hours, the next Update says so, with the dates, and the map's Settings → Map status lists it too.
+hours, the next Update says so, with the dates, and the map's Settings → Troubleshooting lists it too.
 
 Instagram is more forgiving here: messages stay readable, however long the computer was off (Meta promises only the
 newest 20 per chat, but usually more can be read).

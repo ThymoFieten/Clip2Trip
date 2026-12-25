@@ -1,0 +1,39 @@
+name: Bug
+description: Something doesn't work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everyone can read this.** Never paste your `.env` file, a key or token, the link to your map, or your friends' names and messages.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you get?
+    validations:
+      required: true
+  - type: input
+    id: ai
+    attributes:
+      label: Which AI?
+      placeholder: For example Claude, ChatGPT, Gemini or a model on my own computer
+    validations:
+      required: true
+  - type: dropdown
+    id: channel
+    attributes:
+      label: Which bot?
+      options:
+        - Instagram
+        - Telegram
+        - Both
+        - None (demo or npm run try)
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report from the map
+      description: In the map, Settings → Troubleshooting → Copy report. It has no keys or tokens, but it can name accounts and places, so read it before you paste it.
+      render: text

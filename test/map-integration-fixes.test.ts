@@ -5,7 +5,7 @@ import { memStore } from './helpers/mem-store.js';
 import { thinLine, routeLine } from '../lib/local/plan.js';
 import { seededPage } from './helpers/map-page.js';
 
-// Fixes from the integration test of 2026-12-11 (docs/planner-integration-todo.md, "Found"): travel days, no day lock,
+// Fixes from the integration test of 2026-12-11: travel days, no day lock,
 // duration quick picks, legs that carry their points, Claude's route on the board, Build days, road shapes.
 async function setup(days = true) {
   const s = await memStore();

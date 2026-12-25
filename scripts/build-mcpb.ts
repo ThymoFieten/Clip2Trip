@@ -68,7 +68,7 @@ export function manifest(version: string) {
     version,
     description: 'The local server the Clip2Trip map talks to: reads the bot\'s Instagram DMs and keeps your places on this computer.',
     author: { name: 'Clip2Trip' },
-    repository: { type: 'git', url: 'https://github.com/ThymoFieten/clip2trip' },
+    repository: { type: 'git', url: 'https://github.com/ThymoFieten/Clip2Trip' },
     license: 'MIT',
     icon: 'icon.png',
     server: {

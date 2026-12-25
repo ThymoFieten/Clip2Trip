@@ -1,0 +1,11 @@
+name: Idea
+description: Something that would make Clip2Trip better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do, and why?
+      description: Describe the problem first; a solution is a bonus. What fits is at the end of CONTRIBUTING.md.
+    validations:
+      required: true
