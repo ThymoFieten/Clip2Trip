@@ -58,7 +58,7 @@ test('join flow: ask once, keep the name, Accept stores their earlier reels', as
 
   let r = await poll();
   assert.equal(r.newRequests, 1);
-  assert.deepEqual(f.sent, [{ to: '2', text: joinAsk('a reel') }]);
+  assert.deepEqual(f.sent, [{ to: '2', text: joinAsk('a reel or TikTok') }]);
   assert.deepEqual(r.unknown, [{ id: '2', username: 'finn.ig', name: null }]);
   assert.equal(await s.getReelByMid('r1'), null, 'nothing stored before Accept');
 
@@ -129,6 +129,7 @@ test("the bot's first message: short, the owner's name and the GitHub link only 
   assert.doesNotMatch(plain, /github/);
   assert.match(full, /I'm Robin's travel bot[\s\S]*Know Robin\?[\s\S]*github\.com\/ThymoFieten\/Clip2Trip$/);
   for (const t of [joinAsk('a reel', 'x'.repeat(40), true), JOIN_WELCOME, joinNamed('x'.repeat(40))]) assert.ok(Buffer.byteLength(t) < 1000, "Instagram's limit");
+  for (const t of [JOIN_WELCOME, joinNamed('Finn')]) assert.match(t, /reels and TikToks/);
 });
 
 test('the invite link: also on an install that knew its bot before the name was kept', async () => {

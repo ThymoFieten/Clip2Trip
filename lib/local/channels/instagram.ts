@@ -81,7 +81,7 @@ export function instagramChannel(api: InboxApi): Channel {
     id: 'instagram',
     exclusive: true, // two server copies would both answer the same message
     replyWindowMs: REPLY_WINDOW_MS,
-    texts: { join: joinAsk('a reel'), named: joinNamed, welcome: JOIN_WELCOME, needLink: POST_REPLY, unreadable: 'shared post: Instagram gives nothing for it; the link is needed' },
+    texts: { join: joinAsk('a reel or TikTok'), named: joinNamed, welcome: JOIN_WELCOME, needLink: POST_REPLY, unreadable: 'shared post: Instagram gives nothing for it; the link is needed' },
     send: (to, text) => api.send(to, text),
     async *fetch({ use }) {
       // 1. Instagram: the chat list; database: the bot's ids and which chats changed.

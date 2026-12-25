@@ -95,10 +95,10 @@ export function joinAsk(what: string, owner = process.env.CLIP2TRIP_OWNER_NAME?.
 }
 
 /** Sent once when that name comes in. No promise to tell them later: Instagram may not allow an answer by then. */
-export const joinNamed = (name: string) => `Thanks ${name}! The owner still has to let you in. You can already send reels.`;
+export const joinNamed = (name: string) => `Thanks ${name}! The owner still has to let you in. You can already send reels and TikToks.`;
 
 /** Sent once after the owner's Accept (while the bot may still answer them). */
-export const JOIN_WELCOME = "You're in! 🎉 Send me reels, and add a note if you like. For posts, paste the link (Share → Copy link).";
+export const JOIN_WELCOME = "You're in! 🎉 Send me reels and TikToks, and add a note if you like. For posts, paste the link (Share → Copy link).";
 
 /** Answers to the bot that are no names. */
 const NOT_A_NAME =

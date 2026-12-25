@@ -3491,7 +3491,7 @@ function renderInbox() {
 const invite = { shown: false };
 function inviteText() {
   const links = state.bots.map((b) => `${state.bots.length > 1 ? b.channel + ": " : ""}${b.link} (@${b.username})`);
-  return `Found a nice place? Share the reel with my travel bot: it puts the places on a map, ready to plan our next trip.\n\n${links.join("\n")}\n\nOpen the link and send it a reel. The bot then asks your first name (that can take a while: it only answers when my computer is on), and I let you in.`;
+  return `Found a nice place? Share the reel or TikTok with my travel bot: it puts the places on a map, ready to plan our next trip.\n\n${links.join("\n")}\n\nOpen the link and send it a reel or TikTok. The bot then asks your first name (that can take a while: it only answers when my computer is on), and I let you in.`;
 }
 function inviteRow() {
   if (!state.bots.length) return null;
@@ -3500,7 +3500,7 @@ function inviteRow() {
     try { await navigator.clipboard.writeText(inviteText()); toast("Invite copied. Paste it in a chat with your friend."); invite.shown = false; }
     catch { invite.shown = true; toast("Copying isn't allowed here: select the invite and copy it."); if (state.panel === "settings") renderSettings(); else renderInbox(); }
   });
-  const r = row("Invite someone", "They share reels with " + state.bots.map((b) => "@" + b.username).join(" or ") + ", you let them in from the inbox. " +
+  const r = row("Invite someone", "They share reels and TikToks with " + state.bots.map((b) => "@" + b.username).join(" or ") + ", you let them in from the inbox. " +
     (window.claude && window.claude.standalone ? "This does not let them see the map." : "Seeing the map is separate: share this page with them for that."),
     h("button", { class: "btn small", type: "button", onclick: copy }, "Copy invite"));
   if (!invite.shown) return r;
