@@ -213,6 +213,24 @@ test('npm run test-model: no means no; a wrong key costs one question; no model,
   assert.match(sample.out, /sample-model \(from npm run try\)[\s\S]*Works\. 3 of 3/);
 });
 
+test('npm run test-model: a model whose name does not tell whether it reads images is shown one first', { timeout: 90_000 }, async () => {
+  const colour = (seeing: boolean): Reply => (s, n) => (/What colour/.test(textOf(s)) ? { json: chatAnswer(seeing ? '{"colour": "red"}' : '{"colour": "blue"}') } : /"ok": true/.test(textOf(s)) ? { json: chatAnswer('{"ok": true}') } : good(s, n));
+  const tryEnv = 'LLM_PROVIDER=openai\nLLM_BASE_URL={url}/v1\nLLM_MODEL=my-model\nLLM_VISION=', words = ['try', 'reels', 'offline', 'yes'];
+  const [other, own, blind] = await Promise.all([
+    run([...words, 'model', 'some-model'], colour(true), { env: '', tryEnv: tryEnv + 'no\n' }),
+    run(words, colour(true), { env: '', tryEnv: tryEnv + '\n' }),
+    run([...words, 'model', 'some-model'], colour(false), { env: '', tryEnv: tryEnv + 'yes\n' }),
+  ]);
+  const images = (r: typeof own) => r.seen.filter((s) => !/What colour/.test(textOf(s)) && JSON.stringify(s.body).includes('image_url')).length;
+  assert.match(other.out, /Reads reels {3}Works\. 3 of 3 reels right\./);
+  assert.ok(images(other) >= 3, 'another model gets the pictures');
+  // With the settings as they are the map sends no pictures, so the test doesn't either, and says which setting to change.
+  assert.equal(images(own), 0);
+  assert.match(own.out, /settings don't say that it reads them[\s\S]*LLM_VISION=yes in the \.env in Clip2Trip-test/);
+  assert.equal(images(blind), 0);
+  assert.match(blind.out, /got no images[\s\S]*reads images/);
+});
+
 test('npm run test-model: the bigger model has no quota or does not exist: trips says that, not that the model makes mistakes', { timeout: 90_000 }, async () => {
   const two = (url: string) => `LLM_PROVIDER=openai\nLLM_BASE_URL=${url}/v1\nLLM_API_KEY=k\nLLM_MODEL=big\nLLM_MODEL_QUICK=small\nLLM_VISION=yes\n`;
   const only = (big: object): Reply => (s, n) => (s.body.model === 'big' ? big : /temples you must see/.test(textOf(s)) ? { json: chatAnswer('{"places": []}') } : (good as any)(s, n));

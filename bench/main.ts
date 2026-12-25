@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { basename, join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { createProvider, isLocalUrl, patient, readLlmConfig, type LlmConfig, type Provider } from '../lib/llm/index.js';
+import { createProvider, isLocalUrl, patient, probe, readLlmConfig, type LlmConfig, type Provider } from '../lib/llm/index.js';
 import { dbDir, homeDir } from '../lib/local/app.js';
 import { claudeCode, claudeCodeHelp } from '../lib/local/claude-code.js';
 import { geocode } from '../lib/local/geocode.js';
@@ -78,7 +78,14 @@ export function readWords(args: string[]) {
 type Words = ReturnType<typeof readWords>;
 
 // ---------- The model ----------
-interface Chosen { provider: Provider; from: string; facts: SetupFacts; cost: string }
+interface Chosen {
+  provider: Provider;
+  from: string;
+  facts: SetupFacts;
+  cost: string;
+  /** Only when nobody knows whether this model takes images (its name doesn't tell): shows it one, and corrects `provider` and `facts`. */
+  tryImage?: () => Promise<void>;
+}
 const envOf = (file: string): NodeJS.ProcessEnv => (existsSync(file) ? parseEnv(readFileSync(file, 'utf8')) : {}) as NodeJS.ProcessEnv;
 /** Of a .env only what says which model: never the bot, the database or another folder. */
 const modelOnly = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(env).filter(([k, v]) => v !== undefined && /^(LLM_\w+|CLIP2TRIP_CHATGPT_FILE|YTDLP_PATH)$/.test(k)));
@@ -112,8 +119,15 @@ async function chooseModel(w: Words, s: ReturnType<typeof readSettings>, onWait:
   if (p.keyMissing) return p.problem ?? `There is no API key yet for ${p.label}. Enter it with ${change}.`;
   const local = c.provider === 'ollama' || isLocalUrl(c.baseUrl), kind = c.provider === 'chatgpt' ? 'chatgpt' : local ? 'local' : 'key';
   const provider = patient(p, { onWait: (ms, e) => onWait(ms, e.message.slice(0, 200)) });
-  return { provider, from: `from ${sample ? 'npm run try' : 'npm run setup'}`, cost: kind === 'local' ? 'It runs on your own computer, so they cost nothing.' : kind === 'chatgpt' ? 'They count towards the limit of your ChatGPT plan.' : 'With a paid key this costs money.',
-    facts: { kind, sees: (await p.capabilities().catch(() => ({ vision: true }))).vision, maxTokens: c.maxTokens, timeoutS: c.timeoutMs / 1000, maxImages: c.maxImages, change, file } };
+  const facts: SetupFacts = { kind, sees: (await p.capabilities().catch(() => ({ vision: true }))).vision, maxTokens: c.maxTokens, timeoutS: c.timeoutMs / 1000, maxImages: c.maxImages, change, file };
+  const tryImage = async () => {
+    if (!(await probe(p, { tier: 'quick' })).vision) return; // it can't, or it doesn't answer at all: the test itself then says why
+    if (!w.values.model) return void (facts.unsent = true); // the map sends it none either: that is what has to change
+    const seeing = createProvider({ ...c, vision: 'yes' })!;
+    provider.capabilities = () => seeing.capabilities();
+    facts.sees = true;
+  };
+  return { provider, facts, ...(c.vision === 'auto' && !facts.sees ? { tryImage } : {}), from: `from ${sample ? 'npm run try' : 'npm run setup'}`, cost: kind === 'local' ? 'It runs on your own computer, so they cost nothing.' : kind === 'chatgpt' ? 'They count towards the limit of your ChatGPT plan.' : 'With a paid key this costs money.' };
 }
 
 // ---------- The sample reels ----------
@@ -151,7 +165,7 @@ export async function testModel(args: string[]): Promise<number> {
 
   const model = await chooseModel(w, settings, (ms, why) => say(`  (limit reached, waiting ${ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`}: ${why})`));
   if (typeof model === 'string') return (console.error(model), 1);
-  const { provider: p, facts } = model, watch = new Watch(), provider = watch.wrap(p);
+  const { provider: p, facts } = model, watch = new Watch();
   const label = `${p.label}${p.models.quick === p.models.default ? '' : `, with ${p.models.quick} for the first read of a reel`}`;
   say(`Testing: ${label} (${model.from})`);
   const range = add(reelQuestions(w.reels), await tripQuestions(w.trips, w.stages));
@@ -162,6 +176,8 @@ export async function testModel(args: string[]): Promise<number> {
     if (!go) return (say('Not started.'), 0);
   }
   say();
+  if (w.reels) await model.tryImage?.();
+  const provider = watch.wrap(p);
 
   const shared = new SharedStore(dbDir()), use: SharedStore['use'] = (fn, o) => shared.use(fn, o), online = !w.flags.has('offline'), t0 = Date.now();
   const lookups = { asked: 0, failed: 0 };
