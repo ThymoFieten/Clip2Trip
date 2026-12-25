@@ -18,7 +18,7 @@ Some questions that help you choose:
 - **Should friends see the map from their own phone or computer?** That works with a Claude plan, where the map is a page on claude.ai that you
   can share. With the other options the map is on your computer, and on [your own phone](#the-map-on-your-phone).
 - **Don't want an AI company to see your reels?** Use a model on your own computer. (Place names are still [looked up online](#what-happens-with-your-data).)
-- **Not sure how well a model does?** [Try it](#trying-a-model) on ten sample reels first.
+- **Not sure how well a model does?** Try it on [sample reels](#trying-a-model), or [test it](#testing-it).
 
 "Your browser" means: run `npm start` and open the address it prints. The map works as long as that window stays open.
 
