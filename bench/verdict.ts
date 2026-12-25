@@ -12,6 +12,8 @@ export interface SetupFacts {
   kind: 'key' | 'local' | 'chatgpt' | 'claude';
   /** The model takes images, as far as the settings say. */
   sees: boolean;
+  /** It does take them, but the settings don't say so, and the map sends it none. */
+  unsent?: boolean;
   maxTokens: number;
   timeoutS: number;
   maxImages: number;
@@ -81,7 +83,8 @@ export function troubles(found: Note[], s: SetupFacts, images = false): { seriou
   if (images) {
     const few = of('too_many_images', 'request_too_large'), none = of('images_unavailable'), sent = answered.map((n) => n.images);
     const got = Math.max(0, ...sent);
-    if (!s.sees || none.length) put(true, { line: 'The model got no images, and many reels name a place only in the picture.', todo: [`Choose a model that reads images: ${s.change}`] });
+    if (!s.sees && s.unsent) put(true, { line: "The map sends this model no images, because your settings don't say that it reads them. It does.", todo: [`Add this: LLM_VISION=yes in ${s.file}`] });
+    else if (!s.sees || none.length) put(true, { line: 'The model got no images, and many reels name a place only in the picture.', todo: [`Choose a model that reads images: ${s.change}`] });
     else if (few.length) {
       const max = few.find((n) => n.maxImages)?.maxImages ?? got;
       if (max > 0) put(false, { line: `The model takes fewer images than it got (${Math.max(...few.map((n) => n.images))}); the map then asks again with fewer.`, todo: [`Send fewer images: LLM_MAX_IMAGES=${max} in ${s.file}`] });
