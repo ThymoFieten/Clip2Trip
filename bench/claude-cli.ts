@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LlmError, type Provider } from './types.js';
+import { LlmError, type Provider } from '../lib/llm/types.js';
 
 const SYSTEM = 'You are the planning assistant inside a trip-planning web app. Answer exactly in the format the message asks for.';
 

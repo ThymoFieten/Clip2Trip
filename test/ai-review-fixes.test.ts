@@ -5,7 +5,7 @@ import * as geo from '../artifact/src/geomatch.js';
 import * as ev from '../artifact/src/evidence.js';
 import * as day from '../artifact/src/daycheck.js';
 import { loadSrc } from '../artifact/tools/load-src.mjs';
-import { compare, compareTable, score, sameAs } from '../lib/llm/compare.js';
+import { compare, compareTable, score, sameAs } from '../bench/reels.js';
 import { saveChanges } from '../lib/local/map-api.js';
 import { readReport } from '../lib/local/report.js';
 import { ANSWER, BASICS, CLAUDE, IN_NZ } from './helpers/map-page.js';

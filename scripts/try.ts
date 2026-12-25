@@ -6,7 +6,7 @@
  *   npm run try provider    choose again: another model, or a new key ("key" does the same)
  *   npm run try compare     read all reels once with the chosen model and print a table (saves nothing on the map);
  *                           "compare <model>" uses another model of the same provider
- *   npm run try plan        plan sample trips with the chosen model and check the plans (scripts/try-plan.ts)
+ *   npm run try plan        plan sample trips with the chosen model and check the plans (bench/run-plan.ts)
  *   npm run try reset       put all reels back to "new" (deletes the test pins)
  *   npm run try nokey       start without asking for a model
  * Words, not --flags: some versions of npm in PowerShell drop the "--" that flags need.
@@ -49,13 +49,13 @@ const { fetchMedia } = await import('../lib/local/media.js');
 const { createPrompter } = await import('../lib/local/prompt.js');
 const { SharedStore } = await import('../lib/local/shared-store.js');
 const { saveEnv } = await import('../lib/local/token.js');
-const { fillStore, loadSeeds } = await import('./try-reels.js');
+const { fillStore, loadSeeds } = await import('../lib/local/sample-reels.js');
 
 console.log(`\nClip2Trip test copy in ${home} (your real map is not touched)\n`);
 
 if (has('plan')) {
   // The planner test: needs no reels and no Instagram, only a model (and the internet for OSM and routing).
-  const { runPlanBench } = await import('./try-plan.js');
+  const { runPlanBench } = await import('../bench/run-plan.js');
   process.exit(await runPlanBench(words, home));
 }
 
@@ -123,7 +123,8 @@ if (!seeds.length) {
 
 const shared = new SharedStore(dbDir());
 if (has('compare')) {
-  const { compare, compareTable } = await import('../lib/llm/compare.js');
+  const { compare, compareTable } = await import('../bench/reels.js');
+  const { withKeys } = await import('../bench/reel-keys.js');
   const { geocode } = await import('../lib/local/geocode.js');
   const model = words[words.indexOf('compare') + 1];
   if (model) Object.assign(process.env, { LLM_MODEL: model, LLM_MODEL_QUICK: '', LLM_VISION: 'auto' });
@@ -135,7 +136,7 @@ if (has('compare')) {
   const p = patient(provider, { onWait: (ms, e) => console.log(`  (limit reached, waiting ${Math.round(ms / 1000)} s: ${e.message.slice(0, 260)})`) });
   const label = `${provider.label}: ${provider.models.quick}${provider.models.quick === provider.models.default ? '' : `, then ${provider.models.default} when it finds nothing it can prove`}`;
   console.log(`${label}\n`);
-  const { rows, stopped } = await compare(seeds, p, {
+  const { rows, stopped } = await compare(withKeys(seeds), p, {
     geocode: (q, cc) => geocode((fn) => shared.use(fn), q, cc),
     onRow: (r, i) => console.log(`  ${i + 1}/${seeds.length} ${r.status}: ${r.places.map((x) => x.name).join(', ') || r.note} (${r.seconds.toFixed(0)} s)`),
   });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
-import { setupTrip, type Backend, type Sample } from '../lib/llm/plan-bench.js';
-import { TRIPS } from '../scripts/try-trips.js';
+import { setupTrip, type Backend, type Sample } from '../bench/plan.js';
+import { TRIPS } from '../bench/trips.js';
 import { memStore } from './helpers/mem-store.js';
 import { addPlace, saveDay, saveStops, saveTrip } from './helpers/plan-fixture.js';
 import { seededPage } from './helpers/map-page.js';

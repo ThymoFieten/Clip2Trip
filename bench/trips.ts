@@ -1,15 +1,15 @@
 /**
- * The trips of the planning benchmark (npm run try plan; lib/llm/plan-bench.ts): what travellers saved, what they
+ * The trips of the planning benchmark (npm run try plan; bench/plan.ts): what travellers saved, what they
  * told the planner, and an answer key: a good route, the verdicts a sensible planner gives, and what they would
  * notice in a plan (a closed museum, a must left out, a wish undone by the next one). Real places, real coordinates
  * (checked against OpenStreetMap), dates in 2027 so the model reasons about a season still ahead. Each trip tests
  * something different; the five here cover campervan, rail, a flight between countries, too little time and a city
- * break on foot. More kinds of travellers and ways of moving: scripts/try-trips-types.ts.
+ * break on foot. More kinds of travellers and ways of moving: bench/trips-types.ts.
  */
-import type { Scenario } from '../lib/llm/plan-bench.js';
-import { toMin, words } from '../lib/llm/plan-bench.js';
-import { hm, itemsOf, long, onItsDay, P, said } from './try-trips-kit.js';
-import { TYPE_TRIPS } from './try-trips-types.js';
+import type { Scenario } from './plan.js';
+import { toMin, words } from './plan.js';
+import { hm, itemsOf, long, onItsDay, P, said } from './trips-kit.js';
+import { TYPE_TRIPS } from './trips-types.js';
 
 // ---------- 1. New Zealand, North Island, by campervan (the use case the app was built for) ----------
 const nz: Scenario = {

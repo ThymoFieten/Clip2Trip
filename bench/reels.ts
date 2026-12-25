@@ -8,26 +8,17 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadSrc } from '../../artifact/tools/load-src.mjs';
-import { runFfmpeg } from '../media.js';
-import { parseReelLink } from '../local/links.js';
-import { spread } from '../local/media.js';
-import type { Candidate } from '../local/geocode.js';
-import type { Provider, Tier } from './types.js';
-import { errText } from '../local/util.js';
-
-export interface SavedReel {
-  url: string;
-  tests: string;
-  caption: string | null;
-  transcript: string | null;
-  frames: string[];
-  via: string;
-  expect?: Expect;
-}
+import { loadSrc } from '../artifact/tools/load-src.mjs';
+import { runFfmpeg } from '../lib/media.js';
+import { parseReelLink } from '../lib/local/links.js';
+import { spread } from '../lib/local/media.js';
+import type { Candidate } from '../lib/local/geocode.js';
+import type { SavedReel } from '../lib/local/sample-reels.js';
+import type { Provider, Tier } from '../lib/llm/types.js';
+import { errText } from '../lib/local/util.js';
 
 /**
- * What a reel should give (scripts/try-reels.ts). places: names that must be found (a place counts when its name holds
+ * What a reel should give (bench/reel-keys.ts). places: names that must be found (a place counts when its name holds
  * every word of one of these, or the other way round); also: names that may be found as well; all: nothing else may
  * be pinned (else it counts as invented); atLeast: for places named only on screen; unplaced: the right answer is
  * "can't tell"; country: where every pin must be.
@@ -40,6 +31,7 @@ export interface Expect {
   atLeast?: number;
   unplaced?: boolean;
 }
+export interface KeyedReel extends SavedReel { expect?: Expect }
 
 const words = (s: string) => new Set(s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’]s\b/g, '').split(/[^a-z0-9]+/)
   .filter((w) => w.length > 1 && !['the', 'and', 'of'].includes(w)).map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w)));
@@ -127,7 +119,7 @@ export async function sheets(frames: { idx: number; b64: string }[], maxCount: n
 
 /** Reads every reel once; stops early when the key or the quota makes the rest pointless. */
 export async function compare(
-  reels: SavedReel[],
+  reels: KeyedReel[],
   provider: Provider,
   o: { geocode: (q: string, cc: string) => Promise<Candidate[]>; onRow?: (r: CompareRow, i: number) => void },
 ): Promise<{ rows: CompareRow[]; stopped: string | null }> {

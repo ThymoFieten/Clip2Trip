@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { benchReport, DAY_CHECKS, ctxOf, daysStage, newCalls, replaySample, hhmm, reworkStage, routeStage, scoreOf, setupTrip, startDay, sunTimes, toMin, wishStage, type Sample } from '../lib/llm/plan-bench.js';
-import { TRIPS } from '../scripts/try-trips.js';
-import { TYPE_TRIPS } from '../scripts/try-trips-types.js';
+import { benchReport, DAY_CHECKS, ctxOf, daysStage, newCalls, replaySample, hhmm, reworkStage, routeStage, scoreOf, setupTrip, startDay, sunTimes, toMin, wishStage, type Sample } from '../bench/plan.js';
+import { TRIPS } from '../bench/trips.js';
+import { TYPE_TRIPS } from '../bench/trips-types.js';
 
 // The planning benchmark (npm run try plan) with a scripted model: a good plan must score well and each kind of
 // broken plan must be caught by the check that is about it. No network: no OSM lookups, no routing.

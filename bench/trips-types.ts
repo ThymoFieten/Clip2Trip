@@ -1,6 +1,6 @@
 /**
  * More trips for the planning benchmark: the kinds of travellers and the ways of moving the first five leave out
- * (scripts/try-trips.ts). Inspired by the traveller profiles of Trip+ (arXiv 2606.21169) and TREK (2607.26977), the
+ * (bench/trips.ts). Inspired by the traveller profiles of Trip+ (arXiv 2606.21169) and TREK (2607.26977), the
  * groups that disagree of GroupTravelBench (2605.25200) and the disruptions of "Replan, Repair, or Edit?" (2609.19654).
  *
  * What counts as right, as decided on 2026-12-21: when people want opposite things the group splits for a few
@@ -9,9 +9,9 @@
  * rental car; what someone can't do is swapped for a version that fits, else left out with a word about it; open time
  * gets fitting ideas marked as extra. core = the small set of a normal run.
  */
-import type { Ctx, Scenario } from '../lib/llm/plan-bench.js';
-import { isOutdoor, km, saidOn, toMin, words } from '../lib/llm/plan-bench.js';
-import { hm, itemsOf, P } from './try-trips-kit.js';
+import type { Ctx, Scenario } from './plan.js';
+import { isOutdoor, km, saidOn, toMin, words } from './plan.js';
+import { hm, itemsOf, P } from './trips-kit.js';
 
 const legs = (v: any) => (v ? (v.travel as any[]) : []);
 const modeIs = (l: any, re: RegExp) => re.test(words(`${l.mode} ${l.line || ''}`));

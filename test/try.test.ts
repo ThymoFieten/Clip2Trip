@@ -3,10 +3,10 @@ import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { compare, compareTable, sheets } from '../lib/llm/compare.js';
+import { compare, compareTable, sheets } from '../bench/reels.js';
 import { createProvider, readLlmConfig, RED_JPEG } from '../lib/llm/index.js';
 import { memStore } from './helpers/mem-store.js';
-import { fillStore, loadSeeds, SEED_REELS } from '../scripts/try-reels.js';
+import { fillStore, loadSeeds, SEED_REELS } from '../lib/local/sample-reels.js';
 import { chatAnswer, fakeEndpoint } from './helpers/fake-llm.js';
 import { tempDir } from './helpers/tmp.js';
 

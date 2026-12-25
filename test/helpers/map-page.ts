@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { saveChanges } from '../../lib/local/map-api.js';
 import type { Store } from '../../lib/local/store.js';
 import { fixtureTrips } from './plan-fixture.js';
-import { plannerPage } from '../../lib/llm/plan-page.js';
+import { plannerPage } from '../../bench/plan-page.js';
 
 /** The files most of the page's code leans on: constants, clean values, countries. */
 export const BASICS = ['base/constants.js', 'base/values.js', 'base/countries.js'];

@@ -1,7 +1,7 @@
 /**
  * The planning benchmark (npm run try plan): the map's planner, run with a real model on trips with an answer key,
  * scored on what the travellers would notice. Like `npm run try compare` for reels, the prompts, the answer checks,
- * the OpenStreetMap lookups and the routing are the page's own code (lib/llm/plan-page.ts loads it from
+ * the OpenStreetMap lookups and the routing are the page's own code (bench/plan-page.ts loads it from
  * artifact/src), so a change to the planner changes the score. Nothing is saved on the real map.
  *
  * Stages, each scored on its own so one bad answer doesn't spoil the next stage's score:
@@ -16,10 +16,10 @@
  */
 import { randomUUID, createHash } from 'node:crypto';
 import { countryAtFn, plannerPage, promptParts } from './plan-page.js';
-import type { Provider } from './types.js';
-import { errText } from '../local/util.js';
+import type { Provider } from '../lib/llm/types.js';
+import { errText } from '../lib/local/util.js';
 
-// ---------- Scenarios (scripts/try-trips.ts) ----------
+// ---------- Scenarios (bench/trips.ts) ----------
 export type Cat = 'hike' | 'viewpoint' | 'beach' | 'food' | 'stay' | 'activity' | 'town' | 'other';
 export type Verdict = 'must' | 'nice' | 'skip';
 export interface Pt { name: string; lat: number; lng: number }

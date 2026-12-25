@@ -1,5 +1,5 @@
 /**
- * npm run try plan: plans the sample trips of scripts/try-trips.ts and checks the plans (lib/llm/plan-bench.ts).
+ * npm run try plan: plans the sample trips of bench/trips.ts and checks the plans (bench/plan.ts).
  *   npm run try plan                       the small set (five varied trips), stages wish, route, days, rework, with the test copy's model
  *   npm run try plan all                   every trip (about three times the questions)
  *   npm run try plan claude [model]        Claude through the claude CLI, on your Claude plan (default model: sonnet)
@@ -16,10 +16,10 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { benchmark, benchReport, DEFAULT_STAGES, newCalls, overall, promptStamp, providerSample, replaySample, STAGES, type Backend, type BenchRow, type Sample, type StageName } from '../lib/llm/plan-bench.js';
+import { benchmark, benchReport, DEFAULT_STAGES, newCalls, overall, promptStamp, providerSample, replaySample, STAGES, type Backend, type BenchRow, type Sample, type StageName } from './plan.js';
 import type { Provider } from '../lib/llm/index.js';
 import type { UseStore } from '../lib/local/shared-store.js';
-import { TRIPS } from './try-trips.js';
+import { TRIPS } from './trips.js';
 
 export async function runPlanBench(words: string[], home: string): Promise<number> {
   const after = (w: string) => { const i = words.indexOf(w); return i >= 0 ? words[i + 1] : undefined; };
@@ -46,7 +46,7 @@ export async function runPlanBench(words: string[], home: string): Promise<numbe
     if (!only) trips = TRIPS.filter((t) => log.some((c) => c.trip === t.id)); // the trips of that run
     again = replaySample(log);
   } else if (words.includes('claude')) {
-    const cli = await import('../lib/llm/claude-cli.js'), { claudeCliProvider } = cli;
+    const cli = await import('./claude-cli.js'), { claudeCliProvider } = cli;
     weekUsed = () => cli.weekUsed;
     const m = after('claude');
     provider = claudeCliProvider(m && !['all', 'only', 'stage', 'offline', 'parallel'].includes(m) ? m : 'sonnet', { onWait: (ms, why) => console.log(`  (${why}: waiting ${Math.round(ms / 60000)} min)`) });
