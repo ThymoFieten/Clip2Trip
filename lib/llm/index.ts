@@ -7,7 +7,7 @@ import { LlmError, type Provider, type Tier } from './types.js';
 import { errText } from '../local/util.js';
 
 export * from './types.js';
-export { describeLlm, keyMissing, PROVIDERS, readLlmConfig, type LlmConfig } from './config.js';
+export { describeLlm, isLocalUrl, keyMissing, PROVIDERS, readLlmConfig, type LlmConfig } from './config.js';
 
 /** The configured provider, or null for `claude` (the map then reads reels inside claude.ai, not through this server). */
 export function createProvider(c: LlmConfig = readLlmConfig(), fetchFn?: typeof fetch): Provider | null {

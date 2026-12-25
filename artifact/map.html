@@ -2057,6 +2057,8 @@ function cutPlaces(text) {
   }
   return null;
 }
+// To see whether two answers name the same place. nameKey keeps only a-z, so a name in another script (浅草寺) goes by its own letters.
+const readKey = (name) => localWords(name).join(" ") || nameKey(name || "") || String(name || "");
 const morePrompt = (names) => "\n\nYour earlier answer to this ran out of room after these places: " + JSON.stringify(names).replace(/<\/?reel>/gi, "") +
   ". Reply with ONLY the reel's other places, the ones not in that list, in the same JSON form. When there are none: {\"places\": []}.";
 const MORE_ASKS = 3;
@@ -2097,7 +2099,7 @@ async function askClaude(reel, frames, job, tier = "quick", extra = "") {
   const res = await ask(""), cut = res.truncated ? cutPlaces(res.text) : null;
   if (!cut) return parseAnswer(res.text);
   // Cut off in the middle of a list (a model with a short answer limit): ask for the places that are still missing.
-  const key = (p) => nameKey((p && p.place_name) || "") || String((p && p.place_name) || ""); // nameKey keeps only a-z
+  const key = (p) => readKey(p && p.place_name);
   let places = cut.whole, rest = cut.all.slice(cut.whole.length), done = false;
   const hadImages = job.hadImages;
   for (let i = 0; i < MORE_ASKS && !done && places.length < MAX_PLACES && !job.cancelled; i++) {
@@ -2132,7 +2134,7 @@ const reelSchema = () => ({ name: "places", schema: jsonObj({ places: listOf({ p
 // How many places the reel's own text promises: its 📍 lines, or "7 hidden gems" (0 = it doesn't say).
 function promisedPlaces(reel) {
   const text = [reel.caption, reel.note].filter(Boolean).join("\n");
-  const tags = new Set((text.match(/📍(?=[^\n📍]*\p{L})[^\n📍]{2,}/gu) || []).map((t) => nameKey(t) || t)).size;
+  const tags = new Set((text.match(/📍(?=[^\n📍]*\p{L})[^\n📍]{2,}/gu) || []).map(readKey)).size;
   const n = /(?:^|[^\d.,:])(\d{1,2})\s+(?:[\p{L}'’-]+\s+){0,3}(?:places|spots|gems|stops|temples|shrines|beaches|waterfalls|hikes|walks|viewpoints|cafes|cafés|restaurants|towns|islands|lakes|things to do|things to see)\b/iu.exec(text);
   return Math.min(MAX_PLACES, Math.max(tags, n && Number(n[1]) >= 2 ? Number(n[1]) : 0));
 }
@@ -2140,7 +2142,7 @@ const answerPlaces = (raw) => (Array.isArray(raw) ? raw : raw && Array.isArray(r
 const missedPrompt = (n, names) => `\n\nThe reel's text speaks of about ${n} places. An earlier reading found only these: ` + JSON.stringify(names).replace(/<\/?reel>/gi, "") +
   ". Look again and reply with ONLY the places that are missing from that list, in the same JSON form. When there are none: {\"places\": []}.";
 // One reel, from the first question to the final answer. `ask(tier, extra)` asks once (Process waits out limits in it;
-// `npm run try compare` asks directly). The quick model reads first. The bigger one steps in when no place can be
+// `npm run test-model` asks directly). The quick model reads first. The bigger one steps in when no place can be
 // proved, and once more when the text promises more places than were found.
 async function readReel(reel, job, ask) {
   const single = !!(state.sampleLimits && state.sampleLimits.singleModel);
@@ -2157,8 +2159,8 @@ async function readReel(reel, job, ask) {
     let more = null;
     // What was read already counts, whatever stops this question.
     try { more = job.noBig || single ? await ask("quick", extra) : await big(extra); } catch (e) { if (job.cancelled || (e && e.code === "cancelled")) throw e; }
-    const have = new Set(got.map((p) => nameKey((p && p.place_name) || "")));
-    const fresh = answerPlaces(more).filter((p) => p && p.place_name && !have.has(nameKey(p.place_name)))
+    const have = new Set(got.map((p) => readKey(p && p.place_name)));
+    const fresh = answerPlaces(more).filter((p) => p && p.place_name && !have.has(readKey(p.place_name)))
       .map((p) => (had && !job.hadImages && p.source === "on_screen" ? { ...p, source: "visual" } : p));
     if (fresh.length) { raw = { places: got.concat(fresh).slice(0, MAX_PLACES) }; job.stats.added = (job.stats.added || 0) + fresh.length; }
     job.hadImages = had;

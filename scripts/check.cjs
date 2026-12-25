@@ -1,4 +1,4 @@
-// Runs before `npm run setup`, `try` and `start`. Plain old JavaScript on purpose: it has to work on any Node version and
+// Runs before `npm run setup`, `try`, `test-model` and `start`. Plain old JavaScript on purpose: it has to work on any Node version and
 // without `npm install`, because it is what tells people about those two.
 var fs = require('fs');
 var path = require('path');

@@ -1,6 +1,6 @@
 /**
  * More trips for the planning benchmark: the kinds of travellers and the ways of moving the first five leave out
- * (scripts/try-trips.ts). Inspired by the traveller profiles of Trip+ (arXiv 2606.21169) and TREK (2607.26977), the
+ * (bench/trips.ts). Inspired by the traveller profiles of Trip+ (arXiv 2606.21169) and TREK (2607.26977), the
  * groups that disagree of GroupTravelBench (2605.25200) and the disruptions of "Replan, Repair, or Edit?" (2609.19654).
  *
  * What counts as right, as decided on 2026-12-21: when people want opposite things the group splits for a few
@@ -9,9 +9,9 @@
  * rental car; what someone can't do is swapped for a version that fits, else left out with a word about it; open time
  * gets fitting ideas marked as extra. core = the small set of a normal run.
  */
-import type { Ctx, Scenario } from '../lib/llm/plan-bench.js';
-import { isOutdoor, km, saidOn, toMin, words } from '../lib/llm/plan-bench.js';
-import { hm, itemsOf, P } from './try-trips-kit.js';
+import type { Ctx, Scenario } from './plan.js';
+import { isOutdoor, km, saidOn, toMin, words } from './plan.js';
+import { hm, itemsOf, P, resting } from './trips-kit.js';
 
 const legs = (v: any) => (v ? (v.travel as any[]) : []);
 const modeIs = (l: any, re: RegExp) => re.test(words(`${l.mode} ${l.line || ''}`));
@@ -239,7 +239,8 @@ const gen: Scenario = {
   route: { minNights: [{ name: 'Interlaken area', lat: 46.65, lng: 7.87, nights: 2 }, { name: 'Luzern', lat: 47.05, lng: 8.31, nights: 1 }] },
   rework: { day: 4, mode: 'train', keep: { keys: ['ballenberg'], min: 1 }, start: [{ at: '10:00', min: 90, key: 'harder' }, { at: '14:30', min: 150, key: 'ballenberg' }], steps: [
     { ask: 'Riet is tired: Riet and Karin stay at the hotel until 13:00. Something active for the other three in the morning, then all together again.', fixed: ['ballenberg'], checks: [
-      { text: 'the day says what Riet does and has something for the others before 13:00', test: (v) => (!saidOn(v).includes('riet') ? 'not a word about Riet' : itemsOf(v).some((i) => (start(i) ?? 1440) < 12 * 60 + 30 && i.kind !== 'meal' && !/rest|hotel/i.test(i.title)) ? null : 'nothing for the others in the morning') }] },
+      // They are all together again at 13:00: what starts after 12:30 is no morning activity any more.
+      { text: 'the day says what Riet does and has something for the others that starts by 12:30', test: (v) => (!saidOn(v).includes('riet') ? 'not a word about Riet' : itemsOf(v).some((i) => (start(i) ?? 1440) <= 12 * 60 + 30 && i.kind !== 'meal' && !resting(i.title)) ? null : 'nothing for the others in the morning') }] },
     { ask: 'Can we also see the Matterhorn in Zermatt this afternoon?', fixed: ['ballenberg'], say: { text: "says that Zermatt doesn't fit", re: /zermatt|matterhorn/ }, checks: [] },
   ] },
   checks: [
@@ -255,7 +256,7 @@ const gen: Scenario = {
 // ---------- 11. Slovenia with five friends who don't want the same ----------
 const frd: Scenario = {
   id: 'frd', title: 'Slovenia with five friends', core: true, who: 'five friends, one afraid of heights, one coeliac', moves: 'one rental car',
-  tests: 'a zipline not everyone wants (split up), a fair share for each, a budget; then something for the two who skip it, and a thunderstorm',
+  tests: 'a zipline not everyone wants (split up), a fair share for each, a budget; then the zipline is booked, something for the two who skip it, and a thunderstorm',
   countries: ['SI'], travellers: ['Daan', 'Noor', 'Sem', 'Julia', 'Bas'], start_date: '2027-06-17', end_date: '2027-06-22', transport: 'car', utc: { SI: 2 },
   start: { name: 'Ljubljana Airport', lat: 46.2225, lng: 14.4638 }, end: { name: 'Ljubljana Airport', lat: 46.2225, lng: 14.4638 },
   prefs: { pace: 'medium', wake: '08:30', drive_normal_min: 120, drive_max_min: 210, long_days_per_week: 2, rest_every_days: 5, budget_pp: 300, currency: 'EUR', sleep: 'apartments',
@@ -279,7 +280,7 @@ const frd: Scenario = {
     { name: 'Ljubljana', lat: 46.0514, lng: 14.506, nights: 1, sleep: 'apartment in the old town', sleep_kind: 'apartment' },
   ],
   route: { minNights: [{ name: 'Bovec', lat: 46.34, lng: 13.55, nights: 2 }] },
-  rework: { day: 4, mode: 'drive', keep: { keys: ['zip', 'raft'], min: 2 }, start: [{ at: '09:30', min: 180, key: 'zip' }, { at: '15:00', min: 150, key: 'raft' }], steps: [
+  rework: { day: 4, mode: 'drive', keep: { keys: ['zip', 'raft'], min: 2 }, start: [{ at: '09:30', min: 180, key: 'zip', booked: true }, { at: '15:00', min: 150, key: 'raft' }], steps: [
     { ask: 'Noor and Julia skip the zipline: give them something nice nearby at that time, and lunch all together after it.', fixed: ['zip', 'raft'], checks: [
       { text: 'the day says what Noor and Julia do', test: (v) => (saidOn(v).includes('noor') && saidOn(v).includes('julia') ? null : 'not a word about Noor and Julia') },
       { text: 'lunch together after the zipline', test: (v) => (itemsOf(v).some((i) => (i.kind === 'meal' || /lunch/i.test(i.title)) && (start(i) ?? 0) >= 12 * 60 && (start(i) ?? 1440) <= 15 * 60) ? null : 'no lunch') }] },
@@ -383,4 +384,38 @@ const rom: Scenario = {
   ],
 };
 
-export const TYPE_TRIPS: Scenario[] = [bike, bak, isl, gen, frd, hut, win, sri, rom];
+// ---------- 15. Tokyo and Kyoto, with every name in Japanese ----------
+const kan: Scenario = {
+  id: 'kan', title: 'Tokyo and Kyoto, names in Japanese', who: 'two people, first time in Japan', moves: 'trains and on foot',
+  tests: 'places and towns saved under their Japanese names: 浅草寺 is not 清水寺, and 東京 is not 京都',
+  countries: ['JP'], travellers: ['Iris', 'Milan'], start_date: '2027-11-08', end_date: '2027-11-12', transport: 'public', utc: { JP: 9 },
+  start: { name: '羽田空港', lat: 35.5494, lng: 139.7798 }, end: { name: '関西国際空港', lat: 34.432, lng: 135.2304 },
+  prefs: { pace: 'medium', wake: '08:00', travel_max_min: 240, rest_every_days: 5, currency: 'JPY', notes: 'We land at Haneda at 09:00 on the first day; our flight home from Kansai leaves at 19:00 on the last. Write place names as we saved them.' },
+  places: [
+    P('senso', '浅草寺', 35.7148, 139.7967, 'viewpoint', ['Iris', 'Milan'], { verdict: 'must', expect: 'must', time: '1.5 h' }),
+    P('meiji', '明治神宮', 35.6764, 139.6993, 'viewpoint', ['Iris'], { verdict: 'nice', time: '1.5 h' }),
+    P('tower', '東京タワー', 35.6586, 139.7454, 'viewpoint', ['Milan'], { verdict: 'nice', time: '1.5 h' }),
+    P('kiyomizu', '清水寺', 34.9949, 135.785, 'viewpoint', ['Iris', 'Milan'], { verdict: 'must', expect: 'must', time: '2 h' }),
+    P('kinkaku', '金閣寺', 35.0394, 135.7292, 'viewpoint', ['Milan'], { verdict: 'nice', time: '1 h' }),
+    P('fushimi', '伏見稲荷大社', 34.9671, 135.7727, 'viewpoint', ['Iris'], { verdict: 'nice', time: '2 h' }),
+    P('nishiki', '錦市場', 35.005, 135.7648, 'food', ['Milan'], { verdict: 'nice', time: '1 h' }),
+  ],
+  gold: [
+    { name: '東京', lat: 35.6812, lng: 139.7671, nights: 2, sleep: 'hotel near the station', sleep_kind: 'hotel', arrive_by: 'train from the airport, ~40 min', mode: 'transit' },
+    { name: '京都', lat: 34.9858, lng: 135.7588, nights: 2, sleep: 'hotel near the station', sleep_kind: 'hotel', arrive_by: 'shinkansen, ~2 h 15', mode: 'transit' },
+  ],
+  route: { minNights: [{ name: '東京', lat: 35.6812, lng: 139.7671, nights: 1 }, { name: '京都', lat: 34.9858, lng: 135.7588, nights: 1 }] },
+  checks: [
+    { id: 'kan:same', text: 'Every name stands for its own place', weight: 3, test: (c) => {
+      const bad: string[] = [], named = (t: unknown) => c.sc.places.filter((p) => String(t ?? '').includes(p.name));
+      let all = 0;
+      c.days.forEach((v, i) => {
+        for (const it of itemsOf(v)) { const ps = named(it.title), p = c.placeOf(it); if (!ps.length || !p) continue; all++; if (!ps.includes(p)) bad.push(`“${it.title}” is ${p.name} (day ${i + 1})`); }
+        for (const l of legs(v)) for (const [name, pt] of [[l.from, l.from_pt], [l.to, l.to_pt]]) { const p = named(name)[0]; if (!p || !pt) continue; all++; if (km(p, pt) > 5) bad.push(`the way to or from ${p.name} is ${Math.round(km(p, pt))} km away from it (day ${i + 1})`); }
+      });
+      return { score: all ? 1 - bad.length / all : null, detail: bad.slice(0, 3).join('; ') };
+    } },
+  ],
+};
+
+export const TYPE_TRIPS: Scenario[] = [bike, bak, isl, gen, frd, hut, win, sri, rom, kan];

@@ -18,7 +18,7 @@ Some questions that help you choose:
 - **Should friends see the map from their own phone or computer?** That works with a Claude plan, where the map is a page on claude.ai that you
   can share. With the other options the map is on your computer, and on [your own phone](#the-map-on-your-phone).
 - **Don't want an AI company to see your reels?** Use a model on your own computer. (Place names are still [looked up online](#what-happens-with-your-data).)
-- **Not sure how well a model does?** [Try it](#trying-a-model) on ten sample reels first.
+- **Not sure how well a model does?** Try it on [sample reels](#trying-a-model), or [test it](#testing-it).
 
 "Your browser" means: run `npm start` and open the address it prints. The map works as long as that window stays open.
 
@@ -45,19 +45,34 @@ This opens a separate map with ten public sample reels. It asks which model you 
 makes of them. It has its own folder (`Clip2Trip-test` in your home folder) and no bot, so it can't touch your real map or message anyone.
 
 **A Claude plan can't be used here.** It only works in a map that you published on claude.ai, and this map runs in your browser. To see what Claude does,
-run `npm run setup`, or use an Anthropic API key.
+run `npm run setup`, or use an Anthropic API key. The test below does work with a Claude plan.
 
 | Command | What it does |
 |---|---|
 | `npm run try` | start it (Ctrl+C stops it) |
 | `npm run try provider` | choose another model, or enter a key again |
 | `npm run try reset` | remove the test pins and start the reels over |
-| `npm run try compare` | read all ten reels and print a table of what was found |
-| `npm run try compare <model>` | the same with another model of that provider |
-| `npm run try plan` | plan five sample trips and list what is wrong with the plans |
 
-`compare` asks 10 to 20 questions or a few more, `plan` about 100. With a paid key that costs money. The results are saved in `Clip2Trip-test/results`, on your
-computer only.
+### Testing it
+
+```
+npm run test-model
+```
+
+This tests the model that setup chose, on the two jobs the map has for it: reading reels and planning trips. It ends with what works, and what to change
+if something doesn't: for example a longer time limit, longer answers or fewer images. It tells a setup that needs a change apart from a model that makes
+mistakes.
+
+The quick test reads 3 sample reels and plans a weekend in Paris: about 10 to 25 questions. `npm run test-model full` reads all ten reels and plans five
+trips, about 80 to 185 questions. With a paid key that costs money. It says so first, and asks before it starts.
+
+It only reads which model your setup uses, and changes nothing there. If you have no setup yet, it tests the model you chose in `npm run try`
+(`npm run test-model try` always takes that one). The results are about your own setup, and stay on your computer in `Clip2Trip-test/results`.
+
+**With a Claude plan** the test asks through [Claude Code](https://claude.com/claude-code), which must be installed and signed in. That is close to the map on
+claude.ai, but not the same. It counts towards the limit of your plan, and stops when 95% of your week is used.
+
+`npm run test-model help` shows more words, for people who change Clip2Trip.
 
 ## Setting up each one
 

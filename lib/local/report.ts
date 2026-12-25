@@ -2,7 +2,7 @@
  * How well the model reads reels, measured against what people did with its pins afterwards (npm run reels report).
  * Each read reel keeps the map's trace (reels.read: prompt version, model, tier, the places it named). A pin the owner
  * moved, renamed or deleted afterwards is a correction, so the list of reels people corrected is also a free answer
- * key: `report --key` writes it as JSON (names and points as they are now), for `npm run try compare` and for tests.
+ * key: `report --key` writes it as JSON (names and points as they are now), to test a model with (bench/reels.ts) and for tests.
  */
 import type { Store } from './store.js';
 

@@ -92,8 +92,9 @@ A Claude plan doesn't go through here, because the page asks claude.ai directly.
 | [artifact/](../artifact) | the map as one file (`map.html`, built), the demo page and the build tools |
 | [artifact/src/](../artifact/src) | the map's source, see below |
 | [lib/local/](../lib/local) | the server: channels, downloads, database, backups, lookups |
-| [lib/llm/](../lib/llm) | the AI providers, and the tools to try a model |
+| [lib/llm/](../lib/llm) | the AI providers |
 | [lib/web/](../lib/web) | the web server of `npm start`, and phone access |
+| [bench/](../bench) | the test of an AI model (`npm run test-model`): sample trips, answers and scoring. The app itself never uses it |
 | [scripts/](../scripts) | one file per `npm run` command |
 | [test/](../test) | the tests; `test/e2e/` clicks through the app in a real browser |
 

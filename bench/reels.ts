@@ -1,5 +1,5 @@
 /**
- * Reads a set of reels with the configured model, the way the map's Process does, and reports what came out. The
+ * The reel test (npm run test-model): reads a set of reels with the configured model, the way the map's Process does, and reports what came out. The
  * prompt, the answer checks, the evidence rules and the OpenStreetMap match are the page's own code, from
  * artifact/src, so a change there changes the result here. One difference: the page draws the contact sheets on
  * a canvas, here ffmpeg does (same grids, same order, same frame number). Nothing is saved on the map.
@@ -8,26 +8,17 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadSrc } from '../../artifact/tools/load-src.mjs';
-import { runFfmpeg } from '../media.js';
-import { parseReelLink } from '../local/links.js';
-import { spread } from '../local/media.js';
-import type { Candidate } from '../local/geocode.js';
-import type { Provider, Tier } from './types.js';
-import { errText } from '../local/util.js';
-
-export interface SavedReel {
-  url: string;
-  tests: string;
-  caption: string | null;
-  transcript: string | null;
-  frames: string[];
-  via: string;
-  expect?: Expect;
-}
+import { loadSrc } from '../artifact/tools/load-src.mjs';
+import { runFfmpeg } from '../lib/media.js';
+import { parseReelLink } from '../lib/local/links.js';
+import { spread } from '../lib/local/media.js';
+import type { Candidate } from '../lib/local/geocode.js';
+import type { SavedReel } from '../lib/local/sample-reels.js';
+import type { Provider, Tier } from '../lib/llm/types.js';
+import { errText } from '../lib/local/util.js';
 
 /**
- * What a reel should give (scripts/try-reels.ts). places: names that must be found (a place counts when its name holds
+ * What a reel should give (bench/reel-keys.ts). places: names that must be found (a place counts when its name holds
  * every word of one of these, or the other way round); also: names that may be found as well; all: nothing else may
  * be pinned (else it counts as invented); atLeast: for places named only on screen; unplaced: the right answer is
  * "can't tell"; country: where every pin must be.
@@ -40,9 +31,11 @@ export interface Expect {
   atLeast?: number;
   unplaced?: boolean;
 }
+export interface KeyedReel extends SavedReel { expect?: Expect }
 
-const words = (s: string) => new Set(s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’]s\b/g, '').split(/[^a-z0-9]+/)
-  .filter((w) => w.length > 1 && !['the', 'and', 'of'].includes(w)).map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w)));
+// Letters of every script count: 浅草寺 is one word, and not 清水寺.
+const words = (s: string) => new Set(s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').toLowerCase().replace(/['’]s\b/g, '').split(/[^\p{L}\p{M}\p{N}]+/u)
+  .filter((w) => (w.length > 1 || /[^a-z0-9]/.test(w)) && !['the', 'and', 'of'].includes(w)).map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w)));
 const holds = (a: Set<string>, b: Set<string>) => [...b].every((w) => a.has(w));
 /** Whether a pinned name is the expected one. */
 export const sameAs = (pinned: string, expected: string) => {
@@ -60,7 +53,7 @@ export function score(e: Expect, pins: { name: string; country?: string | null; 
   return { found: found.length, missed: e.places.filter((x) => !found.includes(x)), invented: invented.map((p) => p.name), ok };
 }
 
-interface CompareRow {
+export interface CompareRow {
   url: string;
   tests: string;
   /** placed | unplaced | failed */
@@ -84,6 +77,13 @@ interface CompareRow {
 /** The files of artifact/src that read a reel. */
 const FILES = ['base/constants.js', 'base/geo-data.js', 'base/values.js', 'base/countries.js', 'base/rows.js', 'merge.js', 'reels/prompt.js', 'reels/contact-sheets.js',
   'reels/answer.js', 'geomatch.js', 'evidence.js', 'reels/locate.js', 'reels/read.js'];
+
+let reader: any = null;
+/** Whether the map can read this answer (parseAnswer in artifact/src/reels/read.js). */
+export function readable(text: string): boolean {
+  reader ??= loadSrc(FILES, { state: {}, aiName: () => 'The model', renderJob: () => {}, senderName: () => '', toolValue: (v: unknown) => v, framesToSheets: () => [], opInsertPins: () => {}, opSetStatus: () => {} });
+  try { return typeof reader.parseAnswer(text) === 'object'; } catch { return false; }
+}
 
 /** The page's framesToSheets with ffmpeg: tiles in reading order, each with its frame number in the corner. */
 export async function sheets(frames: { idx: number; b64: string }[], maxCount: number, grids: [number, number][]): Promise<Buffer[]> {
@@ -127,7 +127,7 @@ export async function sheets(frames: { idx: number; b64: string }[], maxCount: n
 
 /** Reads every reel once; stops early when the key or the quota makes the rest pointless. */
 export async function compare(
-  reels: SavedReel[],
+  reels: KeyedReel[],
   provider: Provider,
   o: { geocode: (q: string, cc: string) => Promise<Candidate[]>; onRow?: (r: CompareRow, i: number) => void },
 ): Promise<{ rows: CompareRow[]; stopped: string | null }> {

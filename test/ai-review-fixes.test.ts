@@ -5,7 +5,7 @@ import * as geo from '../artifact/src/geomatch.js';
 import * as ev from '../artifact/src/evidence.js';
 import * as day from '../artifact/src/daycheck.js';
 import { loadSrc } from '../artifact/tools/load-src.mjs';
-import { compare, compareTable, score, sameAs } from '../lib/llm/compare.js';
+import { compare, compareTable, score, sameAs } from '../bench/reels.js';
 import { saveChanges } from '../lib/local/map-api.js';
 import { readReport } from '../lib/local/report.js';
 import { ANSWER, BASICS, CLAUDE, IN_NZ } from './helpers/map-page.js';
@@ -81,10 +81,20 @@ test('a caption that promises five places gets one more question for the ones mi
   await assert.rejects(p.readReel(reel, { stats: {}, cancelled: false }, async (_t: string, extra = '') => { if (extra) throw { code: 'cancelled' }; return { places: [place('Wanaka')] }; }));
 });
 
+test('places the second question adds are kept when their names are in another script', async () => {
+  const p = reader(), read = async (first: string, more: string[]) => (await p.readReel({ id: 'r', caption: [first, ...more].map((n) => `📍 ${n}`).join('\n') }, { stats: {} },
+    async (_t: string, extra = '') => ({ places: (extra ? [first, ...more] : [first]).map((n) => place(n)) }))).places.map((x: any) => x.place_name);
+  assert.deepEqual(await read('浅草寺', ['清水寺', '金閣寺']), ['浅草寺', '清水寺', '金閣寺']);
+  assert.deepEqual(await read('浅草寺 Temple', ['清水寺 Temple']), ['浅草寺 Temple', '清水寺 Temple'], 'the Latin word they share does not make them one');
+  assert.equal(p.promisedPlaces({ caption: '📍 浅草寺 Temple 📍 清水寺 Temple 📍 浅草寺 Temple' }), 2);
+});
+
 test('the answer key: found, missed and invented per reel', () => {
   assert.ok(sameAs('Aoraki / Mount Cook National Park', 'Mount Cook'));
   assert.ok(sameAs("Giants Head Mountain", "Giant's Head"));
   assert.ok(!sameAs('Lake Wanaka', 'Queenstown'));
+  assert.ok(sameAs('浅草寺', '浅草寺') && sameAs('浅草寺 (Senso-ji)', '浅草寺'), 'a name in another script is itself');
+  assert.ok(!sameAs('浅草寺', '清水寺') && !sameAs('浅草寺 Temple', '清水寺 Temple'));
   const e = { country: 'NZ', places: ['Wanaka', 'Queenstown'], all: true };
   assert.deepEqual(score(e, [{ name: 'Wanaka' }, { name: 'Queenstown' }], 'placed'), { found: 2, missed: [], invented: [], ok: true });
   assert.deepEqual(score(e, [{ name: 'Wanaka' }, { name: 'Te Anau' }], 'placed'), { found: 1, missed: ['Queenstown'], invented: ['Te Anau'], ok: false });
@@ -109,7 +119,7 @@ test('a reading is kept with its reel, and the report counts what people correct
   assert.deepEqual(r.key.map((k) => k.places.map((p) => p.name)), [['Lake Hawea']]);
 });
 
-test('npm run try compare runs the page code, end to end (a fake model, no images)', async () => {
+test('the reel test runs the page code, end to end (a fake model, no images)', async () => {
   const answer = { places: [{ place_name: 'Milford Sound', search: 'Milford Sound', country: 'NZ', lat: -44.67, lng: 167.92, category: 'nature', precision: 'exact', source: 'tag', quote: 'Milford Sound' }] };
   const provider: any = {
     name: 'Fake', models: { quick: 'fake-small', default: 'fake-big' },

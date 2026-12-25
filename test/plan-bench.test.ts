@@ -1,41 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { benchReport, DAY_CHECKS, ctxOf, daysStage, newCalls, replaySample, hhmm, reworkStage, routeStage, scoreOf, setupTrip, startDay, sunTimes, toMin, wishStage, type Sample } from '../lib/llm/plan-bench.js';
-import { TRIPS } from '../scripts/try-trips.js';
-import { TYPE_TRIPS } from '../scripts/try-trips-types.js';
+import { benchReport, bookedLost, DAY_CHECKS, ctxOf, daysStage, newCalls, replaySample, hhmm, reworkStage, routeStage, scoreOf, setupTrip, startDay, sunTimes, toMin, wishStage, type Sample } from '../bench/plan.js';
+import { TRIPS } from '../bench/trips.js';
+import { resting } from '../bench/trips-kit.js';
+import { TYPE_TRIPS } from '../bench/trips-types.js';
+import { idOf, leg, marais, parisModel } from './helpers/paris-model.js';
 
-// The planning benchmark (npm run try plan) with a scripted model: a good plan must score well and each kind of
+// The planning test (npm run test-model) with a scripted model: a good plan must score well and each kind of
 // broken plan must be caught by the check that is about it. No network: no OSM lookups, no routing.
 const trip = (id: string) => TRIPS.find((t) => t.id === id)!;
-const line = (prompt: string, head: string) => { const l = prompt.split('\n').find((x) => x.startsWith(head)); return l ? JSON.parse(l.slice(head.length)) : null; };
-const idOf = (prompt: string, name: string) => {
-  const all = [...(line(prompt, 'Saved places nearby: ') || []), ...(line(prompt, 'Saved places along the drive, in driving order: ') || [])];
-  const p = all.find((x: any) => x.name === name);
-  if (!p) throw new Error(`${name} not offered`);
-  return p.id;
-};
-const dayNo = (prompt: string) => Number(/You plan day (\d+)/.exec(prompt)![1]);
 const opts = (sample: Sample) => ({ sample, backend: null, calls: newCalls() });
-const marais = { lat: 48.859, lng: 2.36 }, gare = { lat: 48.8809, lng: 2.3553 };
-const leg = (from: string, to: string, a: any, b: any, minutes = 20, mode = 'transit') => ({ from, to, mode, minutes, from_pt: a, to_pt: b });
-
-// A good Paris weekend, as a model would answer each question.
-function parisDay(prompt: string, bad = false) {
-  const n = dayNo(prompt), item = (t: string, minutes: number, title: string, name: string | null, more: any = {}) =>
-    ({ start_time: t, minutes, title, kind: 'activity', place_id: name ? idOf(prompt, name) : null, ...more });
-  if (n === 1) return { items: [item(bad ? '09:00' : '11:15', 60, 'Sacré-Cœur', 'Sacré-Cœur'), item('13:00', 60, 'Lunch at Marché des Enfants Rouges', 'Marché des Enfants Rouges', { kind: 'meal' }),
-    item('15:00', 180, 'Louvre', 'Louvre', { book_ahead: true, book_note: 'timed tickets' })],
-    travel: [leg('Gare du Nord', 'Sacré-Cœur', gare, { lat: 48.8867, lng: 2.3431 }, 20), leg('Louvre', 'Le Marais', { lat: 48.8606, lng: 2.3376 }, marais)], tips: 'Book the Louvre slot.' };
-  if (n === 2) return { items: [item('09:30', 150, "Musée d'Orsay", "Musée d'Orsay", { book_ahead: true }), item('12:30', 45, bad ? "Falafel at L'As du Fallafel" : 'Lunch in Saint-Germain', bad ? "L'As du Fallafel" : null, { kind: 'meal', place_name: 'Saint-Germain', lat: 48.854, lng: 2.334 }),
-    item('14:00', 60, 'Sainte-Chapelle', 'Sainte-Chapelle', { book_ahead: true }), item('16:00', 90, 'Catacombs', 'Catacombs of Paris', { book_ahead: true }),
-    item('18:30', 120, 'Eiffel Tower at sunset', 'Eiffel Tower', { book_ahead: true }), ...(bad ? [item('19:00', 60, 'Sacré-Cœur again', 'Sacré-Cœur')] : [])],
-    travel: [leg('Le Marais', "Musée d'Orsay", marais, { lat: 48.86, lng: 2.3266 }), leg('Eiffel Tower', 'Le Marais', { lat: 48.8584, lng: 2.2945 }, marais, 30)], tips: null };
-  return { items: [item('10:00', 90, "Falafel and a walk in the Marais", "L'As du Fallafel", { kind: 'activity' }), item('12:30', 60, 'Lunch', null, { kind: 'meal', place_name: 'Le Marais', lat: 48.859, lng: 2.36 }),
-    item('14:00', 120, 'Walk along the Seine', null, { place_name: 'Île de la Cité', lat: 48.8546, lng: 2.3477 })],
-    travel: [leg('Le Marais', 'Gare du Nord', marais, gare, 25)], tips: 'Be at Gare du Nord by 17:30.' };
-}
-const parisModel = (bad = false): Sample => async (prompt) => ({ text: JSON.stringify(prompt.startsWith('You outline') ? { days: [{ day_no: 1, places: [], theme: 'Montmartre' }] } : parisDay(prompt, bad)) });
-
 test('plan bench: sunrise and sunset come out right (Paris in October, Auckland in November)', () => {
   const paris = sunTimes(48.8566, 2.3522, '2027-10-08', 2)!;
   assert.ok(Math.abs(paris.rise - (7 * 60 + 58)) <= 6 && Math.abs(paris.set - (19 * 60 + 20)) <= 6, JSON.stringify(paris));
@@ -212,6 +186,9 @@ const CASES: { check: string; trip: string; good: Record<number, Day>; bad: Reco
   { check: 'sri:train', trip: 'sri', good: { 5: { ...calm, legs: [['train', 'Kandy', 'Ella', timed]] } }, bad: { 5: { ...calm, legs: [['bus', 'Kandy', 'Ella', timed]] } }, says: /no train/ },
   { check: 'sri:food', trip: 'sri', fill: { items: [['17:00', 120, 'Cooking class with a family']] }, good: {}, bad: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i + 1, calm])), says: /on 1 of 11/ },
   { check: 'rom:land', trip: 'rom', good: { 1: { items: [['13:00', 60, 'Lunch', meal]] } }, bad: { 1: { items: [['09:30', 120, 'colosseum']] } }, says: /Colosseum 09:30/ },
+  { check: 'kan:same', trip: 'kan', good: { 2: { items: [['10:00', 90, 'senso']] } }, bad: { 2: { items: [['10:00', 90, 'kiyomizu', { title: '浅草寺' }]] } }, says: /浅草寺” is 清水寺/ },
+  { check: 'kan:same', trip: 'kan', good: { 4: { items: [['10:00', 90, 'kiyomizu']], legs: [['walk', '京都', '清水寺', { from_pt: { lat: 34.9858, lng: 135.7588 }, to_pt: { lat: 34.9949, lng: 135.785 } }]] } },
+    bad: { 4: { items: [['10:00', 90, 'kiyomizu']], legs: [['walk', '京都', '清水寺', { to_pt: { lat: 35.7148, lng: 139.7967 } }]] } }, says: /to or from 清水寺 is \d+ km away/ },
   { check: 'rom:easter', trip: 'rom', good: { 3: { ...calm, tips: 'Easter Sunday: many shops are closed.' } }, bad: { 3: calm } },
 ];
 
@@ -314,4 +291,46 @@ test('plan bench: the long rides a trip asks for (night train, hill train, ferry
   assert.deepEqual(wrong, []);
   const buses = await planned('bak', { 4: { items: [['09:00', 60, 'trangan']], legs: [['bus', 'A', 'B', { minutes: 200 }], ['bus', 'B', 'C', { minutes: 200 }]] } });
   assert.ok(buses('doable').score! < 1, 'but a day of buses over their maximum is not');
+});
+
+test('plan bench: "Riet is tired": what the others do counts, also when it says who rests; resting itself does not', () => {
+  const check = trip('gen').rework!.steps[0]!.checks[0]!;
+  const day = (...items: [string, string][]) => check.test({ items: [...items.map(([start_time, title]) => ({ start_time, title, kind: 'activity', minutes: 90 })), { start_time: '14:30', title: 'Ballenberg, with Riet', kind: 'activity', minutes: 150 }], travel: [] }, null as any);
+  assert.equal(day(['10:00', 'Trümmelbach Falls (Paul, Fleur, Tijn; Riet and Karin rest at the hotel)']), null);
+  assert.equal(day(['10:00', 'Forest rope park near the hotel']), null, '"forest" is not "rest"');
+  assert.equal(day(['09:00', 'Riet and Karin rest at the hotel'], ['12:30', 'Paul, Fleur and Tijn: a short bike ride']), null, '12:30 is the latest');
+  assert.equal(day(['09:30', 'Paul, Fleur and Tijn cycle along the lake while Riet and Karin rest at the hotel']), null);
+  assert.match(day(['09:00', 'Riet and Karin rest at the hotel'])!, /nothing for the others/);
+  assert.match(day(['09:00', 'Slow morning at the hotel (everyone)'])!, /nothing for the others/);
+  assert.match(day(['12:45', 'Harder Kulm'])!, /nothing for the others/, 'they are together again at 13:00');
+  for (const t of ['Rest at the hotel', 'Riet and Karin stay at the hotel', 'Hotel time for Riet', 'Nap']) assert.ok(resting(t), t);
+  for (const t of ['Restaurant by the lake', 'Interlaken forest walk', 'Harder Kulm']) assert.ok(!resting(t), t);
+});
+
+test('plan bench: what is booked must stay, at its time, whatever the wish', async () => {
+  const day = (...items: object[]) => ({ items }), zip = { title: 'Zipline', pin_id: 'z', start_time: '09:30', booked: true }, raft = { title: 'Rafting', pin_id: 'r', start_time: '15:00' };
+  assert.equal(bookedLost(day(zip, raft), day(zip, { ...raft, start_time: '13:00' })), '', 'the rest may move');
+  assert.match(bookedLost(day(zip, raft), day(raft)), /Zipline is gone/);
+  assert.match(bookedLost(day(zip), day({ ...zip, start_time: '14:00' })), /moved from 09:30 to 14:00/);
+  assert.match(bookedLost(day(zip), day({ ...zip, booked: undefined })), /no longer marked/);
+  // The whole way: a model that drops the booked zipline on every wish. The map puts it back, so the check passes.
+  const frd = trip('frd');
+  const r = await reworkStage(frd, opts(async (prompt) => {
+    assert.match(prompt, /"booked":true/, 'the model is told');
+    return { text: JSON.stringify({ items: [{ start_time: '10:00', minutes: 90, title: 'Kozjak Waterfall for Noor and Julia', place_id: idOf(prompt, 'Kozjak Waterfall') }, { start_time: '13:00', minutes: 60, title: 'Lunch together', kind: 'meal' }], travel: [] }) };
+  }));
+  assert.equal(r.error, undefined);
+  assert.deepEqual(r.results.filter((x) => x.id.endsWith(':booked')).map((x) => [x.id, x.score]), [['w1:booked', 1], ['w2:booked', 1]]);
+});
+
+test('plan bench: 東京 and 京都 are looked up apart', async () => {
+  const kan = trip('kan'), at: Record<string, [number, number]> = { 東京: [35.6812, 139.7671], 京都: [34.9858, 135.7588] };
+  const backend = { geocode: async (q: string) => (at[q] ? [{ name: q, names: [q], display: q, lat: at[q][0], lng: at[q][1], type: 'place/city', cc: 'jp' }] : []), travelTime: async () => ({ legs: [] }) };
+  const run = (names: [string, string]) => routeStage(kan, { sample: async () => ({ text: JSON.stringify({ summary: 's', options: [{ label: 'Main', tradeoff: 't', end_leg: { minutes: 80, mode: 'transit' },
+    stops: names.map((n, i) => ({ place_name: n, lat: kan.gold[i]!.lat, lng: kan.gold[i]!.lng, nights: 2, leg_minutes: 135, leg_mode: 'transit', arrive_by: 'train' })) }] }) }), backend, calls: newCalls() });
+  const good = await run(['東京', '京都']);
+  assert.ok(good.score! >= 0.97, JSON.stringify(good.results.filter((x) => x.score! < 1)));
+  // Both at one spot, as when the two names were taken for the same: caught.
+  const bad = await run(['東京', '東京']);
+  assert.ok(bad.results.find((x) => x.id === 'stay:京都')!.score! < 1, JSON.stringify(bad.results));
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { setupTrip, type Backend, type Sample } from '../lib/llm/plan-bench.js';
-import { TRIPS } from '../scripts/try-trips.js';
+import { setupTrip, type Backend, type Sample } from '../bench/plan.js';
+import { TRIPS } from '../bench/trips.js';
 
 // The planner issues the benchmark of 2026-12-21 found: unreadable answers, a must that got lost, odd walking routes.
 const trip = (id: string) => TRIPS.find((t) => t.id === id)!;

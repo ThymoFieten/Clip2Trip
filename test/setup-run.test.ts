@@ -41,15 +41,16 @@ function setup(name: string, answers: string[], args: string[] = [], env: Record
 }
 
 test('setup: Instagram not ready does not hold up Telegram, the name and the map', { timeout: 60_000 }, async () => {
-  const r = await setup('both', ['2', 'gemini-key', '', '3', '', TOKEN, 'Robin', '@Robin.ig', '', 's', 'n']);
+  const r = await setup('both', ['2', 'gemini-key', '', '', '3', '', TOKEN, 'Robin', '@Robin.ig', '', 's', 'n']);
   assert.match(r.out, /2\/5 {2}AI model[\s\S]*3\/5 {2}The bot[\s\S]*TODO {2}not logged in as the bot yet[\s\S]*Telegram bot @trip_test_bot[\s\S]*added Robin \(@robin\.ig\)[\s\S]*5\/5 {2}The map/);
+  assert.match(r.out, /With a paid key that costs money[\s\S]*Test it now\? \[y\/N\] \n[\s\S]*Later: npm run test-model/, 'Enter is no');
   assert.match(r.out, /Not finished: see the TODO/);
   assert.match(r.env, /CLIP2TRIP_CHANNELS=.*instagram,telegram/);
   assert.match(r.out, /Allow access to messages[\s\S]*Everyone[\s\S]*Not "Unified login"/);
 });
 
 test('setup: Claude without its desktop app is said before the bot; "other" chooses again', { timeout: 60_000 }, async () => {
-  const r = await setup('claude', ['1', 'other', '2', 'gemini-key', '', '', '', '']);
+  const r = await setup('claude', ['1', 'other', '2', 'gemini-key', '', '', '', '', '']);
   assert.match(r.out, /paid Claude plan[\s\S]*Careful: the Claude desktop app is not on this computer[\s\S]*3\/5/);
   assert.match(r.env, /LLM_PROVIDER=.*gemini/);
   assert.match(r.out, /Type 1, 2 or 3\.[\s\S]*TODO {2}no choice made/);
