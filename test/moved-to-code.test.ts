@@ -124,3 +124,21 @@ test('fewer places than 📍 lines is only asked again when a line is left over'
   assert.equal(await asks('📍 Nara Park, go early\n📍 Nara', [place('Nara Park', 'Nara')]), 1);
   assert.equal(await asks('3 temples in Kyoto\n📍 Fushimi Inari Taisha', [place('Fushimi Inari Taisha', 'Kyoto')]), 2, 'the number still counts');
 });
+
+test('build days: closing days are named once, in the outline, and the map holds every day to them', async () => {
+  const days = new Map<number, string>();
+  const r: any = await open('jp', async (prompt) => {
+    const plan = r.page.curPlan(), ref = r.page.placeRefs(plan), id = (name: string) => ref.short(ref.places.find((x: any) => x.p.place_name === name));
+    // The outline contradicts itself: the museum on a Tuesday (day 2), when it is closed.
+    if (prompt.startsWith('You outline')) return { text: JSON.stringify({ days: [{ day_no: 2, places: [id('Ghibli Museum')] }], closed: [{ id: id('Ghibli Museum'), weekdays: ['Tuesday'] }, { id: id('Shibuya Sky'), weekdays: ['tue', 'Wednesdays'] }, { id: 'nonsense', weekdays: 'x' }], unfit: [] }) };
+    const n = Number(/You plan day (\d+)/.exec(prompt)![1]); if (!days.has(n)) days.set(n, prompt);
+    return { text: JSON.stringify({ items: [{ start_time: '11:00', minutes: 60, title: 'Coffee', kind: 'meal' }] }) };
+  });
+  await r.page.buildDays();
+  const offered = (n: number) => lineOf(days.get(n)!, 'Saved places nearby: ').map((p: any) => p.name);
+  assert.equal(lineOf(days.get(2)!, 'Day: ').weekday, 'Tuesday');
+  assert.ok(!offered(2).includes('Ghibli Museum') && !offered(2).includes('Shibuya Sky'), 'shut that day, so not offered');
+  assert.ok(!offered(3).includes('Shibuya Sky') && offered(1).includes('Shibuya Sky'), 'left out by the outline, but open: offered');
+  const given = (n: number) => /"places":(\[.*?\]),"other_days"/.exec(days.get(n)!)![1]!;
+  assert.ok(!given(2).includes('Ghibli Museum') && [1, 3].some((n) => given(n).includes('Ghibli Museum')), 'a must goes to a day it is open');
+});
