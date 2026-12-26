@@ -17,7 +17,7 @@ import { toMin, fmtMin, checkDay, dayFaults, easeTimes } from "../daycheck.js";
 import { dayPrefs, stopById, planDays, shownVariant } from "./day.js";
 import {
   placeRefs, compactVariant, MAX_DRAFT_ITEMS, MAX_DRAFT_LEGS, stopForDay, startOfDay, dayDate, dayBrief, nearbyPlaces,
-  placesAlong, DRAFT_TIER, daySegments, offRoute,
+  placesAlong, notForDay, DRAFT_TIER, daySegments, offRoute,
 } from "./day-brief.js";
 import { samePt, NULLISH, hasPt } from "./route-draft.js";
 import { PLAN_STOP, noteClaudeError, daySnap, dayChanges } from "./undo-by-hand.js";
@@ -60,15 +60,15 @@ function keepBooked(plan, from, v) {
 function draftPrompt(n, o) {
   const L = [`You plan day ${n} of a trip for travellers who saved places from Instagram reels. One person plans; you propose, they decide.`,
     "The day's frame and the saved places nearby are below.",
-    "Estimate every leg yourself and set est: true; give each leg from_pt and to_pt" + (o.routed ? " (the map then times road legs with a routing service)." : ".") +
+    "Estimate every leg's minutes yourself" + (o.routed ? " (the map then times road legs with a routing service)." : ".") +
     " For self-drive, add time for campervans, mountain or unpaved roads and a break every ~2 h."];
   L.push("Rules:",
     "- Timed items (start_time HH:MM, minutes) that fit the pace: activity_hours of activities, not counting travel and meals. Start no earlier than wake unless the day only works early (say why in tips). Leave margin around scheduled departures.",
     "- Travel: keep self-drive under drive_normal_min, never over drive_max_min; all travel under travel_max_min, except on a travel day: when the day's big move (route_leg) is a long flight, night train, bus or ferry, set travel_day true, plan little else around it, and travel_max_min doesn't apply.",
     "- rhythm: averages over the trip, not rules. About every easy_day_about_every_days days an easy day (little travel, 2 h of activities at most; see days_since_easy_day); long days and early starts about as often as given. When the route needs two long days close together, allow it and keep the days around them lighter; say so in tips.",
-    "- Saved places: include the 'must' places near the route that fit; never 'skip' ones; a must that the notes rule out for someone in the group (stairs with a wheelchair) stays off, unless they are happy to split up: name it in tips; don't repeat places_used_on_other_days. Give a saved place's id as place_id.",
-    "- Places nobody saved (a café, a lookout, a station, the campsite) have place_id null, a place_name and lat/lng. Keep them few.",
-    "- travel: legs from where the day starts, between the places, to where they sleep, each with from_pt and to_pt points. Scheduled transport (train, bus, ferry, flight) also gets depart / arrive (HH:MM), line, cost per person + currency, and book_ahead + book_note when seats must be booked.",
+    "- Saved places: include the 'must' places near the route that fit; a must that the notes rule out for someone in the group (stairs with a wheelchair) stays off, unless they are happy to split up: name it in tips; don't repeat places_used_on_other_days. Give a saved place's id as place_id; the map fills in its name and point.",
+    "- Places nobody saved (a café, a lookout, a station, the campsite) have no place_id, but a place_name and lat/lng. Keep them few.",
+    "- travel: legs from where the day starts, between the places, to where they sleep. from and to are the exact title or place_name of an item, or the name of where the day starts or they sleep: the map knows those points. Only another spot (a station, a car park, a pier) needs its own from_pt or to_pt. Scheduled transport (train, bus, ferry, flight) also gets depart / arrive (HH:MM), line, cost per person + currency, and book_ahead + book_note when seats must be booked.",
     "- Meals only where they matter (a booked dinner, a known café stop): kind meal. Extras for if there is time: optional true.",
     "- Paid things: cost per person + currency; book_ahead + book_note when it sells out, and for the shuttle, permit or hut a hike needs.",
     ...(o.inline && o.inline.brief.budget_left_pp != null ? ["- Budget: budget_left_pp is what the other days leave, per person, for budget_left_days days with this one. Keep this day to its share; only what the trip needs (a night train, a must) may cost more. When it is tight, take the bus instead of a taxi, and simple food."] : []),
@@ -88,9 +88,10 @@ function draftPrompt(n, o) {
   if (asks.length) L.push("Wishes come before the musts and before what was planned: drop or replace every stop that goes against one, also a must, also when it could be kept short (rain or \"indoor\": parks, open-air shrines, gardens, viewpoints and walks are outdoors). Name a dropped must in tips, so it can go on another day.");
   if (asks.length) L.push(o.previous ? "Change it as asked now: " + asks[asks.length - 1] : "The planner's wishes for this day" + (asks.length > 1 ? " (the newest last)" : "") + ": " + asks.join(" / "));
   if (o.fix && o.fix.length) L.push("Your previous proposal has problems the map found. Fix them and keep the rest: " + o.fix.map((f) => clip(f, 200)).join(" / "));
-  L.push("Reply with ONLY one JSON object, no other text:",
-    '{"summary":"one line","items":[{"start_time":"HH:MM","minutes":0,"title":"","kind":"activity|meal|other","place_id":"id or null","place_name":"","lat":0,"lng":0,"optional":false,"cost":null,"currency":null,"book_ahead":false,"book_note":null}],' +
-    '"travel_day":false,"travel":[{"from":"","to":"","mode":"drive|campervan|walk|bike|bus|train|ferry|flight|taxi","minutes":0,"km":null,"depart":null,"arrive":null,"line":null,"cost":null,"currency":null,"book_ahead":false,"book_note":null,"est":true,"from_pt":{"lat":0,"lng":0},"to_pt":{"lat":0,"lng":0}}],"tips":""}');
+  // Answers cost the most time and tokens: what the map fills in itself, or reads the same when it is missing, isn't asked for.
+  L.push("Reply with ONLY one JSON object on one line, no other text. This shows every field there is; leave out each one that doesn't apply (never write null, false or \"\"):",
+    `{${o.quiet ? "" : '"summary":"one line",'}"items":[{"start_time":"HH:MM","minutes":0,"title":"","kind":"activity|meal|other","place_id":"id of a saved place"},{"start_time":"HH:MM","minutes":0,"title":"","kind":"meal","place_name":"","lat":0,"lng":0,"optional":true,"cost":0,"currency":"","book_ahead":true,"book_note":""}],` +
+    `"travel_day":true,"travel":[{"from":"","to":"","mode":"drive|campervan|walk|bike|bus|train|ferry|flight|taxi","minutes":0${o.routed ? "" : ',"km":0'}},{"from":"","to":"","mode":"train","minutes":0,"depart":"HH:MM","arrive":"HH:MM","line":"","cost":0,"currency":"","book_ahead":true,"book_note":"","from_pt":{"lat":0,"lng":0},"to_pt":{"lat":0,"lng":0}}],"tips":""}`);
   return L.join("\n");
 }
 // The answer as a day variant, checked: titles, HH:MM times, known places (by short id),
@@ -135,12 +136,13 @@ function checkProposal(plan, n, raw, routed, base) {
       est: routed ? l.est !== false : true, from_pt: pt(l.from_pt), to_pt: pt(l.to_pt) });
   }
   const tonight = stopForDay(plan, n);
-  // Legs without points (Claude left them out) get the points of the places they name, so they can be timed.
+  // The model gives a point only for a spot the map doesn't know; the other legs get the points of the places they name.
   const known = [...sorted.filter((i) => Number.isFinite(i.lat) && Number.isFinite(i.lng)).flatMap((i) => [[i.title, i], [i.place_name, i]]),
     [((startOfDay(plan, n) || {}).place_name || (startOfDay(plan, n) || {}).name), startOfDay(plan, n)], [tonight && tonight.place_name, tonight],
     ...plan.stops.map((s) => [s.place_name, s]), [plan.trip.start_place && plan.trip.start_place.name, plan.trip.start_place], [plan.trip.end_place && plan.trip.end_place.name, plan.trip.end_place],
     ...ref.places.map((x) => [x.p.place_name, x.p])].filter(([name, p]) => name && hasPt(p));
-  const ptOf = (name) => { const k = name && known.find(([nm]) => samePlaceName(nm, name)); return k ? { lat: k[1].lat, lng: k[1].lng } : null; };
+  // The whole name first: "Hahei" is the town they sleep in, not "Lunch in Hahei".
+  const ptOf = (name) => { const k = name && (known.find(([nm]) => placeKey(nm) !== "" && placeKey(nm) === placeKey(name)) || known.find(([nm]) => samePlaceName(nm, name))); return k ? { lat: k[1].lat, lng: k[1].lng } : null; };
   for (const l of travel) { if (!l.from_pt) l.from_pt = ptOf(l.from); if (!l.to_pt) l.to_pt = ptOf(l.to); }
   const variant = { id: uuid4(), day_no: n, date: dayDate(plan, n), branch: base ? base.branch : null, branch_label: base ? base.branch_label : null,
     stop_id: (base && base.stop_id) || (tonight ? tonight.id : null), ...(raw.travel_day === true ? { travel_day: true } : {}), tips: txt(raw.tips, 300), travel, items: sorted, rev: 0 };
@@ -151,12 +153,16 @@ function checkProposal(plan, n, raw, routed, base) {
 // One draft with the model. Everything the day needs goes into the prompt (one question, no tool rounds: each round
 // would re-read it all). Then the page does what the model can't: it looks up the spots of places nobody saved, times
 // the road legs at the computer, checks the day, and sends what can't work back once to be fixed. o.outline: this day's
-// part of the whole-trip outline (buildDays).
+// part of the whole-trip outline (buildDays); o.taken: the places (ids) it keeps for other days or for none; o.quiet: nobody
+// reads the summary.
 export async function runDraft(plan, n, o) {
   const t0 = Date.now(), ref = placeRefs(plan), routed = state.mode === "sql" && !!state.mcp;
   const brief = dayBrief(plan, n), seen = new Set(), places = [];
-  for (const at of [brief.starts_at, brief.sleeps_at]) if (at && at.lat != null) for (const p of nearbyPlaces(plan, at.lat, at.lng, 50, 30)) if (!seen.has(p.id)) { seen.add(p.id); places.push(p); }
-  const inline = { brief, places, along: placesAlong(plan, n, o.current) };
+  // Without a wish, a place that can't go on this day isn't offered, instead of asking the model to leave it alone. With a
+  // wish ("the museum on this day after all") it sees them all.
+  const closed = (o.asks || []).some(Boolean) ? new Set() : notForDay(plan, n, o.current || o.previous, o.taken);
+  for (const at of [brief.starts_at, brief.sleeps_at]) if (at && at.lat != null) for (const p of nearbyPlaces(plan, at.lat, at.lng, 50, 30, closed)) if (!seen.has(p.id)) { seen.add(p.id); places.push(p); }
+  const inline = { brief, places, along: placesAlong(plan, n, o.current, 20, 30, closed) };
   let calls = 0, fixed = false;
   const ask = async (extra) => {
     const { res, raw, calls: asked } = await askJson(draftPrompt(n, { ...o, ...extra, routed, inline, ref }), { modelTier: DRAFT_TIER, signal: o.signal, onText: ({ text }) => o.onText && o.onText(text) });

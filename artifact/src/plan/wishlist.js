@@ -56,7 +56,7 @@ export function setPick(plan, placeId, verdict) {
   if (v === x.verdict) delete w.picks[placeId]; else w.picks[placeId] = v;
 }
 // What Claude sees: the trip frame, the area's places (short ids), the other areas in a line each.
-function wishBrief(plan, area) {
+function wishBrief(plan, area, places = area.places) {
   const t = plan.trip, pr = t.prefs || {}, ref = placeRefs(plan), w = wishEdit(plan);
   const people = new Set(tripPlaces(plan).flatMap((x) => x.savedBy));
   return {
@@ -64,7 +64,7 @@ function wishBrief(plan, area) {
       travellers: people.size || null, notes: pr.notes || null, pace: pr.pace || "medium", skip_categories: pr.skip_categories || [], start_place: t.start_place ? t.start_place.name : null, end_place: t.end_place ? t.end_place.name : null,
       route: plan.stops.map((s) => s.place_name) },
     area: { name: area.name, lat: +area.lat.toFixed(3), lng: +area.lng.toFixed(3) },
-    places: area.places.slice(0, MAX_WISH_PLACES).map((x) => ({ id: ref.short(x), name: x.p.place_name, category: x.p.category, ...(x.p.region ? { region: x.p.region } : {}),
+    places: places.slice(0, MAX_WISH_PLACES).map((x) => ({ id: ref.short(x), name: x.p.place_name, category: x.p.category, ...(x.p.region ? { region: x.p.region } : {}),
       km_from_centre: Math.round(distanceKm(area, x.p)), time_needed: x.p.time_needed || null, saved_by: x.savedBy.map((u) => (userById(u) || {}).name || "someone"),
       ...(x.p.geo_source === "claude" ? { approx: true } : {}), note: x.p.blurb ? clip(x.p.blurb, 160) : null, verdict: pickOf(w, x) || null })),
     other_areas: placeAreas(plan).filter((a) => a.key !== area.key).slice(0, 30).map((a) => `${a.name} (${a.places.length}, ${Math.round(distanceKm(area, a))} km)`),
@@ -72,19 +72,19 @@ function wishBrief(plan, area) {
 }
 const wishSchema = () => ({ name: "verdicts", schema: jsonObj({ summary: TXT, places: listOf({ id: TXT, verdict: { type: "string", enum: VERDICTS }, why: TXT }) }) });
 function wishPrompt(brief, asks) {
+  const a = (asks || []).filter(Boolean); // with a wish the places of a category they skip are in the list too (skipByCategory)
   const L = ["You help travellers sort the places they saved from Instagram reels into a wishlist, one area at a time. One person plans; you propose, they decide.",
     "The trip and this area's places: " + JSON.stringify(brief),
     "Give every place of this area a verdict and one short reason (under 15 words):",
     "- must: saved by 2 or more people, or clearly a highlight of the trip. Tickets to book, a closed weekday or a trip across town don't make it less.",
     "- nice: worth it if the route passes.",
-    "- skip: its category is in skip_categories, out of season or closed on the trip dates, a duplicate of another place here, far off any sensible route, or hard to reach with the trip's transport (say so: e.g. no bus to the trailhead, a tour or taxi would do).",
+    "- skip: " + (a.length ? "its category is in skip_categories, " : "") + "out of season or closed on the trip dates, a duplicate of another place here, far off any sensible route, or hard to reach with the trip's transport (say so: e.g. no bus to the trailhead, a tour or taxi would do).",
     "- approx: true means the location is only a guess; say \"check where\" in the reason.",
     "- A verdict the planner already gave is a hint, not a rule: keep it unless there is a clear reason.",
     "- notes are the travellers' own words (interests, who travels): weigh them.",
     "Say \"check\" for anything that may be out of date (seasons, opening, prices)."];
-  const a = (asks || []).filter(Boolean);
   if (a.length) L.push("The planner asks: " + a.join(" / "));
-  L.push('Reply with ONLY one JSON object: {"summary": "one line about the area", "places": [{"id": "...", "verdict": "must", "why": "..."}]}.');
+  L.push('Reply with ONLY one JSON object: {"summary":"one line about the area","places":[{"id":"...","verdict":"must","why":"..."}]}, on one line.');
   return L.join("\n");
 }
 // Claude's answer → {verdicts: {placeId: {verdict, why}}, problems, summary}. Unknown ids and verdicts are dropped.
@@ -106,11 +106,21 @@ function checkVerdicts(plan, area, raw, asked = false) {
   if (missed) problems.push(`${missed} place${missed === 1 ? "" : "s"} got no verdict from ${aiName()}.`);
   return { verdicts: out, problems, summary: raw.summary ? clip(String(raw.summary), 240) : null };
 }
+// A category they skip needs no model: those places are skip, unless somebody marked one must or nice, or there is a wish for
+// the area (it may be about them).
+function skipByCategory(plan, area, asked) {
+  const w = wishEdit(plan), skips = (plan.trip.prefs || {}).skip_categories || [], out = {};
+  if (!asked) for (const x of area.places) if (skips.includes(x.p.category) && !["must", "nice"].includes(pickOf(w, x))) out[x.id] = { verdict: "skip", why: "A category you skip" };
+  return out;
+}
 async function runVerdicts(plan, area, o) {
-  const t0 = Date.now(), prompt = wishPrompt(wishBrief(plan, area), o.asks);
+  const t0 = Date.now(), asked = (o.asks || []).some(Boolean), own = skipByCategory(plan, area, asked), left = area.places.filter((x) => !own[x.id]);
+  if (!left.length) return { verdicts: own, problems: [], summary: null, seconds: 0, tier: null };
+  const prompt = wishPrompt(wishBrief(plan, area, left), o.asks);
   const opts = withSchema({ modelTier: WISH_TIER, signal: o.signal, onText: ({ text }) => o.onText && o.onText(text) }, wishSchema);
   const { res, raw } = await askJson(prompt, opts);
-  return { ...checkVerdicts(plan, area, raw, (o.asks || []).some(Boolean)), seconds: Math.round((Date.now() - t0) / 1000), tier: res.modelTierApplied || WISH_TIER };
+  const r = checkVerdicts(plan, { ...area, places: left }, raw, asked);
+  return { ...r, verdicts: { ...own, ...r.verdicts }, seconds: Math.round((Date.now() - t0) / 1000), tier: res.modelTierApplied || WISH_TIER };
 }
 // Ask Claude about the open area. Its verdicts go into the working copy for places still undecided (saved or picked
 // by the planner: shown next to them only).

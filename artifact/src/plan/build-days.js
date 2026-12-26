@@ -27,7 +27,8 @@ import { toast } from "../screens/toast.js";
 const OUTLINE_TIER = "default";
 function outlineInput(plan, todo) {
   const ref = placeRefs(plan), used = new Set(plan.days.flatMap((v) => v.items.map((i) => i.pin_id).filter(Boolean)));
-  const places = ref.places.filter((x) => x.verdict !== "skip" && !x.pinIds.some((id) => used.has(id)))
+  const skips = (plan.trip.prefs || {}).skip_categories || [];
+  const places = ref.places.filter((x) => x.verdict !== "skip" && (x.verdict || !skips.includes(x.p.category)) && !x.pinIds.some((id) => used.has(id)))
     .sort((a, b) => Number(b.verdict === "must") - Number(a.verdict === "must")).slice(0, 80);
   const days = todo.map((n) => { const b = dayBrief(plan, n); return { day_no: n, date: b.date, weekday: b.weekday, starts_at: b.starts_at, sleeps_at: b.sleeps_at, travel_day: !!(b.route_leg && b.route_leg.travel_day_likely) }; });
   return { ref, places, days };
@@ -43,26 +44,33 @@ function outlinePrompt(plan, inp) {
     "- Put a place on a day only when it lies near where that day starts or sleeps, or on the way between them.",
     "- Every 'must' that fits somewhere goes on a day. Each place on one day at most. Leave out what fits nowhere.",
     "- A place that the notes rule out for someone in the group (stairs with a wheelchair) goes on no day, also a must: put it under unfit with the reason in a few words. Not when they are happy to split up for it, and not for a place that is only far or closed.",
-    "- Weekdays: many museums, markets and restaurants close one or two days a week. Never put a place on a weekday it is closed; give it another day there and move something else.",
+    "- Weekdays: many museums, markets and restaurants close one or two days a week. Never put a place on a weekday it is closed; give it another day there and move something else. Under closed, name every saved place that is shut all day on a weekday of these days, also one you put on no day: the map keeps it off those days.",
     "- Fill a day to its pace (activity_hours), not more; a travel day gets little besides the drive.",
-    "Reply with ONLY one JSON object, no other text:",
-    '{"days": [{"day_no": 2, "places": ["<id>"], "theme": "<a few words>"}], "unfit": [{"id": "<id>", "why": "<who cannot, and why>"}]}',
+    "Reply with ONLY one JSON object on one line, no other text:",
+    '{"days":[{"day_no":2,"places":["<id>"],"theme":"<a few words>"}],"closed":[{"id":"<id>","weekdays":["Sunday"]}],"unfit":[{"id":"<id>","why":"<who cannot, and why>"}]}',
   ].join("\n");
 }
+const shut = (map, x, n) => !!map && !!map.closed.get(x.id) && map.closed.get(x.id).has(n);
 function checkOutline(inp, raw) {
   const out = new Map(inp.days.map((d) => [d.day_no, { places: [], theme: null }])), seen = new Set();
   out.unfit = new Map(); // place id → {x, why, day}: day is where it would have gone, which says so
   const byShort = new Map(inp.places.map((x) => [inp.ref.short(x), x]));
   const known = (id) => byShort.get(String(id).toLowerCase().trim()) || inp.ref.find(id);
+  // What the model knows about closing days, once for the whole trip: from here on the map holds every day to it.
+  out.closed = new Map(); // place id → the open days on which it is shut
+  for (const c of Array.isArray(raw && raw.closed) ? raw.closed : []) {
+    const x = c && known(c.id), on = (c && Array.isArray(c.weekdays) ? c.weekdays : []).map((w) => String(w).trim().toLowerCase().slice(0, 3)).filter((w) => w.length === 3);
+    if (x) out.closed.set(x.id, new Set(inp.days.filter((d) => d.weekday && on.includes(d.weekday.toLowerCase().slice(0, 3))).map((d) => d.day_no)));
+  }
   const near = (d, x) => Math.min(...[d.starts_at, d.sleeps_at].filter(hasPt).map((p) => distanceKm(p, x.p)), Infinity);
-  const nearest = (x) => { const best = inp.days.slice().sort((a, b) => near(a, x) - near(b, x))[0]; return best && near(best, x) <= 150 ? best.day_no : null; };
+  const nearest = (x) => { const best = inp.days.filter((d) => !shut(out, x, d.day_no)).sort((a, b) => near(a, x) - near(b, x))[0]; return best && near(best, x) <= 150 ? best.day_no : null; };
   for (const d of Array.isArray(raw && raw.days) ? raw.days : []) {
     const day = out.get(Number(d && d.day_no));
     if (!day) continue;
     day.theme = ctext(d.theme, 80);
     for (const id of Array.isArray(d.places) ? d.places : []) {
       const x = known(id);
-      if (!x || seen.has(x.id) || !inp.places.includes(x)) continue;
+      if (!x || seen.has(x.id) || !inp.places.includes(x) || shut(out, x, Number(d.day_no))) continue;
       seen.add(x.id); day.places.push(x);
     }
   }
@@ -81,7 +89,7 @@ async function outlineDays(plan, todo, signal) {
   const inp = outlineInput(plan, todo);
   if (todo.length < 2 || !inp.places.length) return null;
   const { raw } = await askJson(outlinePrompt(plan, inp), withSchema({ modelTier: OUTLINE_TIER, signal }, () => ({ name: "outline",
-    schema: jsonObj({ days: listOf({ day_no: NUM, places: { type: "array", items: TXT }, theme: TXT }), unfit: listOf({ id: TXT, why: TXT }) }) })));
+    schema: jsonObj({ days: listOf({ day_no: NUM, places: { type: "array", items: TXT }, theme: TXT }), closed: listOf({ id: TXT, weekdays: { type: "array", items: TXT } }), unfit: listOf({ id: TXT, why: TXT }) }) })));
   return checkOutline(inp, raw);
 }
 // Day n's part of the outline: its own places, and which ones the other days take (so it leaves them alone).
@@ -89,7 +97,7 @@ function outlineFor(plan, map, n) {
   const d = map && map.get(n), ref = placeRefs(plan);
   if (!d) return null;
   return { theme: d.theme, places: d.places.map((x) => ({ id: ref.short(x), name: x.p.place_name, ...(d.moved && d.moved.has(x.id) ? { must: `could not go on day ${d.moved.get(x.id)}, so it needs this day, unless the notes rule it out for someone` } : {}) })),
-    other_days: [...map].filter(([m]) => m !== n).flatMap(([m, o]) => o.places.map((x) => `${x.p.place_name} (day ${m})`)).slice(0, 40),
+    other_days: [...map].filter(([m]) => m !== n).flatMap(([m, o]) => o.places.filter((x) => m > n || onDays(plan, x)).map((x) => `${x.p.place_name} (day ${m})`)).slice(0, 40),
     ...(map.unfit.size ? { unfit: [...map.unfit.values()].map((u) => ({ name: u.x.p.place_name, why: u.why, ...(u.day === n ? { say_so: true } : {}) })) } : {}) };
 }
 // The day of `days` that can best take place x: one that starts or sleeps within 50 km of it or drives past it (what the
@@ -101,6 +109,11 @@ function dayFor(plan, x, days, load) {
   }).filter((d) => d.km <= 50);
   return at.sort((a, b) => Math.round(a.km / 15) - Math.round(b.km / 15) || load(a.n) - load(b.n) || a.n - b.n).map((d) => d.n)[0] ?? null;
 }
+// The places (ids) that are not for day n: shut that day, or the outline gives them to a day still to come, or to none. One that an earlier day
+// left out is free again.
+function takenFor(map, n) {
+  return map ? new Set([...map].filter(([m]) => m > n).flatMap(([, o]) => o.places.map((x) => x.id)).concat([...map.unfit.keys()], [...map.closed].filter(([, days]) => days.has(n)).map(([id]) => id))) : null;
+}
 const onDays = (plan, x) => plan.days.some((v) => v.items.some((i) => i.pin_id && x.pinIds.includes(i.pin_id)));
 // A must the outline gave day n that is not on it (closed that day, no room, the day failed) goes to a later day still
 // to be planned. dropped: place id → the days that already left it out.
@@ -109,7 +122,7 @@ function moveOn(plan, map, n, later, dropped) {
   if (!d) return;
   for (const x of d.places.filter((y) => y.verdict === "must" && !onDays(plan, y))) {
     dropped.set(x.id, (dropped.get(x.id) || new Set()).add(n));
-    const m = dayFor(plan, x, later.filter((k) => map.has(k)), (k) => map.get(k).places.length);
+    const m = dayFor(plan, x, later.filter((k) => map.has(k) && !shut(map, x, k)), (k) => map.get(k).places.length);
     if (m == null) continue;
     d.places = d.places.filter((y) => y !== x);
     const to = map.get(m);
@@ -129,14 +142,14 @@ async function placeMusts(tripId, b, built, map, dropped, show) {
     if (asks >= MAX_MUST_ASKS || b.ctl.signal.aborted || !plan || plan.trip.id !== tripId) return;
     const x = tripPlaces(plan).find((y) => y.id === id), of = (n) => plan.days.filter((v) => v.day_no === n);
     if (!x || onDays(plan, x)) continue;
-    const n = dayFor(plan, x, [...built.keys()].filter((k) => !(dropped.get(id) || new Set()).has(k) && of(k).length === 1 && of(k)[0].rev === built.get(k)), (k) => busyMin(of(k)[0]));
+    const n = dayFor(plan, x, [...built.keys()].filter((k) => !(dropped.get(id) || new Set()).has(k) && !shut(map, x, k) && of(k).length === 1 && of(k)[0].rev === built.get(k)), (k) => busyMin(of(k)[0]));
     if (n == null) continue;
     asks++; b.current = n; show();
     const v = clone(of(n)[0]), pr = plan.trip.prefs || {}, hard = (fs) => fs.filter((f) => f.hard).length;
     const musts = tripPlaces(plan).filter((y) => y.verdict === "must" && v.items.some((i) => y.pinIds.includes(i.pin_id)));
     const has = (day, y) => day.items.some((i) => i.pin_id && y.pinIds.includes(i.pin_id));
     try {
-      const r = await runDraft(plan, n, { current: v, previous: null, signal: b.ctl.signal, outline: null,
+      const r = await runDraft(plan, n, { current: v, previous: null, signal: b.ctl.signal, outline: null, quiet: true,
         asks: [`${x.p.place_name} is a must and is on no day yet: put it on this day, and drop or shorten a lesser stop to make room. Keep the other musts. Only when the notes rule it out for someone in the group: leave it off.`] });
       const now = curPlan(), cur = now && now.days.filter((d) => d.day_no === n);
       if (!r.variant || !now || now.trip.id !== tripId || cur.length !== 1 || cur[0].rev !== built.get(n)) continue;
@@ -177,7 +190,7 @@ export async function buildDays() {
     if (plan.days.some((d) => d.day_no === n)) { b.done++; continue; } // planned meanwhile (another device, by hand)
     b.current = n; show();
     try {
-      const r = await runDraft(plan, n, { current: null, previous: null, asks: [], signal: b.ctl.signal, outline: outlineFor(plan, outline, n) });
+      const r = await runDraft(plan, n, { current: null, previous: null, asks: [], signal: b.ctl.signal, outline: outlineFor(plan, outline, n), taken: takenFor(outline, n), quiet: true });
       if (!r.variant) { b.failed.push(n); moveOn(plan, outline, n, later(plan, n), dropped); continue; }
       if ((r.faults || []).some((f) => f.hard)) b.warned.push(n);
       await writeDay(plan, n, (copies) => { if (!copies.length) copies.push(clone(r.variant)); });

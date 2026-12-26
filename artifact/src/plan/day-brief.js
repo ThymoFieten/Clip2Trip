@@ -8,6 +8,7 @@ import { tripNights, stopById, planDays, shownVariant, busyMin, driveMin, TRAVEL
 import { hasPt } from "./route-draft.js";
 import { routeNight } from "./route-save.js";
 import { bookingRows, costTotals } from "../plan-screens/bookings.js";
+import { samePlaceName } from "../plan-screens/timeline.js";
 
 // ---------- Day builder: Claude drafts one day, the planner tweaks and accepts ----------
 // Ask → Claude drafts in one question (the day's frame and the saved places nearby are in it) → the page checks the answer (answer checks + checkDay) → ghost timeline and line on the map →
@@ -83,7 +84,8 @@ export function dayBrief(plan, n) {
     return { day_no: k, sleeps_at: (stopById(plan, v.stop_id) || {}).place_name || null, items: v.items.map((i) => (i.start_time ? i.start_time + " " : "") + i.title) };
   };
   const used = {}, ref = placeRefs(plan);
-  for (const v of plan.days) if (v.day_no !== n) for (const i of v.items) if (i.pin_id) used[ref.pin(i.pin_id)] = v.day_no;
+  // By name: the list of saved places leaves them out (see notForDay), so an id would say nothing.
+  for (const v of plan.days) if (v.day_no !== n) for (const i of v.items) if (i.pin_id) { const x = ref.places.find((y) => y.pinIds.includes(i.pin_id)); used[x ? x.p.place_name : i.title] = v.day_no; }
   return {
     trip: t.name, countries: t.countries, transport: t.transport || "not set", day_no: n, of_days: total || null, date: dayDate(plan, n),
     weekday: dayDate(plan, n) ? new Date(dayDate(plan, n) + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" }) : null,
@@ -132,11 +134,18 @@ export function placeRefs(plan) {
 // One saved place as the model gets it; far = how far off it is.
 export const placeRow = (ref, x, far) => ({ id: ref.short(x), name: x.p.place_name, lat: +x.p.lat.toFixed(4), lng: +x.p.lng.toFixed(4), ...far, category: x.p.category,
   verdict: x.verdict, time_needed: x.p.time_needed || null, saved_by: x.savedBy.map((u) => (userById(u) || {}).name || "someone"), note: x.p.blurb ? clip(x.p.blurb, 140) : null });
-export function nearbyPlaces(plan, lat, lng, km = 40, limit = 40) {
+// The saved places (short ids) that day n is not to be offered: on another day already (unless this day has it too), of a
+// category they skip (unless somebody marked it must or nice), or kept for another day by the outline (taken: place ids).
+export function notForDay(plan, n, own, taken) {
+  const ref = placeRefs(plan), skips = (plan.trip.prefs || {}).skip_categories || [];
+  const has = (v, x) => !!v && v.items.some((i) => i.pin_id && x.pinIds.includes(i.pin_id));
+  return new Set(ref.places.filter((x) => !has(own, x) && ((taken && taken.has(x.id)) || (!x.verdict && skips.includes(x.p.category)) || plan.days.some((v) => v.day_no !== n && has(v, x)))).map(ref.short));
+}
+export function nearbyPlaces(plan, lat, lng, km = 40, limit = 40, without = new Set()) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
   const ref = placeRefs(plan);
   // Musts first, so a crowded area never pushes one out; skip ones never (the model must not plan them).
-  return ref.places.filter((x) => x.verdict !== "skip").map((x) => ({ x, d: distanceKm({ lat, lng }, x.p) })).filter((o) => o.d <= km)
+  return ref.places.filter((x) => x.verdict !== "skip" && !without.has(ref.short(x))).map((x) => ({ x, d: distanceKm({ lat, lng }, x.p) })).filter((o) => o.d <= km)
     .sort((a, b) => Number(b.x.verdict === "must") - Number(a.x.verdict === "must") || a.d - b.d).slice(0, limit)
     .map(({ x, d }) => placeRow(ref, x, { km: Math.round(d) }));
 }
@@ -160,18 +169,26 @@ export function offRoute(p, segs) {
   return best;
 }
 // The travellers' saved places along the day's drive (within km of it), in driving order; skip verdicts left out.
-export function placesAlong(plan, n, v, km = 20, limit = 30) {
+export function placesAlong(plan, n, v, km = 20, limit = 30, without = new Set()) {
   const segs = daySegments(plan, n, v);
   if (!segs.length) return [];
   const ref = placeRefs(plan);
-  return ref.places.filter((x) => hasPt(x.p) && x.verdict !== "skip").map((x) => ({ x, o: offRoute(x.p, segs) })).filter(({ o }) => o.km <= km)
+  return ref.places.filter((x) => hasPt(x.p) && x.verdict !== "skip" && !without.has(ref.short(x))).map((x) => ({ x, o: offRoute(x.p, segs) })).filter(({ o }) => o.km <= km)
     .sort((a, b) => a.o.at - b.o.at).slice(0, limit)
     .map(({ x, o }) => placeRow(ref, x, { km_off_route: Math.round(o.km) }));
 }
 export const longDriveThin = (v) => !!v && driveMin(v) >= LONG_DRIVE_MIN && busyMin(v) < THIN_BUSY_MIN;
-export const compactVariant = (v, ref) => ({
-  items: v.items.map((i) => ({ start_time: i.start_time, minutes: i.minutes, title: i.title, kind: i.kind, place_id: i.pin_id ? (ref ? ref.pin(i.pin_id) : i.pin_id) : null, ...(i.pin_id ? {} : { place_name: i.place_name, lat: i.lat, lng: i.lng }),
-    ...(i.optional ? { optional: true } : {}), ...(i.cost != null ? { cost: i.cost, currency: i.currency } : {}), ...(i.book_ahead ? { book_ahead: true, book_note: i.book_note } : {}), ...(i.booked ? { booked: true } : {}) })),
-  travel: v.travel.map((l) => ({ from: l.from, to: l.to, mode: l.mode, minutes: l.minutes, km: l.km, ...(l.depart ? { depart: l.depart, arrive: l.arrive, line: l.line } : {}), ...(l.booked ? { booked: true } : {}), est: l.est, from_pt: l.from_pt, to_pt: l.to_pt })),
-  tips: v.tips,
-});
+// A planned day as the model gets it back, in the shape it answers in: what is empty is left out, and so is a leg's point
+// that is an item's own.
+const filled = (o) => Object.fromEntries(Object.entries(o).filter(([, x]) => x != null && x !== false && x !== ""));
+export const compactVariant = (v, ref) => {
+  const known = (name, p) => v.items.some((i) => hasPt(i) && distanceKm(i, p) < 0.05 && (samePlaceName(i.title, name) || samePlaceName(i.place_name, name)));
+  const pt = (name, p) => (hasPt(p) && !known(name, p) ? p : null);
+  return {
+    items: v.items.map((i) => filled({ start_time: i.start_time, minutes: i.minutes, title: i.title, kind: i.kind, ...(i.pin_id ? { place_id: ref ? ref.pin(i.pin_id) : i.pin_id } : { place_name: i.place_name, lat: i.lat, lng: i.lng }),
+      optional: i.optional, ...(i.cost != null ? { cost: i.cost, currency: i.currency } : {}), ...(i.book_ahead ? { book_ahead: true, book_note: i.book_note } : {}), booked: i.booked })),
+    travel: v.travel.map((l) => filled({ from: l.from, to: l.to, mode: l.mode, minutes: l.minutes, ...(l.depart ? { depart: l.depart, arrive: l.arrive, line: l.line } : {}),
+      ...(l.cost != null ? { cost: l.cost, currency: l.currency } : {}), ...(l.book_ahead ? { book_ahead: true, book_note: l.book_note } : {}), booked: l.booked, from_pt: pt(l.from, l.from_pt), to_pt: pt(l.to, l.to_pt) })),
+    tips: v.tips,
+  };
+};

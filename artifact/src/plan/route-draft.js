@@ -104,14 +104,14 @@ function routePrompt(o) {
     "- Public transport: pick stops near stations, plan around few departures on rural routes, estimate and say so. Long distances: compare with a flight (door to door) and say which wins.",
     "- Keep the stops where planned days sleep (same name) unless asked otherwise.",
     "- Give the best route, plus at most two alternatives only when there is a real choice (loop direction, which region first, fly or go overland, skip an area to gain nights), each with its trade-off in one line.",
-    "- leg_minutes/leg_km/leg_mode = getting to that stop from the point before (end_leg: from the last stop to end_place). Estimate them; " + (o.routed ? "the map times the driving legs afterwards." : "the page marks them as estimates."),
+    "- leg_mode and leg_minutes = getting to that stop from the point before (end_leg: from the last stop to end_place), estimated by you." + (o.routed ? " The map times the driving legs: give those only leg_mode, no minutes, unless arrive_by says how they get there." : ""),
     "- sleep_preference and notes are the travellers' own words: follow them.",
     "- sleep: where they sleep (campsite, hostel, town); sleep_kind one of camp, hut, hostel, hotel, motel, bnb, apartment, freedom; arrive_by e.g. \"train 08:10 → 11:55\" or \"flight, ~4 h door to door\". Say \"check\" for anything that may be out of date.");
   if (o.previous) L.push("Your previous proposal: " + JSON.stringify(o.previous.map(compactRoute)));
   const asks = (o.asks || []).filter(Boolean).map((a) => clip(a, 300));
   if (asks.length > 1 && o.previous) L.push("Earlier wishes for the route, which still apply: " + asks.slice(0, -1).join(" / "));
   if (asks.length) L.push(o.previous ? "Change it as asked now: " + asks[asks.length - 1] : "The planner's wishes for the route: " + asks.join(" / "));
-  L.push('Reply with ONLY one JSON object: {"summary": "one line", "options": [{"label": "short name", "tradeoff": "one line", "stops": [{"place_name": "...", "lat": 0, "lng": 0, "country": "<two-letter code>", "nights": 2, "sleep": "...", "sleep_kind": "camp", "arrive_by": null, "note": null, "leg_minutes": 0, "leg_km": 0, "leg_mode": "drive", "est": true}], "end_leg": {"minutes": 0, "km": 0, "mode": "drive", "est": true}}]}. The first option is your pick.');
+  L.push('Reply with ONLY one JSON object on one line, leaving out each field that doesn\'t apply (never write null or ""): {"summary":"one line","options":[{"label":"short name","tradeoff":"one line","stops":[{"place_name":"...","lat":0,"lng":0,"country":"<two-letter code>","nights":2,"sleep":"...","sleep_kind":"camp","arrive_by":"...","note":"...","leg_mode":"drive|transit|bike|walk|flight","leg_minutes":0}],"end_leg":{"mode":"drive","minutes":0}}]}. The first option is your pick.');
   return L.join("\n");
 }
 // Claude sometimes writes the word "null" instead of null: such text counts as empty.
@@ -126,6 +126,8 @@ function checkRoute(plan, raw, routed) {
   if (!list.length) return { options, problems: [`${aiName()}'s answer had no route.`], summary: null };
   const mkLeg = (minutes, km, mode, est, a, b) => {
     const m = num(minutes);
+    // Only how, not how long: an estimate, which finishRoute replaces when the computer can time it.
+    if (!(m > 0) && LEG_KMH[String(mode || "").toLowerCase()] && hasPt(a) && hasPt(b) && !samePt(a, b)) return estLeg(a, b, String(mode).toLowerCase());
     if (!(m > 0) || !hasPt(a) || !hasPt(b)) return null;
     const md = ["drive", "transit", "bike", "walk", "flight"].includes(String(mode || "").toLowerCase()) ? String(mode).toLowerCase() : legMode(t.transport);
     return { mode: md, minutes: Math.round(m), km: num(km) != null ? Math.round(num(km)) : null, est: routed ? est !== false : true, from_pt: { lat: a.lat, lng: a.lng }, to_pt: { lat: b.lat, lng: b.lng } };

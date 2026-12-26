@@ -95,7 +95,9 @@ test('plan bench: wishlist verdicts are scored against the key', async () => {
   const r = await wishStage(ib, opts(sample));
   const by = (id: string) => r.results.find((x) => x.id === id)!;
   assert.equal(by('must').score, 1);
-  assert.ok(by('skip').score! < 1 && /Cruz Alta: must/.test(by('skip').detail), 'a hike on a no-hikes trip should be a skip');
+  assert.equal(by('skip').score, 1, 'a hike on a no-hikes trip is a skip, whatever the model says');
+  const hikes = await wishStage({ ...ib, prefs: { ...ib.prefs, skip_categories: [] } }, opts(sample)), skip = hikes.results.find((x) => x.id === 'skip')!;
+  assert.ok(skip.score! < 1 && /Cruz Alta: must/.test(skip.detail), 'the check itself still sees a wrong must');
 });
 
 test('plan bench: nature after dark is caught, a shrine open all night is not', () => {
