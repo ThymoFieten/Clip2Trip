@@ -53,7 +53,7 @@ It asks before it starts. The rest is for people who change Clip2Trip; words can
   replay <…-calls.jsonl>      score the plans of an earlier test again, without asking anything ("save <path>" keeps that)
   yes                         start without asking`;
 
-/** One where the places are in the caption, one with names only on screen, one where the right answer is "can't tell". */
+/** One where the places are in the caption, one with names only on screen, one named once, near the end, where a better-known place is the trap. */
 export const QUICK_REELS = ['https://www.tiktok.com/@roadynz/video/7538214292923911442', 'https://www.tiktok.com/@takashiifromjapan/video/7364038640172895496', 'https://www.tiktok.com/@travel.japan_together/video/7318328025093770497'];
 export const QUICK_TRIP = 'par';
 
