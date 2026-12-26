@@ -187,12 +187,12 @@ async function run(words: string[], reply: Reply, o: { env?: string; answers?: s
   return { out, code, seen: ep.seen, dir, results };
 }
 const textOf = (s: { body: any }) => { const c = s.body.messages.at(-1).content; return typeof c === 'string' ? c : c.filter((p: any) => p.type === 'text').map((p: any) => p.text).join(''); };
-const NZ: Record<string, [number, number]> = { 'Milford Sound': [-44.65, 167.9], 'Mount Cook': [-43.6, 170.14], Wanaka: [-44.69, 169.14], Queenstown: [-45.03, 168.66], Kaikoura: [-42.4, 173.68] };
+const NZ: Record<string, [number, number]> = { 'Milford Sound': [-44.65, 167.9], 'Mount Cook': [-43.6, 170.14], Wanaka: [-44.69, 169.14], Queenstown: [-45.03, 168.66], Kaikoura: [-42.4, 173.68], Yokokuji: [34.914, 135.653] };
 const place = (name: string, country: string, source: string) => ({ place_name: name, search: name, country, lat: NZ[name]?.[0] ?? 35, lng: NZ[name]?.[1] ?? 135.7, category: 'viewpoint', precision: 'exact', source, quote: name });
 const good: Reply = (s) => {
   const t = textOf(s);
   const answer = t.includes('Milford Sound') ? { places: ['Milford Sound', 'Mount Cook', 'Wanaka', 'Queenstown', 'Kaikoura'].map((n) => place(n, 'NZ', 'caption')) }
-    : t.includes('temples you must see') ? { places: ['Kinkaku-ji', 'Ginkaku-ji', 'Tofuku-ji'].map((n) => place(n, 'JP', 'on_screen')) } : t.includes('a secret temple') ? { places: [], reason: 'never named' } : parisAnswer(t);
+    : t.includes('temples you must see') ? { places: ['Kinkaku-ji', 'Ginkaku-ji', 'Tofuku-ji'].map((n) => place(n, 'JP', 'on_screen')) } : t.includes('a secret temple') ? { places: [place('Yokokuji', 'JP', 'on_screen')] } : parisAnswer(t);
   return { json: chatAnswer(JSON.stringify(answer)) };
 };
 

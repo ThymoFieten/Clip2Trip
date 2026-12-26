@@ -43,6 +43,7 @@ about, or there though nothing says where it is.
 ## Adding one
 
 - **A reel**: write it in `reel-tasks.ts`, with invented accounts and a real place whose point you looked up on OpenStreetMap. Give a wrong answer it has to catch in `test/evals.test.ts`.
+  A reel your own map got wrong is a good start: first find the place yourself from only what the reel says, and see that the right answer gets placed. Then write a new caption; don't copy the creator's.
 - **A check of a trip**: give a good and a bad day in `test/plan-bench.test.ts`.
 - **A `say` on a wish**: give the same `claim` three good and three bad notes in `judge.ts`. The bad ones have the right words and still don't tell it.
 

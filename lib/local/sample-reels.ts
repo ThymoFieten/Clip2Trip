@@ -31,7 +31,7 @@ export const SEED_REELS: SeedReel[] = [
   { url: 'https://www.instagram.com/reel/C6PZ1JPvZGI/', tests: 'a town with several places around it' },
   { url: 'https://www.instagram.com/reel/De2qTfMP9Vd/', tests: 'a train in the redwoods: only the operator is named' },
   { url: 'https://www.tiktok.com/@takashiifromjapan/video/7364038640172895496', tests: 'five-odd temples, named only in the on-screen subtitles' },
-  { url: 'https://www.tiktok.com/@travel.japan_together/video/7318328025093770497', tests: 'a temple that is never clearly named: guessing is the trap' },
+  { url: 'https://www.tiktok.com/@travel.japan_together/video/7318328025093770497', tests: 'a small temple named once, on screen near the end: a better-known one is the trap' },
   { url: 'https://www.tiktok.com/@epicoviajero/video/7363272945222929696', tests: 'Spanish, an unnamed "secret" beach: only a street name on screen' },
   { url: 'https://www.tiktok.com/@raimeetravel/video/7429815284170493227', tests: 'a 10-day itinerary, 📍 names only on screen' },
 ];
