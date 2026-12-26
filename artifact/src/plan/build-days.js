@@ -27,7 +27,8 @@ import { toast } from "../screens/toast.js";
 const OUTLINE_TIER = "default";
 function outlineInput(plan, todo) {
   const ref = placeRefs(plan), used = new Set(plan.days.flatMap((v) => v.items.map((i) => i.pin_id).filter(Boolean)));
-  const places = ref.places.filter((x) => x.verdict !== "skip" && !x.pinIds.some((id) => used.has(id)))
+  const skips = (plan.trip.prefs || {}).skip_categories || [];
+  const places = ref.places.filter((x) => x.verdict !== "skip" && (x.verdict || !skips.includes(x.p.category)) && !x.pinIds.some((id) => used.has(id)))
     .sort((a, b) => Number(b.verdict === "must") - Number(a.verdict === "must")).slice(0, 80);
   const days = todo.map((n) => { const b = dayBrief(plan, n); return { day_no: n, date: b.date, weekday: b.weekday, starts_at: b.starts_at, sleeps_at: b.sleeps_at, travel_day: !!(b.route_leg && b.route_leg.travel_day_likely) }; });
   return { ref, places, days };
@@ -45,8 +46,8 @@ function outlinePrompt(plan, inp) {
     "- A place that the notes rule out for someone in the group (stairs with a wheelchair) goes on no day, also a must: put it under unfit with the reason in a few words. Not when they are happy to split up for it, and not for a place that is only far or closed.",
     "- Weekdays: many museums, markets and restaurants close one or two days a week. Never put a place on a weekday it is closed; give it another day there and move something else.",
     "- Fill a day to its pace (activity_hours), not more; a travel day gets little besides the drive.",
-    "Reply with ONLY one JSON object, no other text:",
-    '{"days": [{"day_no": 2, "places": ["<id>"], "theme": "<a few words>"}], "unfit": [{"id": "<id>", "why": "<who cannot, and why>"}]}',
+    "Reply with ONLY one JSON object on one line, no other text:",
+    '{"days":[{"day_no":2,"places":["<id>"],"theme":"<a few words>"}],"unfit":[{"id":"<id>","why":"<who cannot, and why>"}]}',
   ].join("\n");
 }
 function checkOutline(inp, raw) {
@@ -89,7 +90,7 @@ function outlineFor(plan, map, n) {
   const d = map && map.get(n), ref = placeRefs(plan);
   if (!d) return null;
   return { theme: d.theme, places: d.places.map((x) => ({ id: ref.short(x), name: x.p.place_name, ...(d.moved && d.moved.has(x.id) ? { must: `could not go on day ${d.moved.get(x.id)}, so it needs this day, unless the notes rule it out for someone` } : {}) })),
-    other_days: [...map].filter(([m]) => m !== n).flatMap(([m, o]) => o.places.map((x) => `${x.p.place_name} (day ${m})`)).slice(0, 40),
+    other_days: [...map].filter(([m]) => m !== n).flatMap(([m, o]) => o.places.filter((x) => m > n || onDays(plan, x)).map((x) => `${x.p.place_name} (day ${m})`)).slice(0, 40),
     ...(map.unfit.size ? { unfit: [...map.unfit.values()].map((u) => ({ name: u.x.p.place_name, why: u.why, ...(u.day === n ? { say_so: true } : {}) })) } : {}) };
 }
 // The day of `days` that can best take place x: one that starts or sleeps within 50 km of it or drives past it (what the
@@ -100,6 +101,11 @@ function dayFor(plan, x, days, load) {
     return { n, km: near <= 50 ? near : offRoute(x.p, daySegments(plan, n, null)).km <= 20 ? 50 : Infinity };
   }).filter((d) => d.km <= 50);
   return at.sort((a, b) => Math.round(a.km / 15) - Math.round(b.km / 15) || load(a.n) - load(b.n) || a.n - b.n).map((d) => d.n)[0] ?? null;
+}
+// The places (ids) that are not for day n: the outline gives them to a day still to come, or to none. One that an earlier day
+// left out is free again.
+function takenFor(map, n) {
+  return map ? new Set([...map].filter(([m]) => m > n).flatMap(([, o]) => o.places.map((x) => x.id)).concat([...map.unfit.keys()])) : null;
 }
 const onDays = (plan, x) => plan.days.some((v) => v.items.some((i) => i.pin_id && x.pinIds.includes(i.pin_id)));
 // A must the outline gave day n that is not on it (closed that day, no room, the day failed) goes to a later day still
@@ -136,7 +142,7 @@ async function placeMusts(tripId, b, built, map, dropped, show) {
     const musts = tripPlaces(plan).filter((y) => y.verdict === "must" && v.items.some((i) => y.pinIds.includes(i.pin_id)));
     const has = (day, y) => day.items.some((i) => i.pin_id && y.pinIds.includes(i.pin_id));
     try {
-      const r = await runDraft(plan, n, { current: v, previous: null, signal: b.ctl.signal, outline: null,
+      const r = await runDraft(plan, n, { current: v, previous: null, signal: b.ctl.signal, outline: null, quiet: true,
         asks: [`${x.p.place_name} is a must and is on no day yet: put it on this day, and drop or shorten a lesser stop to make room. Keep the other musts. Only when the notes rule it out for someone in the group: leave it off.`] });
       const now = curPlan(), cur = now && now.days.filter((d) => d.day_no === n);
       if (!r.variant || !now || now.trip.id !== tripId || cur.length !== 1 || cur[0].rev !== built.get(n)) continue;
@@ -177,7 +183,7 @@ export async function buildDays() {
     if (plan.days.some((d) => d.day_no === n)) { b.done++; continue; } // planned meanwhile (another device, by hand)
     b.current = n; show();
     try {
-      const r = await runDraft(plan, n, { current: null, previous: null, asks: [], signal: b.ctl.signal, outline: outlineFor(plan, outline, n) });
+      const r = await runDraft(plan, n, { current: null, previous: null, asks: [], signal: b.ctl.signal, outline: outlineFor(plan, outline, n), taken: takenFor(outline, n), quiet: true });
       if (!r.variant) { b.failed.push(n); moveOn(plan, outline, n, later(plan, n), dropped); continue; }
       if ((r.faults || []).some((f) => f.hard)) b.warned.push(n);
       await writeDay(plan, n, (copies) => { if (!copies.length) copies.push(clone(r.variant)); });

@@ -22,7 +22,7 @@ function parisDay(prompt: string, bad = false) {
     travel: [leg('Gare du Nord', 'Sacré-Cœur', gare, { lat: 48.8867, lng: 2.3431 }, 20), leg('Louvre', 'Le Marais', { lat: 48.8606, lng: 2.3376 }, marais)], tips: 'Book the Louvre slot.' };
   if (n === 2) return { items: [item('09:30', 150, "Musée d'Orsay", "Musée d'Orsay", { book_ahead: true }), item('12:30', 45, bad ? "Falafel at L'As du Fallafel" : 'Lunch in Saint-Germain', bad ? "L'As du Fallafel" : null, { kind: 'meal', place_name: 'Saint-Germain', lat: 48.854, lng: 2.334 }),
     item('14:00', 60, 'Sainte-Chapelle', 'Sainte-Chapelle', { book_ahead: true }), item('16:00', 90, 'Catacombs', 'Catacombs of Paris', { book_ahead: true }),
-    item('18:30', 120, 'Eiffel Tower at sunset', 'Eiffel Tower', { book_ahead: true }), ...(bad ? [item('19:00', 60, 'Sacré-Cœur again', 'Sacré-Cœur')] : [])],
+    item('18:30', 120, 'Eiffel Tower at sunset', 'Eiffel Tower', { book_ahead: true }), ...(bad ? [item('19:00', 60, 'Sacré-Cœur again', null, { place_name: 'Sacré-Cœur', lat: 48.8867, lng: 2.3431 })] : [])],
     travel: [leg('Le Marais', "Musée d'Orsay", marais, { lat: 48.86, lng: 2.3266 }), leg('Eiffel Tower', 'Le Marais', { lat: 48.8584, lng: 2.2945 }, marais, 30)], tips: null };
   return { items: [item('10:00', 90, "Falafel and a walk in the Marais", "L'As du Fallafel", { kind: 'activity' }), item('12:30', 60, 'Lunch', null, { kind: 'meal', place_name: 'Le Marais', lat: 48.859, lng: 2.36 }),
     item('14:00', 120, 'Walk along the Seine', null, { place_name: 'Île de la Cité', lat: 48.8546, lng: 2.3477 })],

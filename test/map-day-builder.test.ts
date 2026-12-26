@@ -35,13 +35,13 @@ async function setup() {
 }
 
 test('day builder: the day frame comes from the route (where the day starts, where they sleep) and the days around it', async () => {
-  const { cove, state, page } = await setup();
+  const { state, page } = await setup();
   const b2 = page.dayBrief(state.plan, 2);
   assert.deepEqual([b2.date, b2.of_days, b2.pace, b2.activity_hours, b2.wake, b2.drive_normal_min], ['2026-11-02', 4, 'relaxed', 4, '08:00', 180]);
   assert.equal(b2.starts_at.name, 'Hahei');
   assert.deepEqual([b2.sleeps_at.name, b2.sleeps_at.sleep, b2.sleeps_at.kind], ['Hahei', 'Hahei Holiday Resort', 'camp']);
   assert.deepEqual(b2.day_before.items, ['14:00 Cathedral Cove walk']);
-  assert.deepEqual(b2.places_used_on_other_days, { [cove.id.slice(0, 8)]: 1 });
+  assert.deepEqual(b2.places_used_on_other_days, { 'Cathedral Cove': 1 });
   assert.equal(page.dayBrief(state.plan, 3).sleeps_at.name, 'Rotorua');
   const b4 = page.dayBrief(state.plan, 4);
   assert.deepEqual([b4.starts_at.name, b4.sleeps_at.name, b4.sleeps_at.trip_ends], ['Rotorua', 'Rotorua', true]);
@@ -62,8 +62,8 @@ test('day builder: the prompt carries the day rules, the answer shape, every wis
   const { page } = await setup();
   const inline = { brief: { day_no: 2 }, places: [] };
   const p = page.draftPrompt(2, { routed: false, asks: ['a beach day'], inline });
-  for (const part of ['set est: true', 'activity_hours', 'never over drive_max_min', "never 'skip' ones", 'notes are the travellers',
-    'rhythm: averages over the trip, not rules', 'place_id null', 'Say "check"', "The planner's wishes for this day: a beach day", 'Reply with ONLY one JSON object', 'Day: {"day_no":2}']) assert.ok(p.includes(part), part);
+  for (const part of ['activity_hours', 'never over drive_max_min', 'notes are the travellers',
+    'rhythm: averages over the trip, not rules', 'have no place_id', 'Say "check"', "The planner's wishes for this day: a beach day", 'Reply with ONLY one JSON object', 'Day: {"day_no":2}']) assert.ok(p.includes(part), part);
   assert.ok(!/tool/.test(p), 'one question, no tools');
   const prev = { items: [{ start_time: '09:00', minutes: 60, title: 'Swim', kind: 'activity', pin_id: null, place_name: 'Hahei Beach', lat: 1, lng: 2 }], travel: [], tips: null };
   const p2 = page.draftPrompt(2, { routed: false, previous: prev, asks: ['No hiking, sore knee.', 'Start the day about an hour later.'], inline });
