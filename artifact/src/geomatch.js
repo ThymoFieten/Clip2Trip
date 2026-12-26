@@ -4,7 +4,7 @@
 // not which one ("Moke Lake" -> "moke"); BAD_TYPE = never what a reel means; GOOD_TYPE = what reels are usually about.
 export const MAX_KM = 60;
 export const GENERIC = new Set([
-  "the", "of", "and", "a", "de", "la", "le", "el", "track", "trail", "walk", "walkway", "hike", "loop", "lake", "lakes",
+  "the", "of", "and", "n", "a", "de", "la", "le", "el", "track", "trail", "walk", "walkway", "hike", "loop", "lake", "lakes",
   "falls", "fall", "waterfall", "waterfalls", "beach", "bay", "gorge", "river", "mount", "mt", "mountain", "peak",
   "summit", "cave", "caves", "hot", "spring", "springs", "pool", "pools", "lookout", "viewpoint", "point", "national",
   "park", "reserve", "island", "glacier", "valley", "swing", "bridge", "cafe", "restaurant", "thac", "ho", "nui",
@@ -39,6 +39,13 @@ export function namedType(type, place, c) {
 export function plainName(name) {
   const t = String(name ?? "").replace(/\([^)]*\)/g, " ").split(/\s*\/\s*/)[0].replace(/\s+/g, " ").trim();
   return t.length > 4 && t !== String(name ?? "").trim() ? t : null;
+}
+// "Mount Tauhara" is only "Tauhara" on OpenStreetMap, and a search for the whole name finds just a gym. The name without that word, when it
+// starts with it; what it finds has to be a mountain.
+export const PEAK_TYPE = /^natural\/(peak|volcano|hill|ridge|mountain_range)$/;
+export function peakName(name) {
+  const m = /^\s*(?:mount|mt\.?)\s+(\S.*)$/i.exec(String(name ?? ""));
+  return m ? m[1].trim() : null;
 }
 export const GOOD_TYPE = /^(natural|tourism|waterway|leisure|boundary\/(national_park|protected_area)|historic|water)\//;
 export const AREA_TYPE = /^place\/(city|town|village|suburb|hamlet|locality|island|islet|isolated_dwelling)$/;

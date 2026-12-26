@@ -13,7 +13,7 @@ import { loadData } from "../store/load.js";
 import { PRECISIONS } from "../store/pin-changes.js";
 import { aiName, aiProblem, aiLabel, onChatgptPlan } from "../reels/ai-messages.js";
 import { plainName, pickCandidate, kmBetween } from "../geomatch.js";
-import { geocodeRows } from "../reels/locate.js";
+import { geocodeRows, lookAgain } from "../reels/locate.js";
 import { baseKey } from "../map/base.js";
 import { isOutline, applyBaseStyle } from "../map/styles.js";
 import { renderAll } from "./top-bar.js";
@@ -40,6 +40,7 @@ async function runRecheck() {
     try {
       let m = null;
       for (const name of [p.place_name, plainName(p.place_name)]) if (name && !m) m = pickCandidate({ name, country: p.country, lat: p.lat, lng: p.lng, category: p.category }, await geocodeRows(name, p.country));
+      if (!m) m = await lookAgain(p);
       if (m) recheck.moves.push({ pin: p, lat: m.lat, lng: m.lng, precision: m.precision, km: kmBetween(p.lat, p.lng, m.lat, m.lng), osm: m.display || m.name });
       else recheck.kept++;
     } catch (e) { recheck.failed++; console.warn("Lookup failed for", p.place_name, e); }
