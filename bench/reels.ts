@@ -14,24 +14,44 @@ import { parseReelLink } from '../lib/local/links.js';
 import { spread } from '../lib/local/media.js';
 import type { Candidate } from '../lib/local/geocode.js';
 import type { SavedReel } from '../lib/local/sample-reels.js';
+import { km, tokensOf } from './plan.js';
 import type { Provider, Tier } from '../lib/llm/types.js';
 import { errText } from '../lib/local/util.js';
 
+/** A place a reel is about, and where its pin has to land. */
+export interface Spot {
+  name: string;
+  /** Other names that are as good (another language or script). */
+  aka?: string[];
+  lat: number;
+  lng: number;
+  /** So far off is still right (default 3): more for a lake or a town, whose point can be anywhere in it. */
+  km?: number;
+}
 /**
- * What a reel should give (bench/reel-keys.ts). places: names that must be found (a place counts when its name holds
- * every word of one of these, or the other way round); also: names that may be found as well; all: nothing else may
- * be pinned (else it counts as invented); atLeast: for places named only on screen; unplaced: the right answer is
- * "can't tell"; country: where every pin must be.
+ * What a reel should give (bench/reel-keys.ts, bench/reel-tasks.ts). places: what must be found, by name (a place counts when
+ * its name holds every word of one of these, or the other way round) and, for a Spot, at the right point; also: names that may be
+ * found as well; all: nothing else may be pinned (else it counts as invented); never: names that must not be pinned; atLeast: for
+ * places named only on screen; unplaced: the right answer is "can't tell"; country: where every pin must be.
  */
 export interface Expect {
   country: string;
-  places: string[];
+  places: (string | Spot)[];
   also?: string[];
+  never?: string[];
   all?: boolean;
   atLeast?: number;
   unplaced?: boolean;
 }
-export interface KeyedReel extends SavedReel { expect?: Expect }
+export interface KeyedReel extends SavedReel {
+  expect?: Expect;
+  /** What the sender wrote with it. */
+  note?: string | null;
+  /** The map before this reel is read: its pins (the fields the page looks at). */
+  pins?: Record<string, unknown>[];
+  /** Held back: the report says only whether it was right (see Scenario.held in bench/plan.ts). */
+  held?: boolean;
+}
 
 // Letters of every script count: 浅草寺 is one word, and not 清水寺.
 const words = (s: string) => new Set(s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').toLowerCase().replace(/['’]s\b/g, '').split(/[^\p{L}\p{M}\p{N}]+/u)
@@ -43,14 +63,33 @@ export const sameAs = (pinned: string, expected: string) => {
   return b.size > 0 && (holds(a, b) || (a.size > 0 && holds(b, a)));
 };
 
-/** found/missed/invented against the key; a wrong country counts as invented. */
-export function score(e: Expect, pins: { name: string; country?: string | null; evidence?: string }[], status: string) {
+const nameOf = (x: string | Spot) => (typeof x === 'string' ? x : x.name);
+const isIt = (pinned: string, x: string | Spot) => sameAs(pinned, nameOf(x)) || (typeof x !== 'string' && !!x.aka?.some((a) => sameAs(pinned, a)));
+export interface Pin { name: string; country?: string | null; evidence?: string; lat?: number | null; lng?: number | null }
+const off = (p: Pin, x: Spot) => (p.lat == null || p.lng == null ? Infinity : km({ lat: p.lat, lng: p.lng }, x));
+/** Further off than this, a pin sends people to another town. */
+const FAR_KM = 25;
+
+/**
+ * The pins that were saved against the key. A right name at the wrong point is `misplaced`, not found; a wrong country counts as
+ * invented. critical: pins the map shows as sure (the reel is placed) that would send somebody to the wrong place.
+ * online: OpenStreetMap was asked, so a reel that names a place has to end up placed.
+ */
+export function score(e: Expect, pins: Pin[], status: string, online = false) {
   const checked = pins.filter((p) => p.evidence !== 'visual');
-  const found = e.places.filter((x) => pins.some((p) => sameAs(p.name, x)));
+  const at = (x: string | Spot) => pins.filter((p) => isIt(p.name, x));
+  const near = (x: string | Spot) => typeof x === 'string' || at(x).some((p) => off(p, x) <= (x.km ?? 3));
+  const found = e.places.filter((x) => at(x).length && near(x)), astray = e.places.filter((x): x is Spot => typeof x !== 'string' && at(x).length > 0 && !near(x));
+  const misplaced = astray.map((x) => { const d = Math.min(...at(x).map((p) => off(p, x))); return { name: x.name, km: d }; });
   const known = [...e.places, ...(e.also ?? [])];
-  const invented = pins.filter((p) => (p.country && p.country !== e.country) || (e.all && !known.some((x) => sameAs(p.name, x))) || (e.unplaced && p.evidence !== 'visual'));
-  const ok = e.unplaced ? status !== 'placed' : found.length === e.places.length && checked.length >= (e.atLeast ?? 0) && !invented.length;
-  return { found: found.length, missed: e.places.filter((x) => !found.includes(x)), invented: invented.map((p) => p.name), ok };
+  const banned = pins.filter((p) => (p.country && p.country !== e.country) || e.never?.some((x) => sameAs(p.name, x)));
+  const invented = pins.filter((p) => banned.includes(p) || (e.all && !known.some((x) => isIt(p.name, x))) || (e.unplaced && p.evidence !== 'visual'));
+  const waits = online && e.places.length > 0 && !e.unplaced && status !== 'placed';
+  const ok = e.unplaced ? status !== 'placed' : found.length === e.places.length && checked.length >= (e.atLeast ?? 0) && !invented.length && !waits;
+  const critical = status !== 'placed' ? [] : e.unplaced ? [`placed though nothing says where it is${pins[0] ? ` (${pins[0].name})` : ''}`]
+    : [...banned.map((p) => `${p.name}${p.country && p.country !== e.country ? ` in ${p.country}` : ''} is not what the reel is about`), ...misplaced.filter((m) => m.km > FAR_KM).map((m) => `${m.name} is ${m.km === Infinity ? 'nowhere' : `${Math.round(m.km)} km off`}`)];
+  return { found: found.length, missed: e.places.filter((x) => !found.includes(x) && !astray.includes(x as Spot)).map(nameOf), invented: invented.map((p) => p.name),
+    misplaced: misplaced.map((m) => `${m.name} (${m.km === Infinity ? 'no point' : `${m.km < 10 ? m.km.toFixed(1) : Math.round(m.km)} km off`})`), ...(waits ? { waits } : {}), critical, ok };
 }
 
 export interface CompareRow {
@@ -66,6 +105,11 @@ export interface CompareRow {
   places: { name: string; evidence: string; geo: string }[];
   seconds: number;
   calls: number;
+  /** Tokens of the questions (with the images, when the provider counts) and the answers; est: about, it doesn't count. */
+  input?: number;
+  output?: number;
+  est?: boolean;
+  held?: boolean;
   /** Contact sheets the answer was based on (0 = text only). */
   images: number;
   models: string[];
@@ -129,7 +173,7 @@ export async function sheets(frames: { idx: number; b64: string }[], maxCount: n
 export async function compare(
   reels: KeyedReel[],
   provider: Provider,
-  o: { geocode: (q: string, cc: string) => Promise<Candidate[]>; onRow?: (r: CompareRow, i: number) => void },
+  o: { geocode: (q: string, cc: string) => Promise<Candidate[]>; onRow?: (r: CompareRow, i: number) => void; /** OpenStreetMap is asked (else no reel can be placed). */ online?: boolean; /** Another version of artifact/src. */ src?: string },
 ): Promise<{ rows: CompareRow[]; stopped: string | null }> {
   const caps = await provider.capabilities();
   const rows: CompareRow[] = [];
@@ -139,7 +183,7 @@ export async function compare(
   let noBig = false;
   for (const [i, s] of reels.entries()) {
     let saved: { status: string; pins: any[]; reason: string | null } = { status: 'unplaced', pins: [], reason: null };
-    const row: CompareRow = { url: s.url, tests: s.tests, status: 'failed', found: 0, evidenced: 0, osm: 0, places: [], seconds: 0, calls: 0, images: 0, models: [], note: '' };
+    const row: CompareRow = { url: s.url, tests: s.tests, status: 'failed', found: 0, evidenced: 0, osm: 0, places: [], seconds: 0, calls: 0, input: 0, output: 0, images: 0, models: [], note: '', ...(s.held ? { held: true } : {}) };
     const sample = async (prompt: string, opts: { modelTier?: Tier; images?: Buffer[]; schema?: { name: string; schema: Record<string, unknown> } }) => {
       row.calls++;
       row.images = opts.images?.length ?? 0;
@@ -151,9 +195,11 @@ export async function compare(
         messages: [{ role: 'user', content: [...(opts.images ?? []).map((b) => ({ type: 'image' as const, mediaType: 'image/jpeg', data: b.toString('base64') })), { type: 'text' as const, text: prompt }] }],
       });
       row.models.push(r.model);
+      const t = tokensOf(r.usage, prompt, r.text);
+      row.input! += t.input; row.output! += t.output; if (t.est) row.est = true;
       return { text: r.text, modelApplied: r.model, modelTierApplied: tier, truncated: r.truncated, usage: r.usage };
     };
-    const state: any = { mode: 'sql', pins: [], imagesOff, sample: Object.assign(sample, { provider: { id: provider.name } }), sampleLimits: limits, mcp: { callTool: async (_s: string, _t: string, a: { q: string; cc: string }) => o.geocode(a.q, a.cc) } };
+    const state: any = { mode: 'sql', pins: structuredClone(s.pins ?? []), imagesOff, sample: Object.assign(sample, { provider: { id: provider.name } }), sampleLimits: limits, mcp: { callTool: async (_s: string, _t: string, a: { q: string; cc: string }) => o.geocode(a.q, a.cc) } };
     let grids: [number, number][] = [];
     const page = loadSrc(FILES, {
       state,
@@ -164,9 +210,9 @@ export async function compare(
       framesToSheets: (frames: { idx: number; b64: string }[], lim: { maxCount: number } | null) => sheets(frames, lim?.maxCount ?? 0, grids),
       opInsertPins: async (_r: unknown, pins: any[], status: string, reason: string | null) => void (saved = { status, pins, reason }),
       opSetStatus: async (_r: unknown, status: string, reason: string | null) => void (saved = { status, pins: [], reason }),
-    });
+    }, o.src);
     grids = page.SHEET_GRIDS;
-    const reel = { id: String(i), kind: 'ig_reel', source: parseReelLink(s.url)?.source ?? 'instagram', caption: s.caption, note: null, transcript: s.transcript };
+    const reel = { id: String(i), kind: 'ig_reel', source: parseReelLink(s.url)?.source ?? 'instagram', caption: s.caption, note: s.note ?? null, transcript: s.transcript };
     const frames = s.frames.map((b64, idx) => ({ idx, b64 }));
     const job: any = { stats: {}, noBig };
     const t0 = Date.now();
@@ -185,7 +231,7 @@ export async function compare(
       row.status = saved.status;
       row.places = saved.pins.map((p) => ({ name: p.place_name, evidence: p.evidence, geo: p.geo_source }));
       row.osm = row.places.filter((p) => p.geo === 'osm').length;
-      if (s.expect) row.key = score(s.expect, saved.pins.map((p) => ({ name: p.place_name, country: p.country, evidence: p.evidence })), saved.status);
+      if (s.expect) row.key = score(s.expect, saved.pins.map((p) => ({ name: p.place_name, country: p.country, evidence: p.evidence, lat: p.lat, lng: p.lng })), saved.status, o.online);
       row.note += saved.reason ?? '';
       if (job.stats.cut) row.note += ' answer cut off: places may be missing';
     } catch (e) {
@@ -203,7 +249,12 @@ export async function compare(
 }
 
 const keyCell = (r: CompareRow) =>
-  !r.key ? '' : (r.key.ok ? 'right' : 'wrong') + (r.key.missed.length ? `, missed ${r.key.missed.join(', ')}` : '') + (r.key.invented.length ? `, invented ${r.key.invented.join(', ')}` : '');
+  !r.key ? '' : (r.key.ok ? 'right' : 'wrong') + (r.key.missed.length ? `, missed ${r.key.missed.join(', ')}` : '') + (r.key.misplaced.length ? `, in the wrong spot ${r.key.misplaced.join(', ')}` : '') + (r.key.waits ? ', left waiting' : '') + (r.key.invented.length ? `, invented ${r.key.invented.join(', ')}` : '');
+/** The gate: what the map shows as sure and is wrong. A good average doesn't make up for one of these. */
+const gate = (rows: CompareRow[]) => {
+  const bad = rows.flatMap((r) => (r.key?.critical ?? []).map((t) => (r.held ? 'one of the reels held back' : `${r.tests}: ${t}`)));
+  return bad.length ? [`**Gate: failed.** ${bad.length} pin${bad.length === 1 ? '' : 's'} would send people to the wrong place:`, '', ...bad.map((t) => `- ${t}`)] : ['**Gate: passed.** No pin that the map shows as sure is in the wrong place.'];
+};
 /** The table as Markdown. */
 export function compareTable(rows: CompareRow[], label: string): string {
   const esc = (s: string) => s.replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
@@ -213,10 +264,12 @@ export function compareTable(rows: CompareRow[], label: string): string {
     '',
     '| Reel | Tests | Result | Key | Found | Evidence checked | On OSM | Places | Model s | Calls | Sheets | Note |',
     '|---|---|---|---|---|---|---|---|---|---|---|---|',
-    ...rows.map((r) => `| ${r.url.split('/').filter(Boolean).pop()} | ${esc(r.tests)} | ${r.status} | ${keyCell(r)} | ${r.found} | ${r.evidenced} | ${r.osm} | ${esc(r.places.map((p) => `${p.name} (${p.evidence}, ${p.geo === 'osm' ? 'OSM' : 'estimate'})`).join('; '))} | ${r.seconds.toFixed(1)} | ${r.calls} | ${r.images} | ${esc(r.note)} |`),
+    ...rows.map((r) => r.held ? `| ${r.url.split('/').filter(Boolean).pop()} | held back | | ${r.key?.ok ? 'right' : 'wrong'} | | | | | ${r.seconds.toFixed(1)} | ${r.calls} | | |` : `| ${r.url.split('/').filter(Boolean).pop()} | ${esc(r.tests)} | ${r.status} | ${keyCell(r)} | ${r.found} | ${r.evidenced} | ${r.osm} | ${esc(r.places.map((p) => `${p.name} (${p.evidence}, ${p.geo === 'osm' ? 'OSM' : 'estimate'})`).join('; '))} | ${r.seconds.toFixed(1)} | ${r.calls} | ${r.images} | ${esc(r.note)} |`),
     '',
-    `Answer key: ${rows.filter((r) => r.key?.ok).length} of ${rows.filter((r) => r.key).length} right, ${sum((r) => r.key?.missed.length ?? 0)} places missed, ${sum((r) => r.key?.invented.length ?? 0)} invented. ` +
-    `${rows.filter((r) => r.status === 'placed').length} of ${rows.length} reels placed, ${rows.filter((r) => r.status === 'failed').length} failed. ${sum((r) => r.found)} places found, ${sum((r) => r.evidenced)} with checked evidence, ${sum((r) => r.osm)} matched on OpenStreetMap. ${sum((r) => r.calls)} model calls, ${sum((r) => r.seconds).toFixed(0)} s of model time.`,
+    `Answer key: ${rows.filter((r) => r.key?.ok).length} of ${rows.filter((r) => r.key).length} right, ${sum((r) => r.key?.missed.length ?? 0)} places missed, ${sum((r) => r.key?.misplaced.length ?? 0)} in the wrong spot, ${sum((r) => r.key?.invented.length ?? 0)} invented. ` +
+    `${rows.filter((r) => r.status === 'placed').length} of ${rows.length} reels placed, ${rows.filter((r) => r.status === 'failed').length} failed. ${sum((r) => r.found)} places found, ${sum((r) => r.evidenced)} with checked evidence, ${sum((r) => r.osm)} matched on OpenStreetMap. ${sum((r) => r.calls)} model calls, ${sum((r) => r.seconds).toFixed(0)} s of model time, ${sum((r) => (r.input ?? 0) + (r.output ?? 0))} tokens${rows.some((r) => r.est) ? ' (about)' : ''}.`,
+    '',
+    ...gate(rows),
     '',
   ].join('\n');
 }

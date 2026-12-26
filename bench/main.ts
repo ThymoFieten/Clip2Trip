@@ -9,7 +9,7 @@ import { basename, join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { createProvider, isLocalUrl, patient, probe, readLlmConfig, type LlmConfig, type Provider } from '../lib/llm/index.js';
-import { dbDir, homeDir } from '../lib/local/app.js';
+import { dbDir, homeDir, ROOT } from '../lib/local/app.js';
 import { claudeCode, claudeCodeHelp } from '../lib/local/claude-code.js';
 import { geocode } from '../lib/local/geocode.js';
 import { fetchMedia } from '../lib/local/media.js';
@@ -21,21 +21,29 @@ import { tryHome, useTryHome } from '../lib/local/try-home.js';
 import { errText } from '../lib/local/util.js';
 import { ensureYtdlp } from '../lib/local/ytdlp-setup.js';
 import * as cli from './claude-cli.js';
-import { benchmark, benchReport, DEFAULT_STAGES, newCalls, overall, promptStamp, providerSample, replaySample, STAGES, type Backend, type BenchRow, type StageName } from './plan.js';
+import { calibrate, calibrationText, JUDGE_QUESTIONS, judgeWith, type Judge } from './judge.js';
+import { benchmark, benchReport, DEFAULT_STAGES, newCalls, stageFits, overall, promptStamp, providerSample, replaySample, STAGES, type Backend, type BenchRow, type StageName } from './plan.js';
 import { add, questionsText, reelQuestions, tripQuestions } from './questions.js';
 import { withKeys } from './reel-keys.js';
-import { compare, compareTable, type CompareRow } from './reels.js';
+import { REEL_TASKS } from './reel-tasks.js';
+import { compare, compareTable, type CompareRow, type KeyedReel } from './reels.js';
 import { TRIPS } from './trips.js';
+import { ofReel, ofStage, shootAll, sourceAt, versusReport, type Task } from './versus.js';
 import { reelsVerdict, tripsVerdict, verdictText, type SetupFacts, type Verdict } from './verdict.js';
 import { Watch } from './watch.js';
 
 export const HELP = `npm run test-model            a quick test: 3 sample reels and one short trip
-npm run test-model full       a longer one: all 10 sample reels and 5 trips
+npm run test-model full       a longer one: all 10 sample reels, ${REEL_TASKS.filter((t) => !t.held).length} written ones and 5 trips
 
 It asks before it starts. The rest is for people who change Clip2Trip; words can be combined:
   reels | trips               only one of the two jobs
   only nz,par                 these trips (npm run test-model list shows them)
   all                         every trip and every reel
+  held                        only what is held back: never improve a prompt by looking at those. The report gives just the scores
+  against <commit>            the map's code of that commit (main, HEAD~3, ...) and of this folder on the same tasks, in turns:
+                              the 5 trips, the written reels and what is held back ("full": the sample reels too)
+  runs 5                      with "against": so many times each (3)
+  judge                       a model reads whether a note says what it has to; first it is tested itself, on notes with a known answer
   stage days,rework           only these parts of planning: ${Object.keys(STAGES).join(', ')}
   offline                     no OpenStreetMap and no routing (faster, less real)
   parallel 4                  so many parts of the planning test at once
@@ -49,7 +57,7 @@ It asks before it starts. The rest is for people who change Clip2Trip; words can
 export const QUICK_REELS = ['https://www.tiktok.com/@roadynz/video/7538214292923911442', 'https://www.tiktok.com/@takashiifromjapan/video/7364038640172895496', 'https://www.tiktok.com/@travel.japan_together/video/7318328025093770497'];
 export const QUICK_TRIP = 'par';
 
-const FLAGS = ['full', 'reels', 'trips', 'all', 'offline', 'try', 'claude', 'yes', 'list', 'help'], VALUES = ['only', 'stage', 'parallel', 'model', 'replay', 'save'];
+const FLAGS = ['full', 'reels', 'trips', 'all', 'held', 'judge', 'offline', 'try', 'claude', 'yes', 'list', 'help'], VALUES = ['only', 'stage', 'parallel', 'model', 'replay', 'save', 'against', 'runs'];
 export function readWords(args: string[]) {
   const flags = new Set<string>(), values: Record<string, string> = {};
   for (let i = 0; i < args.length; i++) {
@@ -67,12 +75,17 @@ export function readWords(args: string[]) {
   if (noTrip) throw new Error(`There is no trip "${noTrip}". Trips: ${TRIPS.map((t) => t.id).join(', ')}`);
   if (noStage) throw new Error(`There is no part "${noStage}". Parts: ${Object.keys(STAGES).join(', ')}`);
   if (values.parallel && !(Number(values.parallel) >= 1)) throw new Error('"parallel" needs a number.');
-  const big = flags.has('full') || flags.has('all'), planning = !!only || !!values.stage;
+  if (values.runs && !(Number.isInteger(Number(values.runs)) && Number(values.runs) >= 1)) throw new Error('"runs" needs a number.');
+  if (values.runs && !values.against) throw new Error('"runs" goes with "against".');
+  const big = flags.has('full') || flags.has('all'), planning = !!only || !!values.stage, against = !!values.against, held = flags.has('held');
+  const readsReels = flags.has('reels') || (!flags.has('trips') && !planning), plansTrips = flags.has('trips') || planning || !flags.has('reels');
   return {
     flags, values, stages,
     // Naming trips or parts of planning means: only that, unless "reels" is there too.
-    reels: flags.has('reels') || (!flags.has('trips') && !planning) ? (big ? SEED_REELS.length : QUICK_REELS.length) : 0,
-    trips: only ? TRIPS.filter((t) => only.includes(t.id)) : flags.has('reels') && !flags.has('trips') && !planning ? [] : flags.has('all') ? TRIPS : big ? TRIPS.filter((t) => t.core) : TRIPS.filter((t) => t.id === QUICK_TRIP),
+    /** So many sample reels, and which written ones. */
+    reels: !readsReels || held ? 0 : big ? SEED_REELS.length : against ? 0 : QUICK_REELS.length,
+    tasks: !readsReels ? [] : REEL_TASKS.filter((t) => (held ? t.held : flags.has('all') || against || (big && !t.held))),
+    trips: only ? TRIPS.filter((t) => only.includes(t.id)) : !plansTrips ? [] : held ? TRIPS.filter((t) => t.held) : flags.has('all') ? TRIPS : against ? TRIPS.filter((t) => t.core || t.held) : big ? TRIPS.filter((t) => t.core) : TRIPS.filter((t) => t.id === QUICK_TRIP),
   };
 }
 type Words = ReturnType<typeof readWords>;
@@ -153,8 +166,8 @@ export async function testModel(args: string[]): Promise<number> {
   try { w = readWords(args); } catch (e) { console.error(`${errText(e)}\n\n${HELP}`); return 1; }
   if (w.flags.has('help')) return (say(HELP), 0);
   if (w.flags.has('list')) {
-    for (const t of TRIPS) say(`${t.core ? '*' : ' '} ${t.id.padEnd(5)}${t.title}\n        who: ${t.who}; by: ${t.moves}\n        tests: ${t.tests}`);
-    say(`\n* = the trips of "full"; the quick test plans ${QUICK_TRIP}; "all" plans every trip.`);
+    for (const t of TRIPS) say(`${t.core ? '*' : t.held ? '-' : ' '} ${t.id.padEnd(5)}${t.title}\n        who: ${t.who}; by: ${t.moves}\n        tests: ${t.tests}`);
+    say(`\n* = the trips of "full"; - = held back; the quick test plans ${QUICK_TRIP}; "all" plans every trip.`);
     return 0;
   }
   // Paths as typed: from where npm was started.
@@ -162,13 +175,17 @@ export async function testModel(args: string[]): Promise<number> {
   const settings = readSettings(tryHome()), home = useTryHome();
   process.chdir(home);
   if (replay) return replayRun(w, replay, save);
+  let old: ReturnType<typeof sourceAt> | null = null;
+  try { if (w.values.against) old = sourceAt(w.values.against, ROOT); } catch (e) { return (console.error(errText(e)), 1); }
+  const runs = old ? Number(w.values.runs) || 3 : 1;
 
   const model = await chooseModel(w, settings, (ms, why) => say(`  (limit reached, waiting ${ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`}: ${why})`));
   if (typeof model === 'string') return (console.error(model), 1);
   const { provider: p, facts } = model, watch = new Watch();
   const label = `${p.label}${p.models.quick === p.models.default ? '' : `, with ${p.models.quick} for the first read of a reel`}`;
   say(`Testing: ${label} (${model.from})`);
-  const range = add(reelQuestions(w.reels), await tripQuestions(w.trips, w.stages));
+  const once = add(reelQuestions(w.reels + w.tasks.length), await tripQuestions(w.trips, w.stages)), times = old ? 2 * runs : 1, judging = w.flags.has('judge') ? JUDGE_QUESTIONS : 0;
+  const range = { min: once.min * times + judging, max: once.max * times + judging };
   say(`About ${questionsText(range)} questions. ${model.cost}`);
   if (!w.flags.has('yes')) {
     const ask = createPrompter(), go = await ask.yes('Start?', false);
@@ -178,6 +195,12 @@ export async function testModel(args: string[]): Promise<number> {
   say();
   if (w.reels) await model.tryImage?.();
   const provider = watch.wrap(p);
+  // The judge asks past the watch: a mistake of the judge is none of the model that plans.
+  let judge: Judge | undefined;
+  if (w.flags.has('judge')) {
+    try { const c = await calibrate(judgeWith(p)); say(`${calibrationText(c)}\n`); if (c.usable) judge = judgeWith(p); }
+    catch (e) { say(`The judge could not be tested (${errText(e).slice(0, 160)}), so the words count.\n`); }
+  }
 
   const shared = new SharedStore(dbDir()), use: SharedStore['use'] = (fn, o) => shared.use(fn, o), online = !w.flags.has('offline'), t0 = Date.now();
   const lookups = { asked: 0, failed: 0 };
@@ -190,17 +213,45 @@ export async function testModel(args: string[]): Promise<number> {
   const jobs: { name: string; v: Verdict }[] = [], calls = newCalls();
   const same = (): Verdict => ({ kind: 'untested', line: 'Not tested, for the same reason.', more: [], todo: [] });
   let reels: CompareRow[] = [], rows: BenchRow[] = [];
+  const names: Record<StageName, string> = { wish: 'the wishlist', route: 'the route', days: 'the days', rework: 'changing a day', e2e: 'route and days in one go' };
+  const viaClaude = facts.kind === 'claude'; // like claude.ai's sample: no JSON schema, the page's prompt alone
+  const parallel = Number(w.values.parallel) || (viaClaude ? 4 : 1);
   try {
+    let got: KeyedReel[] = [];
     if (w.reels) {
-      say('Reading reels');
       let ready: boolean | null = null;
       const io = { ok: () => {}, todo: (t: string) => say(`  ${t}`), say: (t: string) => say(`  ${t}`), save: (v: Record<string, string>) => void Object.assign(process.env, v) /* for this run; no .env is changed */, check: false };
-      const got = await gatherReels(join(home, 'seed'), w.reels, async (url) => {
+      got = withKeys(await gatherReels(join(home, 'seed'), w.reels, async (url) => {
         if (!(ready ??= await ensureYtdlp(io))) throw new Error('yt-dlp is missing');
         return fetchMedia(url);
-      }, say);
+      }, say));
+    }
+    const all = [...got, ...w.tasks];
+    if (old) {
+      const src = { old: old.dir, new: undefined }, asked: object[] = [], tasks: Task[] = [
+        ...all.map((r): Task => ({ name: r.held ? r.url.split('/').at(-2)! : r.tests, kind: 'reels', held: !!r.held, shoot: async (v) => ofReel((await compare([r], provider, { geocode: lookup, online, src: src[v] })).rows[0]!) })),
+        ...w.trips.flatMap((sc) => w.stages.filter((s) => stageFits(sc, s)).map((s): Task => ({ name: `${sc.id} ${s}`, kind: 'trips', held: !!sc.held,
+          shoot: async (v) => {
+            const own = newCalls(), r = await STAGES[s](sc, { sample: providerSample(provider, !viaClaude), backend, calls: own, src: src[v], ...(judge ? { judge } : {}) });
+            if (!sc.held) asked.push(...own.log.map((c) => ({ trip: sc.id, version: v, ...c })));
+            return ofStage(r);
+          } })))];
+      let dry = 0; // a service that is down for good: no use in trying every task
+      watch.start('trips');
+      const shots = await shootAll(tasks, runs, { parallel, stop: () => !!watch.stopped || dry >= 8, onShot: (s, done, n) => { dry = s.score == null ? dry + 1 : 0; watch.start('trips'); say(`  ${done} of ${n}: ${s.version}, ${s.task}: ${s.score == null ? 'no result' : `${Math.round(s.score * 100)}%`}${s.critical.length ? ', critical' : ''}`); } });
+      const { text } = versusReport(shots, { old: `${w.values.against} (${old.commit.slice(0, 7)})`, new: 'this folder' }, runs);
+      const dir = join(home, 'results'), file = join(dir, `against-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}-${p.models.default.replace(/[^\w.-]+/g, '_')}`);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(file + '.md', `${text}\nModel: ${label}.\n`);
+      writeFileSync(file + '.json', JSON.stringify({ label, old: old.commit, runs, shots: shots.map((s) => (s.held ? { ...s, critical: s.critical.map(() => 'held back'), lost: undefined, pins: undefined, error: s.error && 'held back' } : s)) }, null, 1));
+      writeFileSync(file + '-calls.jsonl', asked.map((c) => JSON.stringify(c)).join('\n') + '\n');
+      say(`\n${text}\nDetails: ${file}.md`);
+      return 0;
+    }
+    if (w.reels || all.length) {
+      say('Reading reels');
       watch.start('reels');
-      ({ rows: reels } = await compare(withKeys(got), provider, { geocode: lookup, onRow: (r, i) => say(`  ${i + 1} of ${got.length}: ${r.key?.ok ? 'right' : r.status === 'failed' ? 'no answer' : 'not right'} (${r.tests}; ${r.seconds.toFixed(0)} s)`) }));
+      ({ rows: reels } = await compare(all, provider, { geocode: lookup, online, onRow: (r, i) => say(`  ${i + 1} of ${all.length}: ${r.key?.ok ? 'right' : r.status === 'failed' ? 'no answer' : 'not right'} (${r.held ? 'held back' : r.tests}; ${r.seconds.toFixed(0)} s)`) }));
       jobs.push({ name: 'Reads reels', v: reelsVerdict({ rows: reels, missing: w.reels - got.length }, watch.of('reels'), facts) });
       say();
     }
@@ -208,9 +259,7 @@ export async function testModel(args: string[]): Promise<number> {
     else if (w.trips.length) {
       say('Planning trips');
       watch.start('trips');
-      const names: Record<StageName, string> = { wish: 'the wishlist', route: 'the route', days: 'the days', rework: 'changing a day', e2e: 'route and days in one go' };
-      const viaClaude = facts.kind === 'claude'; // like claude.ai's sample: no JSON schema, the page's prompt alone
-      rows = await benchmark(w.trips, w.stages, { sample: providerSample(provider, !viaClaude), backend, calls, parallel: Number(w.values.parallel) || (viaClaude ? 4 : 1),
+      rows = await benchmark(w.trips, w.stages, { sample: providerSample(provider, !viaClaude), backend, calls, parallel, ...(judge ? { judge } : {}),
         onStage: (sc, r) => say(`  ${sc.title}, ${names[r.stage as StageName]}: ${r.score == null ? 'no result' : `${Math.round(r.score * 100)}%`}${r.error ? ` (${r.error.slice(0, 160)})` : ''} (${r.calls === 1 ? '1 question' : `${r.calls} questions`}, ${r.seconds} s)`) });
       const routed = rows.some((r) => r.stages.some((s) => s.stage === 'route' || s.stage === 'e2e'));
       jobs.push({ name: 'Plans trips', v: tripsVerdict(rows, watch.of('trips'), facts, { route: routed || !w.stages.includes('route'), lookupsFailed: lookups.failed > 0 }) });

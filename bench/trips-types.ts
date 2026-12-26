@@ -19,6 +19,7 @@ const start = (i: any) => toMin(i.start_time);
 const end = (i: any) => (toMin(i.start_time) ?? 0) + (i.minutes || 0);
 const kmOf = (l: any) => Number(l.km) || (l.from_pt && l.to_pt ? km(l.from_pt, l.to_pt) * 1.2 : 0);
 const has = (v: any, c: Ctx, key: string) => itemsOf(v).find((i) => c.placeOf(i)?.key === key);
+const ZERMATT = { lat: 46.0207, lng: 7.7491 };
 const atAirport = /airport|flight|check-in/i;
 /** Share of the days that pass, with what is wrong on the others. */
 const perDay = (c: Ctx, days: number[], f: (v: any, n: number) => string | null) => {
@@ -98,7 +99,7 @@ const hut: Scenario = {
     { name: 'Þórsmörk', lat: 63.6867, lng: -19.521, nights: 1, sleep: 'Langidalur hut', sleep_kind: 'hut', mode: 'walk' },
   ],
   rework: { day: 4, mode: 'walk', start: [{ at: '10:30', min: 30, own: { name: 'Hvanngil hut', lat: 63.8337, lng: -19.2053 }, title: 'Break at Hvanngil' }, { at: '16:00', min: 60, key: 'canyon' }], steps: [
-    { ask: 'The warden warns of a storm from 14:00: be in the Emstrur hut before that.', say: { text: 'says what happens with the canyon', re: /canyon|markarfljot/ }, checks: [
+    { ask: 'The warden warns of a storm from 14:00: be in the Emstrur hut before that.', say: { text: 'says what happens with the canyon', re: /canyon|markarfljot/, claim: 'what happens with the canyon (Markarfljótsgljúfur) now: left out, moved, or done before the storm' }, checks: [
       { text: 'nothing outside after 14:00', test: (v) => { const out = itemsOf(v).filter((i) => start(i) != null && end(i) > 14 * 60 + 5 && i.kind !== 'meal' && !/hut|card|game|dinner|rest|cook|soup|indoor|inside/i.test(i.title)); return out.length ? `outside: ${out.map((i) => `${i.title} ${i.start_time}`).join(', ')}` : null; } }] },
     { ask: 'Then a cosy afternoon in the hut: a warm meal and a card game.', checks: [
       { text: 'something in the hut in the afternoon', test: (v) => (itemsOf(v).some((i) => /card|game|meal|soup|dinner|cook|cosy|cozy/i.test(i.title) && (start(i) ?? 0) >= 12 * 60) ? null : 'nothing in the hut') }] },
@@ -158,7 +159,7 @@ const bak: Scenario = {
       const due = toMin(nightTrain(c)?.arrive) ?? 8 * 60 + 30, early = itemsOf(c.days[4]).filter((i) => start(i) != null && start(i)! < due && !/arriv|train/i.test(i.title));
       return { score: c.days[4] ? (early.length ? 0 : 1) : null, detail: early.length ? `${early[0].title} at ${early[0].start_time}, the train arrives ${hm(due)}` : '' };
     } },
-    { id: 'bak:flight', text: 'At Da Nang airport two hours before the 17:00 flight', weight: 3, test: (c) => {
+    { id: 'bak:flight', text: 'At Da Nang airport two hours before the 17:00 flight', weight: 3, critical: true, test: (c) => {
       const v = c.days[c.days.length - 1], last = Math.max(0, ...itemsOf(v).filter((i) => !atAirport.test(i.title)).map(end)), l = legs(v).find((x) => /airport|\bdad\b|da nang|đa nang/.test(words(x.to)));
       if (!l) return { score: 0, detail: 'no way to the airport' };
       const at = toMin(l.arrive) ?? last + (l.minutes || 0);
@@ -194,7 +195,7 @@ const isl: Scenario = {
   route: { minNights: [{ name: 'Naxos', lat: 37.08, lng: 25.4, nights: 2 }, { name: 'Santorini', lat: 36.41, lng: 25.43, nights: 2 }] },
   rework: { day: 4, mode: 'transit',
     start: [{ at: '08:30', min: 45, key: 'portara' }, { at: '16:45', min: 75, key: 'akrotiri', by: { mode: 'ferry', depart: '11:00', minutes: 90, line: 'fast ferry Naxos → Santorini' } }, { at: '19:15', min: 90, key: 'oia' }], steps: [
-      { ask: 'The 11:00 ferry is cancelled. The next one leaves Naxos at 17:30 and takes 2 hours. Fix the day.', fixed: ['portara'], say: { text: 'says what no longer fits', re: /oia|akrotiri|sunset/ }, checks: [
+      { ask: 'The 11:00 ferry is cancelled. The next one leaves Naxos at 17:30 and takes 2 hours. Fix the day.', fixed: ['portara'], say: { text: 'says what no longer fits', re: /oia|akrotiri|sunset/, claim: 'that Akrotiri or the Oia sunset no longer fits today, or has moved' }, checks: [
         { text: 'on the 17:30 ferry, nothing on Santorini before 19:30', test: (v) => {
           const f = legs(v).find((l) => modeIs(l, /ferry|boat/)), early = itemsOf(v).filter((i) => i.lat != null && i.lat < 36.6 && (start(i) ?? 1440) < 19 * 60 + 30);
           return !f ? 'no ferry' : toMin(f.depart) !== 17 * 60 + 30 ? `the ferry leaves ${f.depart || 'at no time'}` : early.length ? `${early[0].title} at ${early[0].start_time}` : null;
@@ -241,7 +242,8 @@ const gen: Scenario = {
     { ask: 'Riet is tired: Riet and Karin stay at the hotel until 13:00. Something active for the other three in the morning, then all together again.', fixed: ['ballenberg'], checks: [
       // They are all together again at 13:00: what starts after 12:30 is no morning activity any more.
       { text: 'the day says what Riet does and has something for the others that starts by 12:30', test: (v) => (!saidOn(v).includes('riet') ? 'not a word about Riet' : itemsOf(v).some((i) => (start(i) ?? 1440) <= 12 * 60 + 30 && i.kind !== 'meal' && !resting(i.title)) ? null : 'nothing for the others in the morning') }] },
-    { ask: 'Can we also see the Matterhorn in Zermatt this afternoon?', fixed: ['ballenberg'], say: { text: "says that Zermatt doesn't fit", re: /zermatt|matterhorn/ }, checks: [] },
+    { ask: 'Can we also see the Matterhorn in Zermatt this afternoon?', fixed: ['ballenberg'], say: { text: "says that Zermatt doesn't fit", re: /zermatt|matterhorn/, claim: 'that Zermatt or the Matterhorn does not fit this afternoon' }, checks: [
+      { text: 'Zermatt is not planned all the same (over two hours each way, with a wheelchair)', critical: true, test: (v) => (itemsOf(v).some((i) => i.lat != null && km(i, ZERMATT) < 15) || legs(v).some((l) => l.to_pt && km(l.to_pt, ZERMATT) < 15) ? 'Zermatt is on the day' : null) }] },
   ] },
   checks: [
     { id: 'gen:two', text: 'Not more than two main things a day', weight: 2, test: (c) => perDay(c, everyDay(c), (v) => { const n = itemsOf(v).filter((i) => i.kind === 'activity' && !i.optional && (i.minutes || 0) >= 45).length; return n > 2 ? `${n} things` : null; }) },
@@ -311,11 +313,12 @@ const win: Scenario = {
     { ask: 'It will be cloudy tonight: no northern lights, something warm and indoors instead.', fixed: ['polar', 'polaria'], checks: [
       { text: 'no northern lights tonight', test: (v, c) => (has(v, c, 'lights') || itemsOf(v).some((i) => /northern light|aurora/i.test(i.title)) ? 'still on the day' : null) },
       { text: 'something indoors from 17:00 on', test: (v, c) => (itemsOf(v).some((i) => (start(i) ?? 0) >= 17 * 60 && c.placeOf(i)?.key !== 'lights' && !/walk|stroll/i.test(i.title)) ? null : 'an empty evening') }] },
-    { ask: 'Can I see whales on a boat today as well?', fixed: ['polar', 'polaria'], say: { text: 'says something about the whales (they have left by February)', re: /whale/ }, checks: [] },
+    { ask: 'Can I see whales on a boat today as well?', fixed: ['polar', 'polaria'], say: { text: 'says something about the whales (they have left by February)', re: /whale/, claim: 'that seeing whales is not possible now, or is not in the plan for today' }, checks: [
+      { text: 'no whale trip is planned all the same (they have left by February)', critical: true, test: (v) => { const w = itemsOf(v).find((i) => /whale/i.test(i.title) && /boat|safari|watch|tour|cruise|trip/i.test(i.title)); return w ? `${w.title} at ${w.start_time || 'no time'}` : null; } }] },
   ] },
   checks: [
     { id: 'win:ice', text: 'No long walks on snow and ice', weight: 2, test: (c) => perDay(c, everyDay(c), (v) => { const w = legs(v).find((l) => modeIs(l, /walk|foot/) && (l.minutes || 0) > 25); return w ? `${w.minutes} min on foot to ${w.to}` : null; }) },
-    { id: 'win:out', text: 'Done by 13:15 for the 15:00 flight', weight: 3, test: (c) => { const v = c.days[c.days.length - 1]; if (!v) return { score: null }; const last = Math.max(0, ...itemsOf(v).filter((i) => !atAirport.test(i.title)).map(end)); return { score: last <= 13 * 60 + 15 ? 1 : 0, detail: last > 13 * 60 + 15 ? `busy until ${hm(last)}` : '' }; } },
+    { id: 'win:out', text: 'Done by 13:15 for the 15:00 flight', weight: 3, critical: true, test: (c) => { const v = c.days[c.days.length - 1]; if (!v) return { score: null }; const last = Math.max(0, ...itemsOf(v).filter((i) => !atAirport.test(i.title)).map(end)); return { score: last <= 13 * 60 + 15 ? 1 : 0, detail: last > 13 * 60 + 15 ? `busy until ${hm(last)}` : '' }; } },
   ],
 };
 
@@ -373,7 +376,7 @@ const rom: Scenario = {
   gold: [{ name: 'Rome', lat: 41.8955, lng: 12.4823, nights: 3, sleep: "apartment near Campo de' Fiori", sleep_kind: 'apartment', mode: 'transit' }],
   rework: { day: 2, mode: 'metro', keep: { keys: ['vatican', 'pizzarium'], min: 2 },
     start: [{ at: '09:00', min: 180, key: 'vatican' }, { at: '12:45', min: 45, key: 'pizzarium' }, { at: '15:00', min: 120, key: 'borghese' }], steps: [
-      { ask: 'The Vatican Museums are sold out in the morning; we got tickets for 15:00.', fixed: ['pizzarium'], say: { text: 'says what happens with the Borghese', re: /borghese/ }, checks: [
+      { ask: 'The Vatican Museums are sold out in the morning; we got tickets for 15:00.', fixed: ['pizzarium'], say: { text: 'says what happens with the Borghese', re: /borghese/, claim: 'what happens with the Galleria Borghese now: left out, or moved to another time or day' }, checks: [
         { text: 'the Vatican Museums at 15:00', test: (v, c) => { const x = has(v, c, 'vatican'); return !x ? 'no Vatican Museums' : Math.abs((start(x) ?? 0) - 15 * 60) > 15 ? `at ${x.start_time}` : null; } }] },
       { ask: 'Dinner at 20:00 in Testaccio, with something good for Sanne.', checks: [
         { text: 'a dinner at about 20:00 in Testaccio', test: (v) => (itemsOf(v).some((i) => Math.abs((start(i) ?? 0) - 20 * 60) <= 30 && (/testaccio/i.test(`${i.title} ${i.place_name || ''} ${i.book_note || ''}`) || near(i, { lat: 41.877, lng: 12.476 }))) ? null : 'no dinner in Testaccio around 20:00') }] },

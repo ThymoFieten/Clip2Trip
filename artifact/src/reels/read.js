@@ -3,7 +3,8 @@ import { MAX_PLACES, CATS } from "../base/constants.js";
 import { withSchema, clip, jsonObj, listOf, TXT, NUM } from "../base/values.js";
 import { state } from "../base/state.js";
 import { nameKey } from "../merge.js";
-import { localWords } from "../geomatch.js";
+import { fold, localWords } from "../geomatch.js";
+import { countryName } from "../base/countries.js";
 import { aiName } from "./ai-messages.js";
 import { buildPrompt } from "./prompt.js";
 import { framesToSheets } from "./contact-sheets.js";
@@ -41,6 +42,11 @@ const MORE_ASKS = 3;
 export async function askClaude(reel, frames, job, tier = "quick", extra = "") {
   const lim = state.sampleLimits && state.sampleLimits.images;
   let images = !state.imagesOff && lim ? await framesToSheets(frames, lim) : [];
+  // Nothing to read: any answer would be made up, and count as a guess.
+  if (!images.length && ![reel.caption, reel.note, reel.transcript].some((t) => /[\p{L}\p{N}]/u.test(t || ""))) {
+    job.hadImages = false;
+    return { unplaced: true, reason: "No text and no images to read" };
+  }
   const call = async (imgs, more = "") => {
     const ctl = new AbortController(); job.ctl = ctl;
     if (job.cancelled) ctl.abort();
@@ -107,10 +113,27 @@ export async function askClaude(reel, frames, job, tier = "quick", extra = "") {
 export const PROMPT_V = 2;
 const reelSchema = () => ({ name: "places", schema: jsonObj({ places: listOf({ place_name: TXT, search: TXT, region: TXT, country: TXT, precision: { type: "string", enum: ["exact", "area", "region"] }, lat: NUM, lng: NUM,
   category: { type: "string", enum: CATS }, blurb: TXT, time_needed: TXT, source: { type: "string", enum: EVIDENCE }, quote: TXT, unplaced: { type: "boolean" } }), reason: TXT }) });
+// The reel's 📍 lines, each once.
+const reelText = (reel) => [reel.caption, reel.note].filter(Boolean).join("\n");
+const tagsOf = (reel) => [...new Map((reelText(reel).match(/📍(?=[^\n📍]*\p{L})[^\n📍]{2,}/gu) || []).map((t) => [readKey(t), t])).values()];
+// The 📍 lines an answer says nothing about. A line is dealt with when all it says is a place's name, its quote or where the
+// places are ("📍 Kyoto, Japan" next to "📍 Fushimi Inari"), or when it says more than the name of a place no other line was for.
+function tagsLeft(reel, got) {
+  const words = (...t) => t.flatMap((s) => localWords(s).concat(fold(s).split(" ").filter(Boolean))), within = (a, b) => a.length > 0 && a.every((w) => b.includes(w));
+  const where = got.flatMap((p) => words(p.region, countryName(String(p.country || "").toUpperCase()), p.country)), used = new Set();
+  return tagsOf(reel).filter((t) => !within(words(t), where)).filter((t) => {
+    const tag = words(t), p = got.find((x) => within(tag, words(x.place_name, x.search, x.source === "visual" ? "" : x.quote).concat(where)));
+    if (p) used.add(p);
+    return !p;
+  }).filter((t) => {
+    const p = got.find((x) => !used.has(x) && [x.place_name, x.search].some((n) => within(words(n), words(t))));
+    if (p) used.add(p);
+    return !p;
+  });
+}
 // How many places the reel's own text promises: its 📍 lines, or "7 hidden gems" (0 = it doesn't say).
-function promisedPlaces(reel) {
-  const text = [reel.caption, reel.note].filter(Boolean).join("\n");
-  const tags = new Set((text.match(/📍(?=[^\n📍]*\p{L})[^\n📍]{2,}/gu) || []).map(readKey)).size;
+function promisedPlaces(reel, tags = tagsOf(reel).length) {
+  const text = reelText(reel);
   const n = /(?:^|[^\d.,:])(\d{1,2})\s+(?:[\p{L}'’-]+\s+){0,3}(?:places|spots|gems|stops|temples|shrines|beaches|waterfalls|hikes|walks|viewpoints|cafes|cafés|restaurants|towns|islands|lakes|things to do|things to see)\b/iu.exec(text);
   return Math.min(MAX_PLACES, Math.max(tags, n && Number(n[1]) >= 2 ? Number(n[1]) : 0));
 }
@@ -129,7 +152,9 @@ export async function readReel(reel, job, ask) {
   };
   let raw = await ask("quick");
   if (!job.cancelled && !job.noBig && !single && !validateAnswer(raw, reel, job.hadImages).evidenced.length) raw = (await big()) || raw;
-  const had = job.hadImages, want = promisedPlaces(reel), got = answerPlaces(raw);
+  const had = job.hadImages, got = answerPlaces(raw).filter(Boolean);
+  // Fewer places than 📍 lines is fine when no line is left over.
+  const want = got.length && tagsLeft(reel, got).length ? promisedPlaces(reel) : promisedPlaces(reel, 0);
   if (!job.cancelled && got.length && got.length < want) {
     const extra = missedPrompt(want, got.map((p) => p && p.place_name));
     let more = null;

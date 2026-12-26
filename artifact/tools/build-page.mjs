@@ -3,20 +3,22 @@
 // together into artifact/map.html, the one file you can publish. The page is one script with one scope, so the order
 // in page.html counts. After a change in artifact/src: npm run build-page (a test fails when map.html is behind).
 import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const at = (p) => fileURLToPath(new URL(p, import.meta.url));
 const PAGE = at("../map.html");
 const read = (p) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 const INCLUDE = /^@include (.+)\n/gm;
-const template = () => read(at("../src/page.html"));
+const SRC = at("../src");
+const template = (src = SRC) => read(join(src, "page.html"));
 
-/** The files page.html names, in its order. */
-export const pageFiles = () => [...template().matchAll(INCLUDE)].map((m) => m[1]);
+/** The files page.html names, in its order. `src`: another version of artifact/src (npm run test-model against). */
+export const pageFiles = (src = SRC) => [...template(src).matchAll(INCLUDE)].map((m) => m[1]);
 
 /** A source file as it stands in the page: a .js file without its head (comments, imports, one empty line) and `export`. */
-export function pagePart(name) {
-  const text = read(at("../src/" + name));
+export function pagePart(name, src = SRC) {
+  const text = read(join(src, name));
   if (!name.endsWith(".js")) return text;
   return text.replace(/^(?:\/\*[\s\S]*?\*\/\n|import [^;]*;\n)*\n?/, "").replace(/^export /gm, "");
 }

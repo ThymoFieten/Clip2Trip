@@ -96,8 +96,8 @@ test('the answer key: found, missed and invented per reel', () => {
   assert.ok(sameAs('浅草寺', '浅草寺') && sameAs('浅草寺 (Senso-ji)', '浅草寺'), 'a name in another script is itself');
   assert.ok(!sameAs('浅草寺', '清水寺') && !sameAs('浅草寺 Temple', '清水寺 Temple'));
   const e = { country: 'NZ', places: ['Wanaka', 'Queenstown'], all: true };
-  assert.deepEqual(score(e, [{ name: 'Wanaka' }, { name: 'Queenstown' }], 'placed'), { found: 2, missed: [], invented: [], ok: true });
-  assert.deepEqual(score(e, [{ name: 'Wanaka' }, { name: 'Te Anau' }], 'placed'), { found: 1, missed: ['Queenstown'], invented: ['Te Anau'], ok: false });
+  assert.deepEqual(score(e, [{ name: 'Wanaka' }, { name: 'Queenstown' }], 'placed'), { found: 2, missed: [], invented: [], misplaced: [], critical: [], ok: true });
+  assert.deepEqual(score(e, [{ name: 'Wanaka' }, { name: 'Te Anau' }], 'placed'), { found: 1, missed: ['Queenstown'], invented: ['Te Anau'], misplaced: [], critical: [], ok: false });
   assert.equal(score({ country: 'JP', places: [], unplaced: true }, [{ name: 'Kinkaku-ji', evidence: 'visual' }], 'unplaced').ok, true, '"can\'t tell" was right');
   assert.equal(score({ country: 'JP', places: [], atLeast: 3 }, [{ name: 'A', evidence: 'on_screen' }], 'placed').ok, false);
 });
@@ -131,6 +131,6 @@ test('the reel test runs the page code, end to end (a fake model, no images)', a
   const { rows, stopped } = await compare([reel], provider, { geocode: async () => [{ name: 'Milford Sound', lat: -44.67, lng: 167.92, type: 'natural/bay', cc: 'NZ' }] as any });
   assert.equal(stopped, null);
   assert.equal(rows[0]!.status, 'placed', rows[0]!.note);
-  assert.deepEqual(rows[0]!.key, { found: 1, missed: [], invented: [], ok: true });
+  assert.deepEqual(rows[0]!.key, { found: 1, missed: [], invented: [], misplaced: [], critical: [], ok: true });
   assert.match(compareTable(rows, 'fake'), /Answer key: 1 of 1 right/);
 });

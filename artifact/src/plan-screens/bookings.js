@@ -22,7 +22,7 @@ export function bookingRows(plan) {
   return out;
 }
 // Per-person totals by currency. A fork counts its dearer option (which one happens is decided on the day).
-function costTotals(rows, defCur) {
+export function costTotals(rows, defCur) {
   const perDay = new Map(); // day -> branch -> {cur: sum}
   for (const r of rows) {
     if (r.cost == null) continue;
