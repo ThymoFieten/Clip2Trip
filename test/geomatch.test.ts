@@ -94,3 +94,15 @@ test('a bakery is a shop on OpenStreetMap: found for food, under its own name on
   assert.equal(pickCandidate({ ...at, name: 'Tartine Cafe' }, [shop('Tartine Bakery')]), null);
   assert.equal(pickCandidate(at, [shop('Tartine Bakery', 'shop/clothes')]), null);
 });
+
+test('a castle that is only a building on OpenStreetMap: found under exactly its own name', () => {
+  const at = { name: 'Larnach Castle', country: 'NZ', lat: -45.8617, lng: 170.627, category: 'viewpoint' }, building = (name: string, type = 'building/yes') => c(name, -45.8618, 170.6272, type);
+  assert.equal(pickCandidate(at, [building('Larnach Castle')])?.precision, 'exact');
+  assert.equal(pickCandidate({ ...at, lat: -45.7 }, [building('Larnach Castle')])?.name, 'Larnach Castle', 'the model is often some 20 km off');
+  assert.equal(pickCandidate(at, [building('Larnach Castle Stables')]), null, 'another building of the estate');
+  assert.equal(pickCandidate(at, [building('Larnach Castle', 'building/apartments')]), null);
+  assert.equal(pickCandidate({ ...at, category: 'town' }, [building('Larnach Castle')]), null);
+  assert.equal(pickCandidate({ ...at, name: 'Lake Hayes' }, [building('Lake Hayes')]), null, 'a hall named after the lake');
+  assert.equal(pickCandidate({ ...at, name: 'Glenorchy' }, [building('Glenorchy')]), null);
+  assert.equal(pickCandidate(at, [building('Larnach Castle'), c('Larnach Castle', -45.862, 170.628, 'tourism/attraction')])?.type, 'tourism/attraction', 'the sight itself comes first');
+});

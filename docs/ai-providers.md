@@ -63,7 +63,7 @@ This tests the model that setup chose, on the two jobs the map has for it: readi
 if something doesn't: for example a longer time limit, longer answers or fewer images. It tells a setup that needs a change apart from a model that makes
 mistakes.
 
-The quick test reads 3 sample reels and plans a weekend in Paris: about 10 to 25 questions. `npm run test-model full` reads ten sample reels and seventeen
+The quick test reads 3 sample reels and plans a weekend in Paris: about 10 to 25 questions. `npm run test-model full` reads ten sample reels and eighteen
 written ones and plans five trips, about 90 to 220 questions. With a paid key that costs money. It says so first, and asks before it starts.
 
 It only reads which model your setup uses, and changes nothing there. If you have no setup yet, it tests the model you chose in `npm run try`
