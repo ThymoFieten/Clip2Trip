@@ -30,6 +30,7 @@ export const senderName = (r) => (r && r.user_id && userById(r.user_id) ? userBy
 export const pinsForReel = (id) => state.pins.filter((p) => p.reel_id === id);
 export const pinForReel = (id) => state.pins.find((p) => p.reel_id === id);
 export const isHint = (p) => { const r = reelById(p.reel_id); return !!r && r.status === "unplaced"; };
+export const isApprox = (p) => !p.manual && p.geo_source !== "osm" && p.geo_source !== "manual";
 export const inboxReels = () => state.reels.filter((r) => r.kind === "unsupported" ? r.status === "unsupported" :
   r.kind === "note" ? !["placed", "skipped"].includes(r.status) : ["new", "unplaced", "error", "processing"].includes(r.status));
 // Process takes new reels and the ones Claude failed on before (not refusals: those fail the same way again).

@@ -6,7 +6,7 @@ import { clip } from "../base/values.js";
 import { countryName, fmtCoord } from "../base/countries.js";
 import { h, addTo, catSw, icon } from "../base/elements.js";
 import { fmtDate } from "../base/dates-ids.js";
-import { state, userById, reelById, isHint, curTrip, pinsForReel, senderName } from "../base/state.js";
+import { state, userById, reelById, isHint, isApprox, curTrip, pinsForReel, senderName } from "../base/state.js";
 import { platformName, reelNoun } from "../base/rows.js";
 import { mcpCopy } from "../store/problems.js";
 import { loadPreview } from "../store/load.js";
@@ -50,7 +50,6 @@ function locationText(pin) {
   if (pin.geo_source === "manual") return "Same spot as an earlier hand-placed pin" + sure;
   return `${aiName()}'s estimate, approximate: check it` + sure;
 }
-export const isApprox = (p) => !p.manual && p.geo_source !== "osm" && p.geo_source !== "manual";
 export function renderCard() {
   const pin = state.pins.find((p) => p.id === state.selected);
   const body = $("panelBody"); body.replaceChildren();

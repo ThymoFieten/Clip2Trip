@@ -2,7 +2,7 @@
 import { lsGet, lsSet } from "../base/browser.js";
 import { clip } from "../base/values.js";
 import { state } from "../base/state.js";
-import { renderSettings } from "../screens/settings.js";
+import { tell } from "../base/tell.js";
 
 // ---------- Data access ----------
 // What went wrong since this page opened (Settings → Map status), newest last; the same problem in a row counts up.
@@ -22,7 +22,7 @@ export function noteProblem(where, e) {
   if (last && last.where === where && last.code === code && last.msg === msg) { last.n++; last.t = new Date(); }
   else { problems.push({ t: new Date(), where, code: String(code), msg, n: 1, page: PAGE_BUILD }); if (problems.length > 50) problems.shift(); }
   lsSet(LS_PROBLEMS, JSON.stringify(problems));
-  if (state.panel === "settings") renderSettings();
+  tell("settings");
 }
 addEventListener("error", (ev) => noteProblem("page", ev.error || ev.message));
 addEventListener("unhandledrejection", (ev) => noteProblem("page", ev.reason));

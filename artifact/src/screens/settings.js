@@ -24,7 +24,8 @@ import { canKeepPlans, changedPlans, restorePlan } from "../plan/copies.js";
 import { phoneCopy, phoneCopyOn, setPhoneCopy } from "../phone/pin-copy.js";
 import { fmtDay } from "../plan/day.js";
 import { toast, busy } from "./toast.js";
-import { decideMode } from "../boot.js";
+import { decideMode } from "../store/mode.js";
+import { listen } from "../base/tell.js";
 
 // ---------- Settings ----------
 // "Improve estimated pins": looks up the pins that stand where the model guessed on OpenStreetMap (no AI). Proposes
@@ -46,7 +47,7 @@ async function runRecheck() {
       else recheck.kept++;
     } catch (e) { recheck.failed++; console.warn("Lookup failed for", p.place_name, e); }
     recheck.done++;
-    if (state.panel === "settings") renderSettings();
+    refreshSettings();
   }
   recheck.running = false; renderSettings();
 }
@@ -99,6 +100,8 @@ function lookRow() {
   r.classList.add("wrap");
   return r;
 }
+const refreshSettings = () => { if (state.panel === "settings") renderSettings(); };
+listen("settings", refreshSettings);
 export function renderSettings() {
   const body = $("panelBody"); body.replaceChildren();
   $("panelEyebrow").textContent = "Settings";
@@ -126,11 +129,10 @@ export function renderSettings() {
 // The copies of the trip plans on this computer (see Plan copies): make one now, put one back.
 function planCopyRows() {
   const list = state.planCopies || [], ui = settingsUi, day = (c) => fmtDay(String(c.at).slice(0, 10));
-  const draw = () => { if (state.panel === "settings") renderSettings(); };
   const now = (ev) => busy(ev.currentTarget, async () => {
     const plans = await changedPlans();
     if (plans.length) { await write([{ type: "keep_plans", plans }]); await loadData(); }
-    toast(plans.length ? `Copied ${plans.length} ${plans.length === 1 ? "trip" : "trips"} to this computer.` : "The copies are up to date."); draw();
+    toast(plans.length ? `Copied ${plans.length} ${plans.length === 1 ? "trip" : "trips"} to this computer.` : "The copies are up to date."); refreshSettings();
   });
   const out = [row("Copy on this computer", (list.length ? `Newest: ${day(list[0])}. ` : "No copy yet. ") + "Update makes one too",
     h("button", { class: "btn small", type: "button", onclick: now }, "Copy now"))];
@@ -138,10 +140,10 @@ function planCopyRows() {
   out.push(h("details", { class: "mapstatus", open: ui.plans || undefined, ontoggle: (ev) => { ui.plans = ev.currentTarget.open; } }, h("summary", {}, h("span", { text: "Put a copy back" })),
     h("div", { class: "inner" }, ...list.flatMap((c) => {
       const there = tripById(c.id), name = `${c.name} · ${day(c)}`;
-      if (ui.putBack !== c.key) return [row(name, there ? null : "This trip is deleted", h("button", { class: "btn small", type: "button", "aria-label": `Put back ${name}`, onclick: () => { ui.putBack = c.key; draw(); } }, "Put back"))];
-      const go = (ev) => busy(ev.currentTarget, async () => { await restorePlan(c.key); ui.putBack = null; toast(`${c.name} is back as it was on ${day(c)}.`); renderAll(); draw(); });
+      if (ui.putBack !== c.key) return [row(name, there ? null : "This trip is deleted", h("button", { class: "btn small", type: "button", "aria-label": `Put back ${name}`, onclick: () => { ui.putBack = c.key; refreshSettings(); } }, "Put back"))];
+      const go = (ev) => busy(ev.currentTarget, async () => { await restorePlan(c.key); ui.putBack = null; toast(`${c.name} is back as it was on ${day(c)}.`); renderAll(); refreshSettings(); });
       return [h("div", { class: "confirm" }, h("b", { text: `Put back ${name}?` }), h("p", { class: "help", text: there ? `Replaces ${c.name} as it is now, with all its days, by this copy. This can't be undone.` : `Brings ${c.name} back as it was on ${day(c)}.` }),
-        h("div", { class: "actions" }, h("button", { class: "btn primary small", type: "button", onclick: go }, there ? "Replace it" : "Bring it back"), h("button", { class: "btn small", type: "button", onclick: () => { ui.putBack = null; draw(); } }, "Cancel")))];
+        h("div", { class: "actions" }, h("button", { class: "btn primary small", type: "button", onclick: go }, there ? "Replace it" : "Bring it back"), h("button", { class: "btn small", type: "button", onclick: () => { ui.putBack = null; refreshSettings(); } }, "Cancel")))];
     }))));
   return out;
 }
@@ -225,7 +227,7 @@ function baseMapText() {
 function retryStreetMap() {
   osmOff = false; osmNoted = false; osmWhy = ""; baseWanted = "";
   toast("Loading the street map…");
-  applyBaseStyle().finally(() => { if (state.panel === "settings") renderSettings(); });
+  applyBaseStyle().finally(refreshSettings);
 }
 // UTC like the report's first line, and the page that saw it (problems are kept a day, across republishes).
 function problemLine(p) { return `${p.t.toISOString().slice(0, 19).replace("T", " ")}Z${p.page !== PAGE_BUILD ? " (page " + (p.page || "older") + ")" : ""} ${p.where}${p.code ? " [" + p.code + "]" : ""}: ${p.msg}${p.n > 1 ? ` (×${p.n})` : ""}`; }
@@ -278,7 +280,7 @@ function mapStatusSection() {
       report.text = await buildReport();
       try { await navigator.clipboard.writeText(report.text); toast("Report copied. Paste it into an issue or a chat."); report.shown = false; }
       catch { report.shown = true; toast("Copying isn't allowed here: select the report below and copy it."); }
-    } finally { report.busy = false; if (state.panel === "settings") renderSettings(); }
+    } finally { report.busy = false; refreshSettings(); }
   };
   inner.append(h("div", { class: "actions" }, h("button", { class: "btn small", type: "button", disabled: report.busy, onclick: copy }, report.busy ? "Making report…" : "Copy report")),
     h("p", { class: "help", text: "No tokens or passwords; it can name accounts and places." }));

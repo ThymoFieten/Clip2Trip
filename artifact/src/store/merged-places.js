@@ -1,8 +1,7 @@
 /** One pin per place on every view, on top of merge.js. */
-import { isHint, state, curTrip } from "../base/state.js";
+import { isHint, isApprox, state, curTrip } from "../base/state.js";
 import { mergePins } from "../merge.js";
 import { onlyOnScreen } from "../evidence.js";
-import { isApprox } from "../screens/place-card.js";
 
 // Merged places as Map(shown pin id -> {savedBy, pinIds, reelIds}). Kept for the last few inputs: every render asks.
 const groupMemo = new Map();

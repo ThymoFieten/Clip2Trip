@@ -7,8 +7,7 @@ import { normUser, normPin, normReel } from "../base/rows.js";
 import { noteProblem } from "../store/problems.js";
 import { dbTry, canPlan } from "../plan/store.js";
 import { copyMap, mapCopying } from "./map-copy.js";
-import { renderSettings } from "../screens/settings.js";
-import { toast } from "../screens/toast.js";
+import { tell } from "../base/tell.js";
 
 // ---------- Pin copy for phones ----------
 // The computer copies its pins (and people) into storage after each load and pin change, one document per country
@@ -50,11 +49,11 @@ export async function setPhoneCopy(on) {
   try {
     phoneCopy.on = on; // a copy that is running stops at its next step
     await dbTry(() => state.db.doc("map/phone").set({ on, at: Date.now() }));
-    if (!on) { await removeCopy(); toast("The phone no longer shows your places."); }
+    if (!on) { await removeCopy(); tell("toast", "The phone no longer shows your places."); }
   } catch (e) {
     noteProblem("phone copy", e);
-    if (!on && phoneCopy.left) toast("Not everything is removed yet. It goes on when you open the map again.");
-    else { phoneCopy.on = was; toast("Couldn't save that. Try again."); }
+    if (!on && phoneCopy.left) tell("toast", "Not everything is removed yet. It goes on when you open the map again.");
+    else { phoneCopy.on = was; tell("toast", "Couldn't save that. Try again."); }
   } finally { phoneCopy.busy = false; phoneCopy.left = 0; }
   if (on) { queuePinCopy(); copyMap(); }
 }
@@ -74,7 +73,7 @@ async function removeCopy() {
     for (let i = 0; i < keys.length; i += 10) {
       await Promise.all(keys.slice(i, i + 10).map((k) => del("tiles/" + k)));
       phoneCopy.left = Math.max(1, keys.length - i - 10);
-      if (i % 50 === 0 && state.panel === "settings") renderSettings();
+      if (i % 50 === 0) tell("settings");
     }
     await del("map/style-light"); await del("map/style-dark"); await del("map/tiles");
   }
