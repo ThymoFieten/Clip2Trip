@@ -5,18 +5,7 @@
 
 **You saved 214 travel clips. This turns them into a trip.**
 
-<!-- VIDEO, launch day: in the public repo, edit this file on github.com and drop docs/video/demo.mp4 on the empty line BELOW this comment.
-     (Not accepted there? Drop it in the text box of a new issue in the same repo and copy the link; the issue needn't be posted.)
-     The link starts with https://github.com/user-attachments/assets/ and stays alone on its line, with an empty line above and below.
-     Look at Preview: a player with sound? Then delete the VIDEO FALLBACK part. No player? Then delete the link. -->
-
-
-
-<!-- VIDEO FALLBACK: start -->
-<a href="docs/video/demo.mp4"><img src="docs/video/demo-loop.webp" width="100%" alt="Demo: clips fly into a chat with a bot, land as pins on a world map and become a trip through Japan by train"></a>
-
-*[Watch the whole video, with sound](docs/video/demo.mp4) (35 s).*
-<!-- VIDEO FALLBACK: end -->
+https://github.com/user-attachments/assets/18865e21-4da0-456f-8966-d1e883be1eb2
 
 *The app is real and sped up; the people, clips and trips are samples.*
 
