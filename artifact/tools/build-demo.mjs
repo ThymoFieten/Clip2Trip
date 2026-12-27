@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The demo on GitHub Pages: the real map (artifact/map.html) with sample reels and one trip in it, as a single static page.
+// The demo on GitHub Pages: the real map (artifact/src) with sample reels and one trip in it, as a single static page.
 // No server, no AI, nothing is saved. The street map comes straight from OpenFreeMap.
 //   npm run build-demo              writes dist/demo/index.html
 //   npm run build-demo -- --links   only checks that the videos are still online and name their places (needs yt-dlp)
@@ -8,6 +8,7 @@ import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildPage } from "./build-page.mjs";
 import { mock, pins, reels, routeLegs } from "../demo/data.mjs";
 
 const at = (p) => fileURLToPath(new URL(p, import.meta.url));
@@ -46,11 +47,10 @@ async function checkLinks() {
   if (bad) process.exitCode = 1;
 }
 
-/** The page as it goes online. Throws when map.html no longer has the lines the demo changes. */
-export function demoPage(map = readFileSync(at("../map.html"), "utf8")) {
-  map = map.replace(/\r\n/g, "\n");
+/** The page as it goes online. Throws when the map no longer has the lines the demo changes. */
+export function demoPage(map = buildPage()) {
   const js = (v) => JSON.stringify(v).replace(/</g, "\\u003c");
-  const put = (from, to) => { if (map.split(from).length !== 2) throw new Error("build-demo: map.html no longer has exactly one: " + from); map = map.replace(from, () => to); };
+  const put = (from, to) => { if (map.split(from).length !== 2) throw new Error("build-demo: the map no longer has exactly one: " + from); map = map.replace(from, () => to); };
   put("const MOCK = null;", `const MOCK = ${js(mock)};`);
   put('const street = state.mode === "sql" && state.host === "up" && !osmOff;', "const street = !osmOff;");
   put('  if (!state.mcp) throw new Error("no computer");\n', `  return Object.fromEntries(await Promise.all(paths.map(async (p) => {

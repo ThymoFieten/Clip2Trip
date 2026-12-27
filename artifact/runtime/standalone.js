@@ -1,6 +1,6 @@
 // Clip2Trip standalone runtime: what claude.ai gives the map artifact (window.claude.use("mcp" | "sample" | "db" |
 // "user")), answered by this computer's Clip2Trip server instead (`npm start`, lib/web/server.ts). The server injects
-// this file and window.__CLIP2TRIP__ = { token, ai } before artifact/map.html, so the page itself does not change:
+// this file and window.__CLIP2TRIP__ = { token, ai } before the map, so the page itself does not change:
 //   mcp    callTool(server, tool, args) → POST /api/tool, the same tools as the desktop app's host:clip2trip
 //   sample (prompt, {images, modelTier, signal, onText}) → POST /api/llm, the model set up in .env (lib/llm);
 //          one call, no page tools (limits().tools = false, so the planner uses its inline path)

@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
-import { buildPage, page, pageFiles } from '../artifact/tools/build-page.mjs';
+import { buildPage, pageFiles } from '../artifact/tools/build-page.mjs';
 import { API } from '../lib/local/map-api.js';
 import { SCHEMA_VERSION, TABLES } from '../lib/local/schema.js';
 import { Store } from '../lib/local/store.js';
@@ -18,16 +18,15 @@ test('changed tables need a new SCHEMA_VERSION', () => {
   assert.deepEqual([SCHEMA_VERSION, createHash('sha256').update(TABLES.replace(/\r/g, '')).digest('hex').slice(0, 12)], [2, '996ae5679d34']);
 });
 
-test('map.html is what artifact/src makes (else: npm run build-page), and every file there is in it once', () => {
-  assert.equal(buildPage(), page());
+test('every file in artifact/src is in the page once, and nothing of the build is left in it', () => {
   const files = readdirSync('artifact/src', { recursive: true, withFileTypes: true }).filter((f) => f.isFile())
     .map((f) => relative('artifact/src', join(f.parentPath, f.name)).replaceAll('\\', '/'));
   assert.deepEqual(files.filter((f) => f !== 'page.html').sort(), pageFiles().sort());
-  assert.doesNotMatch(page(), /^(@include|import|export) /m, 'nothing of the build is left in the page');
+  assert.doesNotMatch(buildPage(), /^(@include|import|export) /m);
 });
 
 test('the map and the server name the same API number', () => {
-  assert.match(readFileSync('artifact/map.html', 'utf8'), new RegExp(`const API = ${API};`));
+  assert.match(buildPage(), new RegExp(`const API = ${API};`));
 });
 
 test('the tables are made once; an older database is upgraded after its rows are saved; a newer one is left alone', async () => {

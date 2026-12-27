@@ -15,7 +15,6 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
-    "build-page": "node artifact/tools/build-page.mjs",
     "build-demo": "node artifact/tools/build-demo.mjs",
     "prepare-map": "node --disable-warning=ExperimentalWarning --import tsx scripts/prepare-map.ts",
     "test": "node --import tsx --test test/*.test.ts",

@@ -47,7 +47,8 @@ Never write a plan document directly. `patchTrip` and `writeDay` refuse to overw
 
 ## Recipes
 
-After every change in `artifact/src`: `npm run build-page`, and commit `artifact/map.html` too.
+There is no build step to run: whoever needs the page puts `artifact/src` together itself ([build-page.mjs](../artifact/tools/build-page.mjs)).
+While `npm start` runs, start it again to see a change.
 
 ### A new panel or screen
 
@@ -148,5 +149,5 @@ What keeps it that way:
 - **"The map has no … to stand in for"** in a test: `loadSrc` knows the page's functions by name. After renaming one, rename it in the tests and in `bench/` too.
 - **Two functions with the same name** in different files of `artifact/src` break the whole page, because all files share one scope. A test catches it.
 - **Code outside a function** runs in the order of `page.html`. A constant made from another file's constant needs that file higher in the list.
-- **A line that `build-demo` changes** is gone: the demo page is made from `map.html` by replacing a few exact lines ([build-demo.mjs](../artifact/tools/build-demo.mjs)).
+- **A line that `build-demo` changes** is gone: the demo page is made from the map by replacing a few exact lines ([build-demo.mjs](../artifact/tools/build-demo.mjs)).
 - **Browser tests fail with an empty map**: the map library comes from a CDN (`cdn.jsdelivr.net`, `cdnjs.cloudflare.com`). Behind a strict firewall those have to be allowed.

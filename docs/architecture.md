@@ -26,8 +26,8 @@ Three parts matter most:
 
 - **The server** ([lib/local](../lib/local)) runs on your computer. It fetches messages, downloads each video, takes still frames from it and
   stores everything. It makes no decisions about places.
-- **The map** ([artifact/map.html](../artifact/map.html)) is one web page. It writes the questions for the AI model, checks the answers and draws the
-  result. The trip planner is in it too. It is written as small files in [artifact/src](../artifact/src); `npm run build-page` puts them together.
+- **The map** ([artifact/src](../artifact/src)) is one web page. It writes the questions for the AI model, checks the answers and draws the
+  result. The trip planner is in it too. It is written as small files; [build-page.mjs](../artifact/tools/build-page.mjs) puts them together whenever the page is needed.
 - **The AI model** only reads and suggests. It can't change anything itself.
 
 There is no server on the internet to run or pay for.
@@ -98,7 +98,7 @@ A Claude plan doesn't go through here, because the page asks claude.ai directly.
 
 | Folder | What is in it |
 |---|---|
-| [artifact/](../artifact) | the map as one file (`map.html`, built), the demo page and the build tools |
+| [artifact/](../artifact) | the map, the demo page and the build tools |
 | [artifact/src/](../artifact/src) | the map's source, see below |
 | [lib/local/](../lib/local) | the server: channels, downloads, database, backups, lookups |
 | [lib/llm/](../lib/llm) | the AI providers |
@@ -107,7 +107,7 @@ A Claude plan doesn't go through here, because the page asks claude.ai directly.
 | [scripts/](../scripts) | one file per `npm run` command |
 | [test/](../test) | the tests; `test/e2e/` clicks through the app in a real browser |
 
-The map's source, `artifact/src/`. Edit it there and run `npm run build-page`, never `map.html` itself:
+The map's source, `artifact/src/`:
 
 | Where | What is in it |
 |---|---|

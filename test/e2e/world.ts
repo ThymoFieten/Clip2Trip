@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
@@ -7,11 +7,12 @@ import { LogRing } from '../../lib/local/diag.js';
 import { Store } from '../../lib/local/store.js';
 import { createClip2Trip } from '../../lib/local/tools.js';
 import { slimPage } from '../../lib/local/publish-page.js';
+import { buildPage } from '../../artifact/tools/build-page.mjs';
 import { standalonePage, startWebServer } from '../../lib/web/server.js';
 import { chatAnswer, fakeEndpoint } from '../helpers/fake-llm.js';
 import { fakeTelegram, text, TOKEN } from '../helpers/fake-telegram.js';
 
-// The click-through tests run the real thing: the page (artifact/map.html) in a real browser, the real web server and
+// The click-through tests run the real thing: the page (artifact/src) in a real browser, the real web server and
 // tools (npm start), the real database in a temp folder. Only the internet is fake: the Telegram Bot API, the reel
 // pages, OpenStreetMap, the road router and the AI model. No yt-dlp here, so media is the page's cover and caption.
 
@@ -83,9 +84,9 @@ export async function startWorld(): Promise<World> {
 }
 
 async function build(undo: (() => unknown)[]): Promise<Omit<World, 'close'>> {
-  // E2E_PUBLISHED=1: the smaller copy that goes to claude.ai (npm run prepare-map) instead of map.html itself. Made before
+  // E2E_PUBLISHED=1: the smaller copy that goes to claude.ai (npm run prepare-map) instead of the map as it is. Made before
   // the chdir below: esbuild's process keeps the folder it started in, and Windows then can't delete that.
-  const published = process.env.E2E_PUBLISHED ? slimPage(readFileSync(new URL('../../artifact/map.html', import.meta.url), 'utf8')) : null;
+  const published = process.env.E2E_PUBLISHED ? slimPage(buildPage()) : null;
   const tmp = mkdtempSync(join(tmpdir(), 'clip2trip-e2e-'));
   undo.push(() => rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }));
   const env = { ...process.env }, realFetch = globalThis.fetch, cwd = process.cwd();

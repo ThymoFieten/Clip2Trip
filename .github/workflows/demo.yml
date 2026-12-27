@@ -1,6 +1,6 @@
 name: Demo page
 
-# The demo on GitHub Pages: artifact/map.html with sample data (artifact/tools/build-demo.mjs), built fresh on every push.
+# The demo on GitHub Pages: the map with sample data (artifact/tools/build-demo.mjs), built fresh on every push.
 # Needs Settings > Pages > Source: GitHub Actions. Skipped while the repository is private.
 on:
   push:

@@ -7,8 +7,8 @@ import { mock } from '../artifact/demo/data.mjs';
 // @ts-ignore plain script
 import { dayFaults } from '../artifact/src/daycheck.js';
 
-test('demo page: still builds from map.html, with the sample data in it', () => {
-  const html: string = demoPage(); // throws when a line it changes is gone from map.html
+test('demo page: still builds from the map, with the sample data in it', () => {
+  const html: string = demoPage(); // throws when a line it changes is gone from the map
   assert.ok(html.includes('Iceland ring road') && !html.includes('const MOCK = null'));
 });
 

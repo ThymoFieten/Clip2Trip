@@ -9,7 +9,7 @@ import { plain, type Store } from './store.js';
 
 /**
  * Which map and which server fit together: count up when the map starts to need something an older server can't do.
- * map.html has the same number (a test compares them) and says so when they differ; every release of one keeps working
+ * The map has the same number (a test compares them) and says so when they differ; every release of one keeps working
  * with the other as far as it can.
  */
 export const API = 3; // 3: pull takes `results` (read results the desktop app wouldn't save after a click)

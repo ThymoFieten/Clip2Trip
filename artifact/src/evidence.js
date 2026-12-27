@@ -1,4 +1,4 @@
-/** Is the quote that names a place really in the reel's own texts. Copied into map.html by tools/build-page.mjs. */
+/** Is the quote that names a place really in the reel's own texts. */
 import { coreWords, fold, GENERIC, localWords, WORSHIP_FIRST, WORSHIP_LAST } from './geomatch.js';
 export const EVIDENCE = ["tag", "caption", "note", "voiceover", "on_screen", "visual"];
 export const EVIDENCE_LABEL = { tag: "📍 tag", caption: "caption", note: "note", voiceover: "voiceover", on_screen: "text on screen", visual: "images" };
