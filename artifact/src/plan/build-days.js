@@ -14,8 +14,7 @@ import { ctext, hasPt } from "./route-draft.js";
 import { learnHours, hoursOf, shutOn } from "./facts.js";
 import { PLAN_STOP, noteClaudeError } from "./undo-by-hand.js";
 import { renderRoute } from "./on-map.js";
-import { renderPlan } from "../plan-screens/overview.js";
-import { toast } from "../screens/toast.js";
+import { tell } from "../base/tell.js";
 
 // ---------- Build days: Claude plans every open day in order ----------
 // Once the route places every night, "Build days" drafts each day nobody planned yet, one after the other (so each
@@ -185,7 +184,7 @@ export async function buildDays() {
   if (!plan0 || !ui || !state.sample || !canPlan() || (ui.build && ui.build.status === "running")) return;
   const todo = openDays(plan0);
   const b = ui.build = { tripId: plan0.trip.id, status: "running", total: todo.length, done: 0, current: null, failed: [], warned: [], left: [], ctl: new AbortController() };
-  const show = () => { if (state.planUi === ui && state.panel === "plan" && ui.view === "days" && ui.day == null) renderPlan(); };
+  const show = () => { if (state.planUi === ui && state.panel === "plan" && ui.view === "days" && ui.day == null) tell("plan"); };
   show();
   let outline = null;
   try { outline = await outlineDays(plan0, todo, b.ctl.signal); }
@@ -226,7 +225,7 @@ export async function buildDays() {
   if (b.status === "running") b.status = b.ctl.signal.aborted ? "stopped" : "done";
   b.current = null; b.ctl = null;
   if (b.status === "done") { const p = curPlan(); b.left = p ? mustsLeft(p, outline) : []; }
-  if (b.status === "done" && state.panel === "plan") toast(`${b.done} day${b.done === 1 ? "" : "s"} built.` + (b.failed.length ? ` Day ${b.failed.join(", ")} didn't work out: open ${b.failed.length > 1 ? "them" : "it"} to try again.` : "") +
+  if (b.status === "done" && state.panel === "plan") tell("toast", `${b.done} day${b.done === 1 ? "" : "s"} built.` + (b.failed.length ? ` Day ${b.failed.join(", ")} didn't work out: open ${b.failed.length > 1 ? "them" : "it"} to try again.` : "") +
     (b.warned.length ? ` Check day ${b.warned.join(", ")}: something doesn't fit.` : "") + (b.left.length ? ` Not on any day: ${b.left.slice(0, 4).join(", ")}${b.left.length > 4 ? "…" : ""}.` : ""));
   show();
 }

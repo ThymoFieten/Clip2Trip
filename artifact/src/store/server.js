@@ -1,7 +1,7 @@
 /** Calls to the server on the computer: reading, saving, and whether it is there. */
 import { SERVER } from "../base/constants.js";
 import { sleep } from "../base/browser.js";
-import { clip, str } from "../base/values.js";
+import { clip, str, toolValue } from "../base/values.js";
 import { state } from "../base/state.js";
 import { normBots } from "../base/rows.js";
 import { noteProblem, API, mcpCopy } from "./problems.js";
@@ -10,7 +10,6 @@ import { outboxTake, outboxSent, outboxReturn } from "./outbox.js";
 import { clickGated } from "../reels/process.js";
 import { queuePinCopy } from "../phone/pin-copy.js";
 import { toast } from "../screens/toast.js";
-import { toolValue } from "../screens/update.js";
 import { decideMode } from "../boot.js";
 
 // The server's tools for the map's data (lib/local/map-api.ts): load_map and reel_frames are read-only (the app runs

@@ -12,9 +12,7 @@ import { tripPlaces, placeRefs } from "./day-brief.js";
 import { askJson } from "./day-draft.js";
 import { hasPt } from "./route-draft.js";
 import { noteClaudeError } from "./undo-by-hand.js";
-import { renderPlan } from "../plan-screens/overview.js";
-import { renderWishStatus } from "../plan-screens/places.js";
-import { toast } from "../screens/toast.js";
+import { tell } from "../base/tell.js";
 
 // ---------- Wishlist triage ----------
 // The trip's places in areas of ~35 km, north to south, one area card at a time. The planner marks each place must /
@@ -131,7 +129,7 @@ export async function suggestArea(ask) {
   if (!area) return;
   if (w.draft && w.draft.ctl) w.draft.ctl.abort();
   const d = w.draft = { area: area.key, status: "thinking", text: "", ctl: new AbortController() };
-  const show = () => { if (state.planUi === ui && ui.wish === w && w.draft === d && state.panel === "plan" && ui.view === "wishlist" && ui.day == null) renderPlan(); };
+  const show = () => { if (state.planUi === ui && ui.wish === w && w.draft === d && state.panel === "plan" && ui.view === "wishlist" && ui.day == null) tell("plan"); };
   show();
   try {
     const r = await runVerdicts(plan, area, { asks: [ask], signal: d.ctl.signal,
@@ -194,13 +192,20 @@ export async function flushWish(plan) {
   const w = wishEdit(plan);
   if (!Object.keys(w.picks).length) return null;
   w.save = { state: "saving" };
-  if (state.panel === "plan") renderWishStatus();
+  if (state.panel === "plan") tell("wishStatus");
   wishSaving = savePicks(plan);
   try {
     const r = await wishSaving;
     w.save = { state: "saved", at: Date.now() };
-    if (state.panel === "plan") { if (r.saved && !r.open) toast("Every place is decided. Next: the route."); renderPins(); }
+    if (state.panel === "plan") { if (r.saved && !r.open) tell("toast", "Every place is decided. Next: the route."); renderPins(); }
     return r;
   } catch (e) { w.save = { state: "error", error: e }; return null; }
-  finally { wishSaving = null; if (state.panel === "plan") { if (Object.keys(w.picks).length && w.save.state === "saved") queueWishSave(plan); renderPlan(); } }
+  finally { wishSaving = null; if (state.panel === "plan") { if (Object.keys(w.picks).length && w.save.state === "saved") queueWishSave(plan); tell("plan"); } }
+}
+// The open area on the map: a ring around its places (renderRoute draws it).
+export function wishRing(area) {
+  const pts = area.places.map((x) => x.p).filter(hasPt);
+  if (!pts.length) return null;
+  const c = { lat: pts.reduce((s, p) => s + p.lat, 0) / pts.length, lng: pts.reduce((s, p) => s + p.lng, 0) / pts.length };
+  return { ...c, km: Math.max(4, Math.max(...pts.map((p) => distanceKm(c, p))) + 3) };
 }

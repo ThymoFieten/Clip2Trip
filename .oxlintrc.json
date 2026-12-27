@@ -28,6 +28,13 @@
       }
     },
     {
+      // The planning code doesn't know the screens: it says what happened with tell() (base/tell.js), and they listen.
+      "files": ["artifact/src/plan/**/*.js"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["**/screens/*", "**/plan-screens/*", "**/boot.js"], "message": "Use tell() from base/tell.js instead." }] }]
+      }
+    },
+    {
       // These set variables of map/base.js, which an import can't do (see the head of each file).
       "files": ["artifact/src/map/styles.js", "artifact/src/map/layers.js", "artifact/src/map/view.js", "artifact/src/screens/settings.js"],
       "globals": {

@@ -12,3 +12,20 @@ export const jsonObj = (props) => ({ type: "object", properties: props, required
 export const TXT = { type: "string" }, NUM = { type: "number" };
 export const listOf = (props) => ({ type: "array", items: jsonObj(props) });
 export const withSchema = (opts, schema) => (state.sample && state.sample.provider ? { ...opts, schema: schema() } : opts);
+
+// A tool's JSON answer, whatever wrapper the runtime puts around it.
+export function toolValue(p, depth = 0) {
+  if (p == null || depth > 6) return null;
+  if (typeof p === "string") { try { return JSON.parse(p); } catch { return null; } }
+  if (Array.isArray(p)) {
+    const t = p.find((b) => b && b.type === "text" && typeof b.text === "string");
+    return t ? toolValue(t.text, depth + 1) : p;
+  }
+  if (typeof p === "object") {
+    if ("payload" in p) { const v = toolValue(p.payload, depth + 1); if (v != null) return v; }
+    if (p.structuredContent) return p.structuredContent;
+    if (Array.isArray(p.content)) return toolValue(p.content, depth + 1);
+    return p;
+  }
+  return null;
+}

@@ -27,7 +27,9 @@ import { renderPlanRoute, legLine } from "./route.js";
 import { flushSaves } from "./autosave.js";
 import { renderFrameRows } from "./trip-form.js";
 import { showWishArea, renderPlanWish } from "./places.js";
-import { bookingRows, renderPlanBookings } from "./bookings.js";
+import { renderPlanBookings } from "./bookings.js";
+import { listen } from "../base/tell.js";
+import { bookingRows } from "../plan/bookings.js";
 
 // ---------- Plan panel ----------
 // Three views: Places (key "wishlist"), Itinerary (key "days"; "route" is the
@@ -83,6 +85,7 @@ export function renderPlan() {
   else if (ui.view === "bookings") renderPlanBookings(body, plan, bookings);
   else renderPlanDays(body, plan, days, nights);
 }
+listen("plan", renderPlan);
 export function emptyState(ic, title, text) {
   return h("div", { class: "empty-plan" }, h("span", { class: "ico", "aria-hidden": "true" }, icon(ic)), h("b", { text: title }), text ? h("small", { text }) : null);
 }

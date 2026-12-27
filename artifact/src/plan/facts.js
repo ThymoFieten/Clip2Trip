@@ -6,11 +6,11 @@ import { distanceKm } from "../merge.js";
 import { toMin, fmtMin, checkDay } from "../daycheck.js";
 import { fold, pickCandidate } from "../geomatch.js";
 import { geocodeRows } from "../reels/locate.js";
-import { toolValue } from "../screens/update.js";
 import { fmtDay, dayPrefs } from "./day.js";
 import { tripPlaces, dayDate } from "./day-brief.js";
 import { hasPt } from "./route-draft.js";
 import { openOn } from "./hours.js";
+import { toolValue } from "../base/values.js";
 
 // ---------- Rides: trains, buses and ferries by their timetable, flights by the distance ----------
 const RIDES = [["train", /\b(train|rail|railway|shinkansen|metro|subway|underground|tram)\b/], ["bus", /\b(bus|coach)\b/], ["ferry", /\b(ferry|boat)\b/], ["transit", /\b(transit|public transport)\b/], ["flight", /\b(flight|plane|fly)\b/]];

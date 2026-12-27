@@ -18,6 +18,7 @@ import { openTripPlan } from "../plan/route-edit.js";
 import { renderRoute } from "../plan/on-map.js";
 import { renderPlan } from "../plan-screens/overview.js";
 import { renderSettings } from "./settings.js";
+import { listen } from "../base/tell.js";
 
 // ---------- UI rendering ----------
 export function renderAll() {
@@ -28,6 +29,7 @@ export function renderAll() {
   renderRoute(); saveView();
   $("modeBadge").hidden = state.mode !== "mock";
 }
+listen("all", renderAll);
 // The floating bar: the scope button (whose places: one person, everyone or a trip) with the place count, search,
 // the category filter, the place menu (zoom to a country), Plan/Trip while a trip is picked, and the app buttons.
 const AV_COLORS = ["#0b6b6f", "#b0532c", "#3f5bb5", "#7b6a14", "#a33d6b", "#2f7d4f", "#5b6770", "#8a4b1e", "#1f6f99", "#6b5a2e"];

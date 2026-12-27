@@ -1,7 +1,6 @@
 /** A trip's plan in the shape the page uses. */
 import { str } from "../base/values.js";
 import { curTrip, state } from "../base/state.js";
-import { openPanel } from "../screens/panel.js";
 
 // ---------- Trip plan (Plan tab) ----------
 // Trips and plans live in the page's own storage (see "Plan storage" below), live on every device. This tab shows
@@ -45,5 +44,4 @@ export function emptyPlan(trip) {
   return { trip: { id: trip.id, name: trip.name, countries: trip.countries, start_date: null, end_date: null, start_place: null, end_place: null, transport: null, prefs: {}, phase: "frame", plan_rev: 0 }, stops: [], days: [], wish: {} };
 }
 export const curPlan = () => { const t = curTrip(); return t && state.plan && state.plan.trip.id === t.id ? state.plan : null; };
-export function backToPlan() { openPanel("plan"); }
 

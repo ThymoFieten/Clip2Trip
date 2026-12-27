@@ -4,6 +4,7 @@
  * npm run test-model) and the Plan tab's tests (test/helpers/map-page.ts), so both run exactly the prompts and checks the
  * published page has.
  */
+import { pageFiles } from '../artifact/tools/build-page.mjs';
 import { loadSrc } from '../artifact/tools/load-src.mjs';
 import { countryAt, inCountry } from '../artifact/src/base/countries.js';
 
@@ -16,7 +17,8 @@ const FILES = ['base/constants.js', 'base/values.js', 'base/countries.js', 'base
  * uuid4, and what else a caller wants to replace. `src`: another version of artifact/src (npm run test-model against).
  */
 export function plannerPage(state: any, standIns: Record<string, unknown>, src?: string) {
-  return loadSrc(FILES, {
+  const tell = pageFiles(src).filter((f) => f === 'base/tell.js'); // an older version of the page doesn't have it
+  return loadSrc([...FILES, ...tell], {
     state,
     sleep: (ms: number) => new Promise((r) => setTimeout(r, ms)),
     aiName: () => 'Claude', aiProblem: () => null,

@@ -1,10 +1,9 @@
 /** Finding the spot of a place on OpenStreetMap. */
 import { SERVER } from "../base/constants.js";
-import { clip } from "../base/values.js";
+import { clip, toolValue } from "../base/values.js";
 import { state } from "../base/state.js";
 import { coreWords, fold, kmBetween, MAX_KM, PEAK_TYPE, peakName, pickCandidate, plainName } from "../geomatch.js";
 import { EVIDENCE_LABEL } from "../evidence.js";
-import { toolValue } from "../screens/update.js";
 
 export function evidenceText(p) {
   if (!p.evidence) return "";

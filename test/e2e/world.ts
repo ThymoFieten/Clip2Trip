@@ -42,6 +42,25 @@ function streetMap(path: string): Response {
   return path.endsWith('.pbf') && path.startsWith('/planet/') ? new Response(new Uint8Array(Buffer.concat([layer('place'), layer('housenumber')]))) : new Response('', { status: 503 });
 }
 
+/**
+ * The map libraries the page loads from a CDN, downloaded once per test file and tried again when that fails: without
+ * them the page works on without a map, and a test would wait for a map that never comes.
+ */
+const LIBRARIES = /^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//;
+const downloads = new Map<string, Promise<{ body: Buffer; contentType: string }>>();
+async function download(url: string, get: typeof fetch): Promise<{ body: Buffer; contentType: string }> {
+  for (let i = 1; ; i++) {
+    try {
+      const r = await get(url, { signal: AbortSignal.timeout(10_000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return { body: Buffer.from(await r.arrayBuffer()), contentType: r.headers.get('content-type') ?? '' };
+    } catch (e) {
+      if (i === 4) throw new Error(`could not download ${url}: ${e}`);
+      await new Promise((ok) => setTimeout(ok, 1000 * i));
+    }
+  }
+}
+
 /** How long after a click the desktop app still runs a tool that changes data (Chrome's user activation: 5 s). */
 export const GATE_MS = 5000;
 
@@ -180,6 +199,13 @@ async function build(undo: (() => unknown)[]): Promise<Omit<World, 'close'>> {
       pages.push(page);
       page.on('pageerror', (e) => errors.push(e.message));
       const errors: string[] = ((page as any).errors = []);
+      await ctx.route(LIBRARIES, async (route) => {
+        const url = route.request().url();
+        if (!downloads.has(url)) downloads.set(url, download(url, realFetch));
+        const file = await downloads.get(url)!.catch((e) => { errors.push(e.message); return null; });
+        // The page can be closed by now; then there is nothing to answer.
+        await (file ? route.fulfill({ ...file, headers: { 'access-control-allow-origin': '*' } }) : route.abort()).catch(() => {});
+      });
       // append(null) prints the word "null" on the screen: report it as a page error, on every screen the tests open.
       await page.addInitScript(`for (const k of ["append", "prepend", "replaceChildren"]) {
         const real = Element.prototype[k];

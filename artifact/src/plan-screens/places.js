@@ -5,7 +5,6 @@ import { h, icon } from "../base/elements.js";
 import { state, userById, reelById } from "../base/state.js";
 import { VERDICT_LABEL } from "../store/pin-changes.js";
 import { nameToCheck } from "../store/merged-places.js";
-import { distanceKm } from "../merge.js";
 import { aiName } from "../reels/ai-messages.js";
 import { map } from "../map/base.js";
 import { focusPoint, fitBox } from "../map/view.js";
@@ -19,12 +18,13 @@ import { hasPt } from "../plan/route-draft.js";
 import { draftRoute, pickRouteOption } from "../plan/route-save.js";
 import {
   wishEdit, placeAreas, pickOf, flushWish, VERDICTS, setPick, queueWishSave, VERDICT_BTN, MAX_WISH_PLACES, suggestArea,
-  useClaudePicks,
+  useClaudePicks, wishRing,
 } from "../plan/wishlist.js";
 import { renderRoute } from "../plan/on-map.js";
 import { claudeGate, renderPlan, emptyState } from "./overview.js";
 import { composer, workingBox } from "./day.js";
 import { catBadge } from "./route.js";
+import { listen } from "../base/tell.js";
 
 // Claude's route: ask (idle/error), working (thinking), the options with their trade-offs on the board (ready).
 export function renderRouteBox(body, plan) {
@@ -112,13 +112,7 @@ export function renderWishStatus() {
   else if (sv && sv.state === "saved") el.textContent = "✓ Saved";
   else el.textContent = "";
 }
-// The open area on the map: a ring around its places (renderRoute draws it) and a gentle zoom to it.
-export function wishRing(area) {
-  const pts = area.places.map((x) => x.p).filter(hasPt);
-  if (!pts.length) return null;
-  const c = { lat: pts.reduce((s, p) => s + p.lat, 0) / pts.length, lng: pts.reduce((s, p) => s + p.lng, 0) / pts.length };
-  return { ...c, km: Math.max(4, Math.max(...pts.map((p) => distanceKm(c, p))) + 3) };
-}
+listen("wishStatus", renderWishStatus);
 export function showWishArea(area) {
   const r = area && wishRing(area);
   if (!r || !map) return;
