@@ -95,8 +95,6 @@ the Claude desktop app if you use Claude, and in your browser with any other mod
 - **One interface for every AI.** Claude, ChatGPT, Gemini, a local model and others get the same questions and the same checks.
 - **Tested in a real browser.** On every change, unit tests run on Windows and Linux, and browser tests click through the app with fake messages, places and AI.
 
-I built this with Claude Code: I decide what it should do and how it should work, and Claude writes most of the code.
-
 ## Getting started
 
 You need [Node.js](https://nodejs.org) 22 or newer. Get the code with git, or with **Code → Download ZIP**, and put it in a folder you
