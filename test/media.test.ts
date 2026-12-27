@@ -77,6 +77,8 @@ test('isInstagramPage: permalinks yes, CDN video no', () => {
 test('parseOgImage: decodes entities, rejects non-https', () => {
   const html = '<meta property="og:image" content="https://scontent.cdninstagram.com/v/a.jpg?x=1&amp;y=2" />';
   assert.equal(parseOgImage(html), 'https://scontent.cdninstagram.com/v/a.jpg?x=1&y=2');
+  // Once only: an escaped "&#x2F;" is that text, not a slash.
+  assert.equal(parseOgImage('<meta property="og:image" content="https:&#x2F;&#x2F;a.example/x?q=&amp;#x2F;">'), 'https://a.example/x?q=&#x2F;');
   assert.equal(parseOgImage('<meta property="og:image" content="javascript:alert(1)">'), null);
   assert.equal(parseOgImage('<html></html>'), null);
 });

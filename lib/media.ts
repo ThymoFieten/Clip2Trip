@@ -75,7 +75,7 @@ export function parseOgImage(html: string): string | null {
   const tag = html.match(/<meta[^>]+property=["']og:image["'][^>]*>/i)?.[0];
   const content = tag?.match(/content=["']([^"']+)["']/i)?.[1];
   if (!content) return null;
-  const url = content.replace(/&amp;/g, '&').replace(/&#x2F;/gi, '/');
+  const url = content.replace(/&#x2F;/gi, '/').replace(/&amp;/g, '&'); // &amp; last, or "&amp;#x2F;" is decoded twice
   return /^https:\/\//.test(url) ? url : null;
 }
 
