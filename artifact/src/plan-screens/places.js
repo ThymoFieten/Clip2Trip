@@ -4,6 +4,7 @@ import { clip } from "../base/values.js";
 import { h, icon } from "../base/elements.js";
 import { state, userById, reelById } from "../base/state.js";
 import { VERDICT_LABEL } from "../store/pin-changes.js";
+import { nameToCheck } from "../store/merged-places.js";
 import { distanceKm } from "../merge.js";
 import { aiName } from "../reels/ai-messages.js";
 import { map } from "../map/base.js";
@@ -77,7 +78,7 @@ export function renderPlanWish(body, plan) {
   for (const x of area.places) {
     const v = pickOf(w, x), c = w.claude[x.id], p = x.p;
     const who = x.savedBy.map((u) => (userById(u) || {}).name || "someone");
-    const facts = [CAT_LABEL[p.category] || p.category, p.time_needed, who.length ? who.join(" + ") : null, p.geo_source === "claude" ? "spot approximate" : null].filter(Boolean).join(" · ");
+    const facts = [CAT_LABEL[p.category] || p.category, p.time_needed, who.length ? who.join(" + ") : null, p.geo_source === "claude" ? "spot approximate" : nameToCheck(p.id) ? "check the name" : null].filter(Boolean).join(" · ");
     const reel = reelById(p.reel_id), shown = shownPinId(x.id), acts = [];
     if (hasPt(p)) acts.push({ label: "Show on map", icon: "pin", run: () => focusPoint([p.lng, p.lat], 4) });
     if (shown) acts.push({ label: "Place card", icon: "info", run: () => { state.cardFromPlan = true; openCard(shown, true); } });

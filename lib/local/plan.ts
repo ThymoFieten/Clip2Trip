@@ -98,13 +98,13 @@ export function localTime(iso: string, tz?: string): string {
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }
 
-/** Transitous (open public-transport data, worldwide where feeds exist) → up to 3 options with local times. */
+/** Transitous (open public-transport data, worldwide where feeds exist) → up to 5 options with local times. */
 export function fromTransitous(json: any): Row[] {
-  return (json?.itineraries ?? []).slice(0, 3).map((it: any) => {
+  return (json?.itineraries ?? []).slice(0, 5).map((it: any) => {
     const tz = it.legs?.find((l: any) => l.from?.tz)?.from?.tz as string | undefined;
     return {
       depart: localTime(it.startTime, tz),
-      arrive: localTime(it.endTime, tz),
+      arrive: localTime(it.endTime, [...(it.legs ?? [])].reverse().find((l: any) => l.to?.tz)?.to?.tz ?? tz),
       minutes: Math.round(it.duration / 60),
       transfers: it.transfers,
       legs: (it.legs ?? [])
@@ -120,10 +120,54 @@ export function fromTransitous(json: any): Row[] {
   });
 }
 
+/** Timetables are out for the coming weeks only: past this many days, the same weekday soon stands in for the date. */
+const TIMETABLE_DAYS = 56;
+/** The day to ask for: the date itself, or (far ahead, or past) the same weekday two to three weeks from now. */
+export function timetableDay(ymd: string, now = Date.now()): string {
+  const today = Math.floor(now / 86400000), day = Math.floor(Date.parse(ymd + 'T00:00:00Z') / 86400000);
+  if (day >= today && day <= today + TIMETABLE_DAYS) return ymd;
+  const soon = today + 14;
+  return new Date((soon + ((((day - soon) % 7) + 7) % 7)) * 86400000).toISOString().slice(0, 10);
+}
+/** How far (ms) `tz` is ahead of UTC at a moment. */
+const aheadOf = (tz: string, at: number) => Date.parse(localTime(new Date(at).toISOString(), tz).replace(' ', 'T') + ':00Z') - Math.floor(at / 60000) * 60000;
+const zones = new Map<string, string>(); // half a degree → its time zone, as the timetables gave it
+
+/**
+ * Public transport from a to b. `time` with an offset is that moment. Without one ("2027-04-12T09:00") it is the clock where the
+ * ride starts: the timetable tells the time zone, so the first question there goes by the longitude and is asked again when that
+ * was off. A date whose timetable isn't out yet is answered with the same weekday soon (`sample`; `date` = the day it is from).
+ */
+async function transitLeg(a: Point, b: Point, time: string, fetchImpl: FetchLike): Promise<Row> {
+  const plan = async (at: number) => {
+    const q = new URLSearchParams({ fromPlace: `${a.lat},${a.lng}`, toPlace: `${b.lat},${b.lng}`, time: new Date(at).toISOString(), numItineraries: '5' });
+    const res = await politeFetch(`${TRANSITOUS}?${q}`, fetchImpl);
+    return { status: res.status, ok: res.ok, json: res.ok ? await res.json() as any : null };
+  };
+  const local = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)(?::\d\d)?$/.exec(time);
+  let r, extra: Row = {};
+  if (!local) r = await plan(Date.parse(time));
+  else {
+    const day = timetableDay(local[1]!), wall = Date.parse(`${day}T${local[2]}:00Z`), cell = `${Math.round(a.lat * 2)},${Math.round(a.lng * 2)}`;
+    const known = zones.get(cell), guess = wall - (known ? aheadOf(known, wall) : Math.round(a.lng / 15) * 3600000);
+    r = await plan(guess);
+    const tz = r.json?.itineraries?.flatMap((i: any) => i.legs ?? []).find((l: any) => l.from?.tz)?.from.tz as string | undefined;
+    if (tz) {
+      zones.set(cell, tz);
+      const at = wall - aheadOf(tz, wall);
+      if (at !== guess) r = await plan(at);
+    }
+    extra = { date: day, ...(day !== local[1] ? { sample: true } : {}) };
+  }
+  const options = r.ok ? fromTransitous(r.json) : [];
+  return options.length ? { minutes: options[0]!.minutes, options, ...extra }
+    : { minutes: null, options: [], ...extra, error: r.ok ? 'no public transport found in open data for this leg and time' : `HTTP ${r.status}` };
+}
+
 /**
  * Travel time between consecutive points, per mode:
  *   drive / taxi  OSRM car times (cached); walk / bike: OSRM foot / bike (cached);
- *   transit       Transitous timetables for `time` (ISO 8601 with offset); empty where no open data exists;
+ *   transit       Transitous timetables for `time` (see transitLeg); empty where no open data exists;
  *   flight        an estimate from the distance (no free schedule data).
  * Ferries and anything else: Claude estimates. At most 1 request per second per server.
  * `db`: a Store, or a SharedStore's `use`: the cache is read before and written after the web calls,
@@ -134,7 +178,7 @@ export async function travelTime(db: Store | UseStore, points: Point[], mode: Tr
   if (points.length > 26) throw new Error('at most 26 points per call');
   if (!TRAVEL_MODES.includes(mode)) throw new Error(`mode must be one of ${TRAVEL_MODES.join(', ')}`);
   for (const p of points) if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) throw new Error('every point needs lat and lng');
-  if (mode === 'transit' && (!time || Number.isNaN(Date.parse(time)))) throw new Error('transit needs time: departure as ISO 8601 with offset, e.g. 2026-11-02T08:00+13:00');
+  if (mode === 'transit' && (!time || Number.isNaN(Date.parse(time)))) throw new Error('transit needs time: departure as ISO 8601, e.g. 2026-11-02T08:00 (local) or 2026-11-02T08:00+13:00');
   if (mode === 'transit' && points.length > 6) throw new Error('transit: at most 6 points per call');
 
   const use = useOf(db);
@@ -156,12 +200,7 @@ export async function travelTime(db: Store | UseStore, points: Point[], mode: Tr
       const intl = !!a.country && !!b.country && a.country.toUpperCase() !== b.country.toUpperCase();
       legs.push({ ...ends, ...flightEstimate(a, b, intl), estimate: true });
     } else if (mode === 'transit') {
-      const q = new URLSearchParams({ fromPlace: `${a.lat},${a.lng}`, toPlace: `${b.lat},${b.lng}`, time: new Date(time!).toISOString(), numItineraries: '3' });
-      const res = await politeFetch(`${TRANSITOUS}?${q}`, fetchImpl);
-      const options = res.ok ? fromTransitous(await res.json()) : [];
-      legs.push(options.length
-        ? { ...ends, minutes: options[0]!.minutes, options }
-        : { ...ends, minutes: null, options: [], error: res.ok ? 'no public transport found in open data for this leg and time' : `HTTP ${res.status}` });
+      legs.push({ ...ends, ...await transitLeg(a, b, time!, fetchImpl) });
     } else {
       let leg = cache.get(keys[i]!);
       if (!leg) {
@@ -188,7 +227,7 @@ export async function travelTime(db: Store | UseStore, points: Point[], mode: Tr
     taxi: 'Driving time; add waiting time. The fare is not known here: estimate it and say so.',
     walk: 'Walking time on paths and streets (not hiking-track times; use the official track time for hikes).',
     bike: 'Cycling time, flat-road speed.',
-    transit: 'Real timetables where open data exists; times are local. Timetables cover only the coming weeks: for a trip further away, ask for the same weekday soon and treat it as a sample. No result = not in open data (often long-distance coaches, ferries): estimate and say so.',
+    transit: 'Real timetables where open data exists; times are local. Timetables cover only the coming weeks: a leg with sample: true is from the same weekday soon (date), so check it nearer the trip. No result = not in open data (often long-distance coaches, ferries): estimate and say so.',
     flight: 'Estimate only: check real flights. door_to_door includes getting to the airport, security and bags (international when both points carry a different country).',
   };
   return {

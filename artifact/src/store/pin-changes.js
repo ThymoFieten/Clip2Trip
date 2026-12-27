@@ -79,6 +79,8 @@ export async function opMovePins(pins, lat, lng) {
     const r = reelById(pin.reel_id); if (r && r.status === "unplaced") { r.status = "placed"; r.error = null; forgetFrames(r); }
   }
 }
+// "Looks right" on a pin whose name was only read from the video: it stays where it is and counts as confirmed by hand.
+export const opConfirmPin = (pin) => opMovePins([pin], pin.lat, pin.lng);
 export async function opAcceptHint(pin) {
   const r = reelById(pin.reel_id); if (!r) return;
   await opSetStatus(r, "placed", null);

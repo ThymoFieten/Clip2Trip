@@ -28,8 +28,9 @@ test('checkEvidence: real quotes pass, invented or unrelated ones become "visual
   assert.equal(ev({ evidence: 'caption', evidence_quote: 'Roys Peak summit loop' }).evidence, 'visual', 'not in the text');
   assert.equal(ev({ evidence: 'caption', evidence_quote: 'Best hike' }).evidence, 'visual', 'quote does not name the place');
   assert.equal(ev({ place_name: 'Isthmus Peak', search: 'Isthmus Peak', evidence: 'caption', evidence_quote: 'Isthmus Peak' }).evidence, 'voiceover', 'found in another text: that one');
-  assert.equal(ev({ evidence: 'on_screen', evidence_quote: 'ROYS PEAK' }).evidence, 'on_screen');
-  assert.equal(ev({ evidence: 'on_screen', evidence_quote: 'ROYS PEAK' }, reel, false).evidence, 'visual', 'no images, nothing on screen');
+  assert.equal(ev({ evidence: 'on_screen', evidence_quote: 'ROYS PEAK' }).evidence, 'caption', 'on screen, but the caption has the name too');
+  assert.equal(ev({ evidence: 'on_screen', evidence_quote: 'ROYS PEAK' }, { caption: 'What a view' }).evidence, 'on_screen');
+  assert.equal(ev({ evidence: 'on_screen', evidence_quote: 'ROYS PEAK' }, { caption: 'What a view' }, false).evidence, 'visual', 'no images, nothing on screen');
   assert.equal(ev({ evidence: 'visual', evidence_quote: '' }).evidence, 'visual');
   const jp = { caption: '📍伏見稲荷大社 京都' };
   assert.equal(checkEvidence({ place_name: 'Fushimi Inari Taisha', search: '伏見稲荷大社', evidence: 'tag', evidence_quote: '伏見稲荷大社' }, jp, true).evidence, 'tag', 'non-Latin names');

@@ -40,6 +40,12 @@ A place planned on a day it is closed, something they said to skip, a day withou
 traveller can't do, a wish carried out that can't be done. For reels: a pin the map shows as sure that is in the wrong country, more than 25 km off, not what the reel is
 about, or there though nothing says where it is.
 
+## Facts the checks look up
+
+- **Timetable**: a train, bus or ferry shorter than the real timetable allows, or a flight faster than the distance allows, costs points. Where there is no
+  timetable the check has no opinion.
+- **Names only on screen**: a reel task with `frame` has its picture in `bench/frames`. The pin has to land right and has to say "check the name"; shown as sure, it fails.
+
 ## Adding one
 
 - **A reel**: write it in `reel-tasks.ts`, with invented accounts and a real place whose point you looked up on OpenStreetMap. Give a wrong answer it has to catch in `test/evals.test.ts`.

@@ -5,7 +5,7 @@ import { clip } from "../base/values.js";
 import { countryName } from "../base/countries.js";
 import { h, catSw } from "../base/elements.js";
 import { state, curTrip, isHint, userById } from "../base/state.js";
-import { leadOf, loadList, viewGroups } from "../store/merged-places.js";
+import { leadOf, loadList, viewGroups, nameToCheck } from "../store/merged-places.js";
 import { fold } from "../geomatch.js";
 import { visiblePins } from "../map/view.js";
 import { openCard, isApprox } from "./place-card.js";
@@ -63,7 +63,7 @@ export function renderList() {
     if (!q && !state.country && p.country !== cc) { cc = p.country; list.append(h("li", {}, h("h3", { text: cc ? countryName(cc) : "No country" }))); }
     list.append(h("li", {}, h("button", { class: `cat-${p.category}`, type: "button", onclick: () => openCard(p.id, true) },
       catSw(p.category), h("b", { text: p.place_name }),
-      h("small", { text: [CAT_LABEL[p.category], p.region || (q ? countryName(p.country) : null), reelsOf(p.id) > 1 ? `${reelsOf(p.id)} reels` : null, isHint(p) ? "unconfirmed" : isApprox(p) ? "approximate" : null].filter(Boolean).join(" · ") }))));
+      h("small", { text: [CAT_LABEL[p.category], p.region || (q ? countryName(p.country) : null), reelsOf(p.id) > 1 ? `${reelsOf(p.id)} reels` : null, isHint(p) ? "unconfirmed" : isApprox(p) ? "approximate" : nameToCheck(p.id) ? "check the name" : null].filter(Boolean).join(" · ") }))));
   }
   body.append(list);
   if (box) body.append(box);
