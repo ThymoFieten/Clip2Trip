@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
+import { buildPage } from '../artifact/tools/build-page.mjs';
 import { aiStep } from '../lib/llm/setup.js';
 import { ROOT } from '../lib/local/app.js';
 import { autostartFile, autostartScript, turnOnAutostart } from '../lib/local/autostart.js';
@@ -22,7 +23,7 @@ test('publishing: the capabilities file asks for exactly the tools the server ha
   assert.equal(cap.mcp.servers.length, 1);
   assert.equal(cap.mcp.servers[0].server, 'host:clip2trip');
   assert.deepEqual([...cap.mcp.servers[0].tools].sort(), manifest('1.0.0').tools.map((t) => t.name).sort());
-  const html = readFileSync(join(ROOT, 'artifact/map.html'), 'utf8');
+  const html = buildPage();
   const used = new Set([...html.matchAll(/\buse\("([a-z]+)"\)/g)].map((m) => m[1]));
   assert.deepEqual(Object.keys(cap).sort(), [...used].sort());
   assert.deepEqual(cap.sample, { images: true }, 'without it Claude reads the text only');
@@ -32,9 +33,7 @@ test('publishing: the capabilities file asks for exactly the tools the server ha
 test('publishing: a whole page with its character set, and a prompt with both paths', () => {
   const root = tmp();
   try {
-    mkdirSync(join(root, 'artifact'));
-    writeFileSync(join(root, 'artifact/map.html'), '<title>Clip2Trip</title>\n<p>Café</p>');
-    const page = writePublishPage(root);
+    const page = writePublishPage(root, '<title>Clip2Trip</title>\n<p>Café</p>');
     const html = readFileSync(page, 'utf8');
     assert.match(html, /^<!doctype html><html><head><meta charset=utf8>[\s\S]*<title>Clip2Trip<\/title>\n<p>Café<\/p>\n<\/body><\/html>$/);
     const p = publishPrompt(page, join(root, 'capabilities.json'));
@@ -47,7 +46,7 @@ test('publishing: a whole page with its character set, and a prompt with both pa
 test('publishing: the page loses comments and spaces, not words, names or letters', () => {
   const out = slimPage('<style>\n/* c */\na { b: c; }\n</style>\r\n<p>  x </p>\n<script src="https://x.y/z.js"></script>\n<script>\n// note\nconst longName = "伏見 📍 // kept", t = `a\n  b`;\n</script>');
   assert.equal(out, '<style>a{b:c}\n</style>\n<p>  x </p>\n<script src="https://x.y/z.js"></script>\n<script>const longName="伏見 📍 // kept",t=`a\n  b`;\n</script>');
-  const map = readFileSync(join(ROOT, 'artifact/map.html'), 'utf8'), slim = slimPage(map);
+  const map = buildPage(), slim = slimPage(map);
   assert.ok(slim.length < map.length * 0.8, `${slim.length} of ${map.length}`);
   assert.ok(Math.max(...slim.split('\n').map((l) => l.length)) < 3000, 'no line too long to show');
 });

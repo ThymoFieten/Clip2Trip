@@ -48,6 +48,13 @@ test('a trip: create it, set the dates, start and end', async () => {
   await panel(desk).getByLabel('Last day').fill('2027-02-03');
   await see(desk, /1–3 Feb/);
   await btn(desk, 'Details').click();
+  // A save can redraw the panel right after the tap on a row: the row stays open.
+  const start = panel(desk).locator('summary', { hasText: /^Start/ });
+  assert.equal(await start.evaluate((el: HTMLElement) => {
+    el.click(); (globalThis as any).renderAll();
+    return [...document.querySelectorAll<HTMLDetailsElement>('#panel details')].filter((d) => d.open).map((d) => d.innerText.split('\n')[0]).join();
+  }), 'Start');
+  await start.click();
   for (const row of ['Start', 'End']) {
     const field = panel(desk).locator('details', { has: desk.locator('summary', { hasText: new RegExp(`^${row}`) }) });
     await field.locator('summary').first().click();

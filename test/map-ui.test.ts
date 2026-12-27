@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { buildPage } from '../artifact/tools/build-page.mjs';
 import { loadSrc } from '../artifact/tools/load-src.mjs';
 
 // Small pieces of the map page that run on their own. What the screens look like and do is tested by clicking
 // through them: test/e2e.
-const html = readFileSync(new URL('../artifact/map.html', import.meta.url), 'utf8');
+const html = buildPage();
 
 test('the page script parses (a duplicate name or syntax slip blanks the whole map)', () => {
   const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);

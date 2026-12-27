@@ -14,7 +14,8 @@ import { placeInput } from "./place-input.js";
 // places are looked up when their field is left (or picked from the suggestions).
 export function rowFold(ui, key, label, value, ...kids) {
   return h("details", { open: ui.rowOpen === key || null, ontoggle: (ev) => { if (ev.currentTarget.open) ui.rowOpen = key; else if (ui.rowOpen === key) ui.rowOpen = null; } },
-    h("summary", {}, h("span", { text: label }), h("small", { class: "v", "data-v": key, text: value })), h("div", { class: "inner" }, ...kids));
+    // Noted at the tap itself: "toggle" comes a moment later, and a redraw in between would shut the row again.
+    h("summary", { onclick: (ev) => { ui.rowOpen = ev.currentTarget.parentElement.open ? null : key; } }, h("span", { text: label }), h("small", { class: "v", "data-v": key, text: value })), h("div", { class: "inner" }, ...kids));
 }
 export const frmField = (label, el, hint) => h("label", { class: "frm" }, h("span", { text: label }), el, hint ? h("small", { text: hint }) : null);
 export function renderFrameRows(body, plan, ui = state.planUi || {}) {

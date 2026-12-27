@@ -1,6 +1,6 @@
 /**
  * Standalone mode: the map without claude.ai or the Claude desktop app (`npm start`, scripts/web.ts).
- * A small web server on 127.0.0.1 that serves artifact/map.html with artifact/runtime/standalone.js in front of it,
+ * A small web server on 127.0.0.1 that serves the map with artifact/runtime/standalone.js in front of it,
  * and answers what that runtime asks:
  *   GET  /               the map
  *   GET  /api/info       the AI model in use and what it can do (never the key)
@@ -22,6 +22,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { buildPage } from '../../artifact/tools/build-page.mjs';
 import { redact } from '../local/diag.js';
 import { listenHere } from '../local/listen.js';
 import type { SharedStore, UseStore } from '../local/shared-store.js';
@@ -80,7 +81,7 @@ interface WebOptions {
   keyHint?: string;
   /** Default: a fresh random one per start. */
   token?: string;
-  /** Default: artifact/map.html with the standalone runtime. */
+  /** Default: the map with the standalone runtime. */
   page?: (boot: string) => string;
   log?: (line: string) => void;
   /** Phones (tests): the port (default: the map's + 10), where it listens and the addresses a phone would use. */
@@ -114,8 +115,8 @@ export interface WebServer {
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
-/** The map as a page of its own: the skeleton claude.ai wraps an artifact in, then the runtime, then map.html. */
-export function standalonePage(boot: string, map = read('../../artifact/map.html')): string {
+/** The map as a page of its own: the skeleton claude.ai wraps an artifact in, then the runtime, then the map. */
+export function standalonePage(boot: string, map = buildPage()): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

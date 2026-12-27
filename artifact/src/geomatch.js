@@ -1,4 +1,4 @@
-/** Which OpenStreetMap result is the place the model named. Copied into map.html by tools/build-page.mjs. */
+/** Which OpenStreetMap result is the place the model named. */
 // Which OpenStreetMap result is the place Claude named: Claude names places well but remembers their coordinates badly,
 // so the point comes from OSM when a candidate passes these checks. GENERIC = words that say what kind of place it is,
 // not which one ("Moke Lake" -> "moke"); BAD_TYPE = never what a reel means; GOOD_TYPE = what reels are usually about.

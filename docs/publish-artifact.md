@@ -40,10 +40,10 @@ Editor also lets someone publish a new version of the page itself, so give it on
 the whole page: there is no way to share one trip and hide another. AI drafts run on the Claude plan of whoever presses
 the button, and travel times stay estimates until you open that trip at your computer.
 
-**A new version of the map** (after an update of Clip2Trip, or your own change in `artifact/src`, after `npm run build-page`): ask Claude, in a session in the same way, to
+**A new version of the map** (after an update of Clip2Trip, or your own change in `artifact/src`): ask Claude, in a session in the same way, to
 "run `npm run prepare-map` and publish the map to my link" and give it the link, so it stays the same. That command
 
-- writes the page to `dist/map/index.html`: `map.html` without comments and spare spaces, about 30% smaller;
+- writes the page to `dist/map/index.html`: the map without comments and spare spaces, about 30% smaller;
 - says which version is live and its SHA-256. The artifact's `list_files` gives the live one, so nobody has to read the live page to
   see that it was not changed meanwhile;
 - says whether the capabilities changed, and which `git diff` shows what is new.

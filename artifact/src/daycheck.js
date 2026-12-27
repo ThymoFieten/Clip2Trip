@@ -1,4 +1,4 @@
-/** What is wrong with a planned day: overlaps, too early, too much driving or too full. Copied into map.html by tools/build-page.mjs. */
+/** What is wrong with a planned day: overlaps, too early, too much driving or too full. */
 export const DRIVE_MODES = new Set(["drive", "driving", "car", "campervan", "van", "rental"]);
 export const PACE_HOURS = { relaxed: 4, medium: 6, packed: 9 };
 export function toMin(t) {

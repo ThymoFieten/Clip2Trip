@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { buildPage } from '../artifact/tools/build-page.mjs';
 import { ROOT } from '../lib/local/app.js';
 import { DEV_TOOLS, manifest, pickVersion } from '../scripts/build-mcpb.js';
 
 test('extension manifest: server name, every MCP tool, folder passed as CLIP2TRIP_HOME', () => {
   const m = manifest('1.2.3');
   assert.equal(m.name, 'clip2trip', 'the map calls host:clip2trip');
-  const asked = /const SERVER = "host:([^"]+)"/.exec(readFileSync(`${ROOT}/artifact/map.html`, 'utf8'))?.[1];
+  const asked = /const SERVER = "host:([^"]+)"/.exec(buildPage())?.[1];
   assert.equal(m.display_name, asked, 'the desktop app names the extension server after display_name');
   assert.equal(m.version, '1.2.3');
   assert.equal(m.icon, 'icon.png');

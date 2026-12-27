@@ -10,7 +10,7 @@
 // Usage:
 //   node artifact/tools/build-geo.mjs [--src dir] [--write]
 // --src: a folder that already holds those four files (same names); otherwise they are fetched.
-// --write replaces the block in geo-data.js (then run npm run build-page); otherwise it is printed to stdout.
+// --write replaces the block in geo-data.js; otherwise it is printed to stdout.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -151,7 +151,7 @@ if (flag("--write")) {
   const re = /\/\*GEO:BEGIN\*\/[\s\S]*?\/\*GEO:END\*\//;
   if (!re.test(text)) throw new Error("GEO markers not found in " + file);
   writeFileSync(file, text.replace(re, () => "/*GEO:BEGIN*/\n" + block + "\n/*GEO:END*/"));
-  console.error("wrote " + file + ". Now run: npm run build-page");
+  console.error("wrote " + file);
 } else {
   process.stdout.write(block + "\n");
 }

@@ -37,8 +37,8 @@ To add something (a screen, a field, a server tool, an AI provider), follow the 
 
 Good to know:
 
-- **Never edit `artifact/map.html` itself.** It is built from `artifact/src/`: change a file there, run `npm run build-page`, and commit both. A
-  test fails when you forget. A new file also needs an `@include` line in `artifact/src/page.html`.
+- The map is one page, put together from the files in `artifact/src/` whenever it is needed; there is nothing to build or commit. A new file
+  needs an `@include` line in `artifact/src/page.html`.
 - In the built page all scripts share one scope, in the order of `page.html`. The build removes the `import` lines and `export`, but write
   them anyway: `npm run lint` fails on a name that isn't imported.
 - **A new channel** (another app people can send from) is one file in `lib/local/channels/` that fetches messages and sends a

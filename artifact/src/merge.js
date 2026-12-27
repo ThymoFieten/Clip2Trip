@@ -1,4 +1,4 @@
-/** Which pins are one place. Copied into map.html by tools/build-page.mjs. */
+/** Which pins are one place. */
 export const SAME_NAME_KM = 5, SAME_SPOT_KM = 0.15;
 export function nameKey(name) {
   return String(name).normalize("NFD").replace(/[\u0300-\u036f']/g, "").toLowerCase()
