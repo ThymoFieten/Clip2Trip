@@ -164,7 +164,7 @@ test('the page: a reel read again keeps the pin ids of places that stay, so plan
 test('the page: "Tell Claude where" downloads a reel without frames again, else it only waits to be read', async () => {
   const s = await memStore();
   const a = await reel(s, 'unplaced', 0), b = await reel(s, 'unplaced');
-  const tell = pageWith(s, { mode: 'sql', pins: [] }, ['screens/place-by-hand.js']).opTellWhere;
+  const tell = pageWith(s, { mode: 'sql', pins: [] }, ['base/tell.js', 'screens/place-by-hand.js']).opTellWhere;
   const row = (id: string, has_frames: boolean) => ({ id, kind: 'ig_reel', permalink: 'https://www.instagram.com/reel/AAAAAA/', note: null, has_frames });
   assert.equal(await tell(row(a, false), 'Queenstown'), true);
   assert.equal(await tell(row(b, true), 'Wanaka'), false);

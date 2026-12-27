@@ -1,7 +1,6 @@
 /** What went wrong since the page opened, and what to say about it. */
 import { lsGet, lsSet } from "../base/browser.js";
 import { clip } from "../base/values.js";
-import { state } from "../base/state.js";
 import { tell } from "../base/tell.js";
 
 // ---------- Data access ----------

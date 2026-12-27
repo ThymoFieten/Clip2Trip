@@ -49,7 +49,7 @@ test('search shows a place saved twice once, on the merged places themselves', (
   ];
   const state: any = { q: 'hot water', country: null, person: null, trip: null, trips: [], pins, filt: { cats: new Set() },
     reels: ['r1', 'r2', 'r3', 'r4'].map((id) => ({ id, status: id === 'r4' ? 'unplaced' : 'placed' })) };
-  const { listPins, reelById } = loadSrc(['base/state.js', 'merge.js', 'geomatch.js', 'store/merged-places.js', 'map/view.js', 'screens/place-card.js', 'screens/place-list.js'], {
+  const { listPins, reelById } = loadSrc(['base/state.js', 'base/tell.js', 'merge.js', 'geomatch.js', 'store/merged-places.js', 'map/view.js', 'screens/place-card.js', 'screens/place-list.js'], {
     state, countryName: () => 'New Zealand', CAT_LABEL: { beach: 'Beach' }, CATS: ['beach'], COUNTRIES: {}, lsGet: () => null, LS_PERSON: 'person', LS_TRIP: 'trip', EVERYONE: '*',
   });
   assert.deepEqual(listPins().map((p: any) => p.id).sort(), ['a2', 'far', 'guess'], 'the best-known pin of the two, a namesake far away, and a guess apart');

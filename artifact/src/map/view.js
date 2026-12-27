@@ -13,23 +13,19 @@ import { viewGroups, leadOf, nameToCheck } from "../store/merged-places.js";
 import { hasMap, darkTheme, WORLD_BOUNDS, mapReady, mapEl, topInset, townMarkers } from "./base.js";
 import { outlineStyle, applyBaseStyle, isOutline } from "./styles.js";
 import { onStyleLoad, pinAt, renderClusters, clusterMarkers } from "./layers.js";
-import { renderChips } from "../screens/top-bar.js";
-import { closePanel } from "../screens/panel.js";
-import { openCard } from "../screens/place-card.js";
-import { finishPlacing } from "../screens/place-by-hand.js";
 import { NOT_COPIED } from "../phone/map-copy.js";
-import { toast } from "../screens/toast.js";
+import { tell } from "../base/tell.js";
 
 export const PIN_R = 9;
 export const PIN_HIT = (() => { try { return matchMedia("(pointer: coarse)").matches ? 22 : 14; } catch { return 14; } })();
 export function initMap() {
-  if (!hasMap) { toast("The map library could not load, so the map is hidden. The inbox still works."); return; }
+  if (!hasMap) { tell("toast", "The map library could not load, so the map is hidden. The inbox still works."); return; }
   baseKey = baseWanted = "outline-" + (darkTheme() ? "dark" : "light"); // the street map comes once the mode is known
   try { wireMap(); }
   catch (e) { // no WebGL (some phones, blocked GPUs): the rest of the page still works
     try { if (map) map.remove(); } catch { /* half made */ }
     map = null; mapStyled = false;
-    toast("This device can't draw the map, so the map is hidden. The inbox and the plan still work.");
+    tell("toast", "This device can't draw the map, so the map is hidden. The inbox and the plan still work.");
   }
 }
 function wireMap() {
@@ -150,13 +146,11 @@ function onMapClick(e) {
   if (!mapReady()) return;
   if (state.placing) {
     const lng = wrapLng(e.lngLat.lng), lat = e.lngLat.lat;
-    if (!onEarth(lng, lat)) { toast("That spot is off the map. Tap on the land."); return; }
-    finishPlacing(lat, lng); return;
+    if (!onEarth(lng, lat)) { tell("toast", "That spot is off the map. Tap on the land."); return; }
+    tell("placed", lat, lng); return;
   }
   if (state.moving) { movePinTo(state.moving.pin, e.lngLat); return; }
-  const id = pinAt(e);
-  if (id) { openCard(id, true); return; }
-  if (state.panel === "card") closePanel();
+  tell("mapClick", pinAt(e));
 }
 const fitZoomOf = (bounds) => { try { const c = map.cameraForBounds(bounds, { padding: mapPadding(24) }); return c ? c.zoom : null; } catch { return null; } };
 // Zoom to a point ([lng, lat]) in the part of the map the panel leaves free, at least minK times the fitted scale.
@@ -184,7 +178,7 @@ export function setCountry(code, animate = true) {
     else if (boxes.length) fitBox([Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))], animate); // a trip: all its countries
     else fitBox([WORLD_BOUNDS[0][0], WORLD_BOUNDS[0][1], WORLD_BOUNDS[1][0], WORLD_BOUNDS[1][1]], animate);
   }
-  renderChips();
+  tell("country");
 }
 // Where an open trip starts: its country; null = all its countries, and the world when no trip is open.
 export const tripStart = () => { const t = curTrip(); return t && t.countries.length < 2 ? t.country : null; };

@@ -5,6 +5,9 @@
 //   "mode"               state.mode was decided again (store/mode.js)
 //   "loaded"             everything was loaded and drawn
 //   "settings"           something that Settings shows changed: a problem, the copy for phones
+//   "country"            the map went to another country, or to the world
+//   "mapClick", pin id   a click on the map; no id: next to every pin
+//   "placed", lat, lng   the spot the person picked for a new pin
 //   "plan"               the open trip's plan changed: draw the Plan tab again
 //   "job"                reading the reels got a step further
 //   "draftRows", draft   more of the model's answer for a day came in

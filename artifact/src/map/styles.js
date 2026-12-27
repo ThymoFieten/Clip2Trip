@@ -11,7 +11,7 @@ import { noteProblem } from "../store/problems.js";
 import { OSM_STYLE, cssVar, darkTheme, map } from "./base.js";
 import { askPiece, toLocal } from "./pieces.js";
 import { dbTry } from "../plan/store.js";
-import { toast } from "../screens/toast.js";
+import { tell } from "../base/tell.js";
 
 // --- base styles ---
 const osmStyles = new Map();
@@ -90,7 +90,7 @@ export async function applyBaseStyle() {
       const why = String((e && (e.message || e.code)) || e);
       osmWhy = clip(why, 200); noteProblem("street map", why);
       console.warn("street map:", e);
-      if (!osmNoted) { osmNoted = true; toast(/map_files|not.?(found|allowed|declared)|unknown/i.test(why) ? "The street map needs the newest server: quit the Claude app from the tray and open it again." : "The street map couldn't load (" + clip(why, 140) + "), so the map shows outlines."); }
+      if (!osmNoted) { osmNoted = true; tell("toast", /map_files|not.?(found|allowed|declared)|unknown/i.test(why) ? "The street map needs the newest server: quit the Claude app from the tray and open it again." : "The street map couldn't load (" + clip(why, 140) + "), so the map shows outlines."); }
       return applyBaseStyle();
     }
   } else style = outlineStyle();

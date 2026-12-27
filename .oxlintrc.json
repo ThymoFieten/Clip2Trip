@@ -29,7 +29,8 @@
     },
     {
       // The logic doesn't know the screens: it says what happened with tell() (base/tell.js), and they listen.
-      "files": ["artifact/src/plan/**/*.js", "artifact/src/reels/**/*.js", "artifact/src/store/**/*.js", "artifact/src/phone/**/*.js"],
+      "files": ["artifact/src/*.js", "artifact/src/{base,map,phone,plan,reels,store}/**/*.js"],
+      "excludeFiles": ["artifact/src/boot.js"],
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [{ "group": ["**/screens/*", "**/plan-screens/*", "**/boot.js"], "message": "Use tell() from base/tell.js instead." }] }]
       }

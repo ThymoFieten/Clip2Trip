@@ -119,7 +119,7 @@ The map's source, `artifact/src/`:
 | `reels/` | reading a reel: the question, the answer and its checks |
 | `map/` | the street map, and the pins and routes on it |
 | `screens/` | the bar, menus, list, place card, inbox and settings |
-| `plan/` | the trip planner; it knows nothing of the screens, and neither do `store/`, `reels/` and `phone/` |
+| `plan/` | the trip planner; like the other logic it knows nothing of the screens |
 | `plan-screens/` | the planner's screens |
 | `phone/` | the copies of pins and map that a phone reads |
 | `boot.js` | starts it all |
