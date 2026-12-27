@@ -93,15 +93,13 @@ export function renderPlanRoute(body, plan) {
     h("div", { class: "acts" }, look.map((dd) => h("button", { class: "btn small", type: "button", onclick: () => openPlanDay(dd.day_no) }, `Day ${dd.day_no}`)))));
   if (claude) body.append(h("p", { class: "help", text: `${edit.from} · ${stops.length} stop${stops.length === 1 ? "" : "s"} · not saved yet` }));
   const legs = routeLegs(t, stops, endLeg), legTo = (s) => legs.find((x) => (s ? x.stop === s : !x.stop));
-  const legRow = (x) => x ? h("li", { class: "legline" + (x.leg.est ? " est" : "") }, icon(x.leg.mode === "flight" ? "plane" : x.leg.mode === "drive" ? "car" : "move"),
-    h("span", { text: legText(x) })) : null;
   const ol = h("ol", { class: "stops" + (claude ? " ghost" : "") });
   const end = (no, name, sub) => h("li", { class: "stoph" }, h("span", { class: "pinno", "aria-hidden": "true", text: no }), h("div", { class: "k" }, h("b", { text: name }), h("small", { text: sub })));
   if (t.start_place) ol.append(end("S", t.start_place.name || "Start", "Start" + (t.start_date ? " · " + fmtDay(t.start_date) : "")));
   // A change on the board: redraw, and (own route) save a moment later. Claude's option waits for "Use this route".
   const changed = () => { renderPlan(); renderRoute(); const r = routeEdit(curPlan() || plan); if (r && !r.claude) queueSave("route", () => saveBoard(plan, false), 1200); };
   stops.forEach((s, i) => {
-    addTo(ol, legRow(legTo(s)));
+    addTo(ol, legLine("li", legTo(s)));
     const on = planDays(plan).filter((dd) => dd.variants.some((x) => x.stop_id === s.id)).map((dd) => dd.day_no);
     const facts = [on.length ? `day ${on.length > 2 ? on[0] + "–" + on[on.length - 1] : on.join(", ")}` : null, s.sleep ? `${s.sleep}${s.sleep_kind ? ` (${s.sleep_kind})` : ""}` : null, s.note].filter(Boolean).join(" · ");
     const nightsCtl = can
@@ -123,7 +121,7 @@ export function renderPlanRoute(body, plan) {
       h("div", { class: "k" }, h("b", { text: s.place_name }), facts ? h("small", { text: facts }) : null), nightsCtl,
       h("button", { class: "more", type: "button", "aria-label": `More for ${s.place_name}`, "aria-haspopup": "dialog", onclick: (ev) => openActs(ev.currentTarget, s.place_name, acts) }, icon("dots"))));
   });
-  if (t.end_place) { addTo(ol, legRow(legTo(null))); ol.append(end("E", t.end_place.name || "End", "End" + (t.end_date ? " · " + fmtDay(t.end_date) : ""))); }
+  if (t.end_place) { addTo(ol, legLine("li", legTo(null))); ol.append(end("E", t.end_place.name || "End", "End" + (t.end_date ? " · " + fmtDay(t.end_date) : ""))); }
   if (can && stops.length > 1) dragSort(ol, "li.stop", (from, to) => { moveStopTo(plan, from, to); changed(); });
   body.append(ol);
   if (!stops.length) body.append(h("p", { class: "help", text: can ? `No stops yet. Ask ${aiName()} above, or add the places where you sleep.` : "No route yet." }));
@@ -168,12 +166,15 @@ export async function moveItemTo(variant, from, to) {
     relinkDay(plan, vs[k], was);
   });
 }
+const LEG_LABEL = { drive: "drive", transit: "public transport", bike: "bike", walk: "walk", flight: "flight" };
 // A leg of the route in words: how long and how, or what the model wrote about it, and what that rests on.
-export function legText(x) {
+function legText(x) {
   const l = x.leg, note = rideNote(l);
   if (x.by && l.est) return x.by + (note ? " · " + note : "");
   return [(l.est ? "~" : "") + fmtDur(l.minutes), l.km != null ? `${l.km} km` : null, l.mode !== "drive" ? LEG_LABEL[l.mode] || l.mode : null, note].filter(Boolean).join(" · ");
 }
-export const LEG_LABEL = { drive: "drive", transit: "public transport", bike: "bike", walk: "walk", flight: "flight" };
+// Getting from one stop to the next (one of routeLegs; none: nothing), as a `tag` element: "~2 h 10 · 140 km · bike".
+export const legLine = (tag, x) => x ? h(tag, { class: "legline" + (x.leg.est ? " est" : "") }, icon(x.leg.mode === "flight" ? "plane" : x.leg.mode === "drive" ? "car" : "move"),
+    h("span", { text: legText(x) })) : null;
 // The trip's saved place names for suggestions, each once, A-Z.
 export const placeNames = (plan) => [...new Set(tripPlaces(plan).map((x) => x.p.place_name).filter(Boolean))].sort((a, b) => a.localeCompare(b));

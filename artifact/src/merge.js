@@ -9,21 +9,21 @@ export function distanceKm(a, b) {
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
   return 2 * 6371 * Math.asin(Math.sqrt(x));
 }
-export function samePlace(a, b) {
-  const km = distanceKm(a, b), key = nameKey(a.name);
-  return (key !== "" && key === nameKey(b.name) && km < SAME_NAME_KM) ||
-    (km < SAME_SPOT_KM && !!a.category && a.category === b.category && !a.approx && !b.approx && a.userId !== b.userId);
+// Two pins with their name's key: the name decides first, because comparing keys is far cheaper than a distance.
+function samePlace(a, aKey, b, bKey) {
+  return (aKey !== "" && aKey === bKey && distanceKm(a, b) < SAME_NAME_KM) ||
+    (!!a.category && a.category === b.category && !a.approx && !b.approx && a.userId !== b.userId && distanceKm(a, b) < SAME_SPOT_KM);
 }
 export function mergePins(pins, keepHints = false) {
   const sure = pins.filter((p) => !p.hint).sort((a, b) => b.confidence - a.confidence || a.id.localeCompare(b.id));
-  const out = [];
+  const out = [], keys = []; // keys[i]: the name key of out[i]
   for (const p of sure) {
-    const reel = p.reelId || p.id;
-    const twin = out.find((o) => !o.reelIds.includes(reel) && samePlace(o, p));
+    const reel = p.reelId || p.id, key = nameKey(p.name);
+    const twin = out.find((o, i) => samePlace(o, keys[i], p, key) && !o.reelIds.includes(reel));
     if (twin) {
       if (!twin.savedBy.includes(p.userId)) twin.savedBy.push(p.userId);
       twin.pinIds.push(p.id); twin.reelIds.push(reel);
-    } else out.push({ ...p, savedBy: [p.userId], pinIds: [p.id], reelIds: [reel] });
+    } else { out.push({ ...p, savedBy: [p.userId], pinIds: [p.id], reelIds: [reel] }); keys.push(key); }
   }
   if (keepHints) for (const p of pins) if (p.hint) out.push({ ...p, savedBy: [p.userId], pinIds: [p.id], reelIds: [p.reelId || p.id] });
   return out;

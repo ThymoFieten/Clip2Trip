@@ -16,7 +16,13 @@ export const state = {
   plan: null, planError: null, planUi: null, cardFromPlan: false, // the current trip's itinerary (Plan tab)
   db: null, realDb: null, tripDocs: null, planReadOnly: false, guest: false, // guest: on someone else's map (viewerOf); trips + plans live in the page's storage (db); mock mode uses an in-memory copy
 };
-export const reelById = (id) => state.reels.find((r) => r.id === id);
+// Asked for every pin on every render, so reels are looked up in an index, made once per list. That works because
+// state.reels is always replaced as a whole: never push to it or splice it.
+const reelIndex = new WeakMap();
+export function reelById(id) {
+  if (!reelIndex.has(state.reels)) reelIndex.set(state.reels, new Map(state.reels.map((r) => [r.id, r])));
+  return reelIndex.get(state.reels).get(id);
+}
 export const userById = (id) => state.users.find((u) => u.id === id);
 export const tripById = (id) => state.trips.find((t) => t.id === id);
 export const curTrip = () => (state.trip && tripById(state.trip)) || null;

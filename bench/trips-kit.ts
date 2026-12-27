@@ -3,7 +3,6 @@ import type { Check, Ctx, Place } from './plan.js';
 import { words } from './plan.js';
 
 export const itemsOf = (v: any) => (v ? (v.items as any[]) : []);
-export const placeKeys = (v: any, c: Ctx) => itemsOf(v).map((i) => c.placeOf(i)?.key).filter(Boolean) as string[];
 export const said = (v: any, re: RegExp) => re.test(words([v?.tips, ...itemsOf(v).flatMap((i) => [i.title, i.place_name, i.book_note])].join(' ')));
 /** A check on the day(s) a place is on (null when it isn't on any day). */
 export const onItsDay = (key: string, f: (v: any, it: any, n: number, c: Ctx) => string | null): Check['test'] => (c) => {

@@ -20,6 +20,7 @@ Without a model, `npm run try nokey` still opens the map, and `npm run build-dem
 
 A server on the user's computer fetches and stores. The map, one web page, asks the AI model, checks its answers and draws the result.
 Read [docs/architecture.md](docs/architecture.md) first: it is one page, with a picture.
+To add something (a screen, a field, a server tool, an AI provider), follow the recipes in [docs/development.md](docs/development.md).
 
 | You want to change | Start in |
 |---|---|

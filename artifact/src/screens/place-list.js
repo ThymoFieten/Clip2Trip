@@ -5,7 +5,7 @@ import { clip } from "../base/values.js";
 import { countryName } from "../base/countries.js";
 import { h, catSw } from "../base/elements.js";
 import { state, curTrip, isHint, userById } from "../base/state.js";
-import { leadOf, loadList, viewGroups, nameToCheck } from "../store/merged-places.js";
+import { loadList, viewGroups, nameToCheck } from "../store/merged-places.js";
 import { fold } from "../geomatch.js";
 import { visiblePins } from "../map/view.js";
 import { openCard, isApprox } from "./place-card.js";
@@ -16,24 +16,20 @@ export function listPins() {
   const q = fold(state.q || ""), pins = visiblePins();
   if (!q) return pins.filter((p) => !state.country || p.country === state.country)
     .sort((a, b) => (a.country || "").localeCompare(b.country || "") || CATS.indexOf(a.category) - CATS.indexOf(b.category) || a.place_name.localeCompare(b.place_name));
+  return bestMatches(pins, q);
+}
+// The pins that match a search: names that start with it first, then names with it in them, then region, country or category.
+function bestMatches(pins, q) {
   const score = (p) => { const n = fold(p.place_name); return n.startsWith(q) ? 0 : n.includes(q) ? 1 : fold([p.region, countryName(p.country), CAT_LABEL[p.category]].join(" ")).includes(q) ? 2 : 9; };
-  const seen = new Set(), out = [];
-  for (const p of pins) { const id = leadOf(p.id); if (seen.has(id)) continue; seen.add(id); const s = score(p); if (s < 9) out.push([s, p]); }
-  return out.sort((a, b) => a[0] - b[0] || a[1].place_name.localeCompare(b[1].place_name)).map((x) => x[1]);
+  return pins.map((p) => [score(p), p]).filter(([s]) => s < 9).sort((a, b) => a[0] - b[0] || a[1].place_name.localeCompare(b[1].place_name)).map((x) => x[1]);
 }
 // A search inside one person's list or a trip also finds the places that are only in other lists (they open there).
-const searchScore = (p, q) => { const n = fold(p.place_name); return n.startsWith(q) ? 0 : n.includes(q) ? 1 : fold([p.region, countryName(p.country), CAT_LABEL[p.category]].join(" ")).includes(q) ? 2 : 9; };
 export function otherMatches() {
   const q = fold(state.q || "");
   if (!q || (!curTrip() && !state.person)) return [];
-  const here = new Set(visiblePins().map((p) => fold(p.place_name)));
-  const out = [];
-  for (const [id] of loadList(null)) {
-    const p = state.pins.find((x) => x.id === id);
-    if (!p || isHint(p) || here.has(fold(p.place_name)) || (state.filt.cats.size && !state.filt.cats.has(p.category))) continue;
-    const s = searchScore(p, q); if (s < 9) out.push([s, p]);
-  }
-  return out.sort((a, b) => a[0] - b[0] || a[1].place_name.localeCompare(b[1].place_name)).slice(0, 20).map((x) => x[1]);
+  const here = new Set(visiblePins().map((p) => fold(p.place_name))), byId = new Map(state.pins.map((p) => [p.id, p])), { cats } = state.filt;
+  const others = [...loadList(null).keys()].map((id) => byId.get(id));
+  return bestMatches(others.filter((p) => (!cats.size || cats.has(p.category)) && !here.has(fold(p.place_name)) && !isHint(p)), q).slice(0, 20);
 }
 export function renderList() {
   const body = $("panelBody"); body.replaceChildren();

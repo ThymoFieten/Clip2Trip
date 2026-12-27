@@ -17,6 +17,7 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { gzip } from 'node:zlib';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -172,10 +173,17 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
   let doorError = '';
   let switching: Promise<unknown> = Promise.resolve();
 
-  const send = (res: ServerResponse, status: number, body: unknown) => {
-    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
-    res.end(JSON.stringify(body));
+  // Over Wi-Fi the size counts: phones get longer answers compressed. On this computer that would only cost time.
+  const toPhone = new WeakSet<ServerResponse>();
+  const finish = (res: ServerResponse, status: number, headers: Record<string, string>, body: string) => {
+    if (!toPhone.has(res) || body.length < 1500 || !/\bgzip\b/.test(String(res.req.headers['accept-encoding'] ?? ''))) {
+      res.writeHead(status, headers).end(body);
+      return;
+    }
+    gzip(body, (e, small) => (e ? res.writeHead(status, headers).end(body) : res.writeHead(status, { ...headers, 'content-encoding': 'gzip' }).end(small)));
   };
+  const send = (res: ServerResponse, status: number, body: unknown) =>
+    finish(res, status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }, JSON.stringify(body));
   const refuse = (res: ServerResponse, status: number, message: string) => send(res, status, { code: 'refused', message });
 
   async function body(req: IncomingMessage, max = MAX_BODY): Promise<unknown> {
@@ -193,17 +201,15 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
     }
   }
 
-  const sendPage = (res: ServerResponse, html: string) => {
-    res.writeHead(200, {
+  const sendPage = (res: ServerResponse, html: string) =>
+    finish(res, 200, {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
       'x-frame-options': 'DENY',
       'content-security-policy': "frame-ancestors 'none'",
       'referrer-policy': 'no-referrer',
       'x-content-type-options': 'nosniff',
-    });
-    res.end(html);
-  };
+    }, html);
 
   /** `by`: the door this request came in through (a phone), or null for this computer's own listener. */
   async function handle(req: IncomingMessage, res: ServerResponse, by: Door | null): Promise<void> {
@@ -280,7 +286,9 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
   }
 
   const listener = (by: () => Door | null) => (req: IncomingMessage, res: ServerResponse) => {
-    handle(req, res, by()).catch((e) => {
+    const phone = by();
+    if (phone) toPhone.add(res);
+    handle(req, res, phone).catch((e) => {
       const status = e instanceof z.ZodError ? 400 : typeof e?.status === 'number' ? e.status : 500;
       const message = redact(e instanceof z.ZodError ? e.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') : errText(e));
       if (status >= 500) log(`[web] ${req.method} ${req.url?.split('?')[0]}: ${message}`);

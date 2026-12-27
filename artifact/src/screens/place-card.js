@@ -30,7 +30,8 @@ import { busy, toast } from "./toast.js";
 export function openCard(pinId, focus) {
   // A pin from someone else's list (inbox "Show guess", a fresh placement): switch to that person's list first.
   const target = state.pins.find((x) => x.id === pinId);
-  if (target && !visiblePins().some((x) => x.id === leadOf(pinId)) && target.user_id && userById(target.user_id)) {
+  const lead = leadOf(pinId);
+  if (target && !visiblePins().some((x) => x.id === lead) && target.user_id && userById(target.user_id)) {
     if (state.trip) { state.plan = null; state.planError = null; }
     const wasTrip = !!state.trip;
     state.trip = null; state.person = target.user_id; lsSet(LS_TRIP, null); lsSet(LS_PERSON, state.person);

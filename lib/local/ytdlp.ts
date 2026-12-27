@@ -4,12 +4,12 @@
  * image of every slide. Install: `winget install yt-dlp` / `brew install yt-dlp` / `pip install yt-dlp`.
  * YTDLP_PATH overrides the binary.
  */
-import { spawn } from 'node:child_process';
 import { existsSync, statSync, writeFileSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { appHome } from './install.js';
 import { ffmpegBin } from '../media.js';
+import { runProgram } from '../run.js';
 
 /** YTDLP_PATH, else winget's link folder on Windows (a process started before the install has a stale PATH), else PATH. */
 export function ytdlpBin(): string {
@@ -22,36 +22,9 @@ export function ytdlpBin(): string {
   return 'yt-dlp';
 }
 
-interface Run {
-  code: number | null;
-  stdout: string;
-  stderr: string;
-}
-
-function run(args: string[], timeoutMs: number): Promise<Run> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(ytdlpBin(), args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    let stdout = '';
-    let stderr = '';
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill('SIGKILL');
-    }, timeoutMs);
-    child.stdout.setEncoding('utf8').on('data', (c: string) => (stdout += c));
-    child.stderr.setEncoding('utf8').on('data', (c: string) => {
-      if (stderr.length < 32_000) stderr += c;
-    });
-    child.on('error', (e) => {
-      clearTimeout(timer);
-      reject(e);
-    });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      if (timedOut) reject(new Error(`yt-dlp timed out after ${timeoutMs / 1000}s`));
-      else resolve({ code, stdout, stderr });
-    });
-  });
+async function run(args: string[], timeoutMs: number) {
+  const r = await runProgram('yt-dlp', ytdlpBin(), args, timeoutMs);
+  return { ...r, stdout: r.stdout.toString('utf8') };
 }
 
 /** The last meaningful stderr line, for error messages. */

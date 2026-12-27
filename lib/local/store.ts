@@ -4,7 +4,7 @@
  * Only one process may open the folder at a time (lock.ts); long-running processes use SharedStore (shared-store.ts),
  * which holds it only during a burst of calls.
  */
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite, type Transaction } from '@electric-sql/pglite';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -68,6 +68,8 @@ const REEL_COLS = [
   'status', 'error', 'media_via', 'received_at', 'raw',
 ] as const;
 
+const USER_COLS = 'id, name, slot, igsid, ig_username';
+
 type Row = Record<string, any>;
 
 /** "@Some.User " → "some.user" */
@@ -82,6 +84,12 @@ export function plain(v: unknown): any {
   if (Array.isArray(v)) return v.map(plain);
   if (v && typeof v === 'object' && !(v instanceof Uint8Array)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)]));
   return v;
+}
+
+/** These frames, numbered from 0, instead of the ones the reel had. */
+async function putFrames(tx: Transaction, reelId: string, frames: string[]): Promise<void> {
+  await tx.query('delete from reel_frames where reel_id = $1', [reelId]);
+  for (const [i, f] of frames.entries()) await tx.query('insert into reel_frames (reel_id, idx, jpeg_b64) values ($1, $2, $3)', [reelId, i, f]);
 }
 
 export class Store {
@@ -189,22 +197,22 @@ export class Store {
     const u = await this.one<LocalUser>(
       `insert into users (name, slot, igsid, ig_username)
        values ($1, (select coalesce(max(slot), 0) + 1 from users), $2, $3)
-       returning id, name, slot, igsid, ig_username`,
+       returning ${USER_COLS}`,
       [name.trim(), igsid ?? null, igUsername ? normUsername(igUsername) : null],
     );
     return u!;
   }
 
   listUsers(): Promise<LocalUser[]> {
-    return this.all('select id, name, slot, igsid, ig_username from users order by slot');
+    return this.all(`select ${USER_COLS} from users order by slot`);
   }
 
   findUserByIgsid(igsid: string): Promise<LocalUser | null> {
-    return this.one('select id, name, slot, igsid, ig_username from users where igsid = $1', [igsid]);
+    return this.one(`select ${USER_COLS} from users where igsid = $1`, [igsid]);
   }
 
   findUserByUsername(username: string): Promise<LocalUser | null> {
-    return this.one('select id, name, slot, igsid, ig_username from users where ig_username = $1', [normUsername(username)]);
+    return this.one(`select ${USER_COLS} from users where ig_username = $1`, [normUsername(username)]);
   }
 
   /**
@@ -216,7 +224,7 @@ export class Store {
     const byId = await this.findUserByIgsid(igsid);
     if (byId) return byId;
     const linked = await this.one<LocalUser>(
-      'select u.id, u.name, u.slot, u.igsid, u.ig_username from user_links l join users u on u.id = l.user_id where l.sender_id = $1',
+      `select ${USER_COLS} from users where id = (select user_id from user_links where sender_id = $1)`,
       [igsid],
     );
     if (linked || !username || igsid.includes(':')) return linked;
@@ -350,12 +358,7 @@ export class Store {
   // ---- frames ------------------------------------------------------------
 
   async replaceFrames(reelId: string, frames: string[]): Promise<void> {
-    await this.db.transaction(async (tx) => {
-      await tx.query('delete from reel_frames where reel_id = $1', [reelId]);
-      for (const [i, f] of frames.entries()) {
-        await tx.query('insert into reel_frames (reel_id, idx, jpeg_b64) values ($1, $2, $3)', [reelId, i, f]);
-      }
-    });
+    await this.db.transaction((tx) => putFrames(tx, reelId, frames));
   }
 
   /** A download's result, kept only while the reel still waits for it (false: skipped or changed meanwhile). */
@@ -367,13 +370,7 @@ export class Store {
         [id, ...cols.map((c) => this.toParam(c, (patch as Row)[c]))],
       );
       if (!got.rows.length) return false;
-      for (const [i, f] of (frames ?? []).entries()) {
-        await tx.query(
-          'insert into reel_frames (reel_id, idx, jpeg_b64) values ($1, $2, $3) on conflict (reel_id, idx) do update set jpeg_b64 = excluded.jpeg_b64',
-          [id, i, f],
-        );
-      }
-      if (frames) await tx.query('delete from reel_frames where reel_id = $1 and idx >= $2', [id, frames.length]);
+      if (frames) await putFrames(tx, id, frames);
       return true;
     });
   }

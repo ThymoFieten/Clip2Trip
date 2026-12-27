@@ -4,12 +4,14 @@ import { uuid4 } from "../base/dates-ids.js";
 import { state } from "../base/state.js";
 import { geocodeRows } from "../reels/locate.js";
 import { PHASES, curPlan } from "./model.js";
-import { canPlan, clone } from "./store.js";
-import { routedLeg, patchTrip, tripPlan, writeDay } from "./sync.js";
+import { canPlan, clone, loadPlan } from "./store.js";
+import { checkEstLegs, routedLeg, patchTrip, tripPlan, writeDay } from "./sync.js";
 import { tripPlaces, dayDate } from "./day-brief.js";
 import { hasPt, samePt, MAX_STOP_NIGHTS, MAX_STOPS } from "./route-draft.js";
 import { stopsKey } from "./route-save.js";
+import { learnTripHours } from "./facts.js";
 import { samePlaceName } from "../plan-screens/timeline.js";
+import { renderAll } from "../screens/top-bar.js";
 
 // At the computer: time the route's estimated driving legs (saved on a phone) and write them in one trip write.
 let routeChecking = false;
@@ -33,6 +35,12 @@ export async function checkRouteLegs(plan) {
     return found.length;
   } catch (e) { console.warn("Checking the route's travel times failed", e); return 0; }
   finally { routeChecking = false; }
+}
+// Load the open trip's plan and show it; then time what is still an estimate and look up opening days, and show that too.
+export async function openTripPlan() {
+  await loadPlan(); renderAll();
+  const days = await checkEstLegs(curPlan()), route = await checkRouteLegs(curPlan()), hours = await learnTripHours(curPlan());
+  if (days + route + hours) renderAll();
 }
 // The board's working copy for the open trip (null while nothing is changed).
 export function routeEdit(plan) { const r = state.planUi && state.planUi.route; return r && r.tripId === plan.trip.id ? r : null; }

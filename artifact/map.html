@@ -983,7 +983,13 @@ const state = {
   plan: null, planError: null, planUi: null, cardFromPlan: false, // the current trip's itinerary (Plan tab)
   db: null, realDb: null, tripDocs: null, planReadOnly: false, guest: false, // guest: on someone else's map (viewerOf); trips + plans live in the page's storage (db); mock mode uses an in-memory copy
 };
-const reelById = (id) => state.reels.find((r) => r.id === id);
+// Asked for every pin on every render, so reels are looked up in an index, made once per list. That works because
+// state.reels is always replaced as a whole: never push to it or splice it.
+const reelIndex = new WeakMap();
+function reelById(id) {
+  if (!reelIndex.has(state.reels)) reelIndex.set(state.reels, new Map(state.reels.map((r) => [r.id, r])));
+  return reelIndex.get(state.reels).get(id);
+}
 const userById = (id) => state.users.find((u) => u.id === id);
 const tripById = (id) => state.trips.find((t) => t.id === id);
 const curTrip = () => (state.trip && tripById(state.trip)) || null;
@@ -1240,7 +1246,7 @@ function afterLoad() {
   if (!state.fitted && state.pins.length) { state.fitted = true; setCountry(tripStart(), false); }
   restoreView(); // once: the card / list / plan day open at the last visit
   watchTrips(); watchDays();
-  if (curTrip()) loadPlan().then(() => { renderAll(); return checkEstLegs(curPlan()).then(async (n) => n + await checkRouteLegs(curPlan()) + await learnTripHours(curPlan())); }).then((n) => { if (n) renderAll(); });
+  if (curTrip()) openTripPlan();
   if (state.mode === "sql" && !state.loadError) { queuePinCopy(); setTimeout(copyMap, 8000); }
 }
 // Switch storage (the real one, or the in-memory sample copy): live listeners follow.
@@ -1533,21 +1539,21 @@ function distanceKm(a, b) {
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
   return 2 * 6371 * Math.asin(Math.sqrt(x));
 }
-function samePlace(a, b) {
-  const km = distanceKm(a, b), key = nameKey(a.name);
-  return (key !== "" && key === nameKey(b.name) && km < SAME_NAME_KM) ||
-    (km < SAME_SPOT_KM && !!a.category && a.category === b.category && !a.approx && !b.approx && a.userId !== b.userId);
+// Two pins with their name's key: the name decides first, because comparing keys is far cheaper than a distance.
+function samePlace(a, aKey, b, bKey) {
+  return (aKey !== "" && aKey === bKey && distanceKm(a, b) < SAME_NAME_KM) ||
+    (!!a.category && a.category === b.category && !a.approx && !b.approx && a.userId !== b.userId && distanceKm(a, b) < SAME_SPOT_KM);
 }
 function mergePins(pins, keepHints = false) {
   const sure = pins.filter((p) => !p.hint).sort((a, b) => b.confidence - a.confidence || a.id.localeCompare(b.id));
-  const out = [];
+  const out = [], keys = []; // keys[i]: the name key of out[i]
   for (const p of sure) {
-    const reel = p.reelId || p.id;
-    const twin = out.find((o) => !o.reelIds.includes(reel) && samePlace(o, p));
+    const reel = p.reelId || p.id, key = nameKey(p.name);
+    const twin = out.find((o, i) => samePlace(o, keys[i], p, key) && !o.reelIds.includes(reel));
     if (twin) {
       if (!twin.savedBy.includes(p.userId)) twin.savedBy.push(p.userId);
       twin.pinIds.push(p.id); twin.reelIds.push(reel);
-    } else out.push({ ...p, savedBy: [p.userId], pinIds: [p.id], reelIds: [reel] });
+    } else { out.push({ ...p, savedBy: [p.userId], pinIds: [p.id], reelIds: [reel] }); keys.push(key); }
   }
   if (keepHints) for (const p of pins) if (p.hint) out.push({ ...p, savedBy: [p.userId], pinIds: [p.id], reelIds: [p.reelId || p.id] });
   return out;
@@ -2930,9 +2936,11 @@ function renderPins() {
   map.once("idle", renderTowns);
   mapEl().setAttribute("aria-label", `Map with ${data.length} saved place${data.length === 1 ? "" : "s"}`);
 }
+// The world repeats sideways: a longitude back between -180 and 180.
+const wrapLng = (lng) => ((((lng + 180) % 360) + 360) % 360) - 180;
 const onEarth = (lng, lat) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 85 && Math.abs(lng) <= 180;
 function movePinTo(pin, ll) {
-  const lng = ((((ll.lng + 180) % 360) + 360) % 360) - 180, lat = ll.lat;
+  const lng = wrapLng(ll.lng), lat = ll.lat;
   if (!onEarth(lng, lat)) return;
   pin.lat = lat; pin.lng = lng;
   renderPins();
@@ -2940,7 +2948,7 @@ function movePinTo(pin, ll) {
 function onMapClick(e) {
   if (!mapReady()) return;
   if (state.placing) {
-    const lng = ((((e.lngLat.lng + 180) % 360) + 360) % 360) - 180, lat = e.lngLat.lat;
+    const lng = wrapLng(e.lngLat.lng), lat = e.lngLat.lat;
     if (!onEarth(lng, lat)) { toast("That spot is off the map. Tap on the land."); return; }
     finishPlacing(lat, lng); return;
   }
@@ -3050,7 +3058,7 @@ function chooseTrip(id) {
   state.plan = null; state.planError = null;
   watchDays();
   renderAll(); setCountry(tripStart());
-  loadPlan().then(() => { renderAll(); return checkEstLegs(curPlan()).then(async (n) => n + await checkRouteLegs(curPlan()) + await learnTripHours(curPlan())); }).then((n) => { if (n) renderAll(); });
+  openTripPlan();
 }
 // Countries of the current view, most places first (a trip: its own countries).
 function viewCountries() {
@@ -3295,24 +3303,20 @@ function listPins() {
   const q = fold(state.q || ""), pins = visiblePins();
   if (!q) return pins.filter((p) => !state.country || p.country === state.country)
     .sort((a, b) => (a.country || "").localeCompare(b.country || "") || CATS.indexOf(a.category) - CATS.indexOf(b.category) || a.place_name.localeCompare(b.place_name));
+  return bestMatches(pins, q);
+}
+// The pins that match a search: names that start with it first, then names with it in them, then region, country or category.
+function bestMatches(pins, q) {
   const score = (p) => { const n = fold(p.place_name); return n.startsWith(q) ? 0 : n.includes(q) ? 1 : fold([p.region, countryName(p.country), CAT_LABEL[p.category]].join(" ")).includes(q) ? 2 : 9; };
-  const seen = new Set(), out = [];
-  for (const p of pins) { const id = leadOf(p.id); if (seen.has(id)) continue; seen.add(id); const s = score(p); if (s < 9) out.push([s, p]); }
-  return out.sort((a, b) => a[0] - b[0] || a[1].place_name.localeCompare(b[1].place_name)).map((x) => x[1]);
+  return pins.map((p) => [score(p), p]).filter(([s]) => s < 9).sort((a, b) => a[0] - b[0] || a[1].place_name.localeCompare(b[1].place_name)).map((x) => x[1]);
 }
 // A search inside one person's list or a trip also finds the places that are only in other lists (they open there).
-const searchScore = (p, q) => { const n = fold(p.place_name); return n.startsWith(q) ? 0 : n.includes(q) ? 1 : fold([p.region, countryName(p.country), CAT_LABEL[p.category]].join(" ")).includes(q) ? 2 : 9; };
 function otherMatches() {
   const q = fold(state.q || "");
   if (!q || (!curTrip() && !state.person)) return [];
-  const here = new Set(visiblePins().map((p) => fold(p.place_name)));
-  const out = [];
-  for (const [id] of loadList(null)) {
-    const p = state.pins.find((x) => x.id === id);
-    if (!p || isHint(p) || here.has(fold(p.place_name)) || (state.filt.cats.size && !state.filt.cats.has(p.category))) continue;
-    const s = searchScore(p, q); if (s < 9) out.push([s, p]);
-  }
-  return out.sort((a, b) => a[0] - b[0] || a[1].place_name.localeCompare(b[1].place_name)).slice(0, 20).map((x) => x[1]);
+  const here = new Set(visiblePins().map((p) => fold(p.place_name))), byId = new Map(state.pins.map((p) => [p.id, p])), { cats } = state.filt;
+  const others = [...loadList(null).keys()].map((id) => byId.get(id));
+  return bestMatches(others.filter((p) => (!cats.size || cats.has(p.category)) && !here.has(fold(p.place_name)) && !isHint(p)), q).slice(0, 20);
 }
 function renderList() {
   const body = $("panelBody"); body.replaceChildren();
@@ -3350,7 +3354,8 @@ function renderList() {
 function openCard(pinId, focus) {
   // A pin from someone else's list (inbox "Show guess", a fresh placement): switch to that person's list first.
   const target = state.pins.find((x) => x.id === pinId);
-  if (target && !visiblePins().some((x) => x.id === leadOf(pinId)) && target.user_id && userById(target.user_id)) {
+  const lead = leadOf(pinId);
+  if (target && !visiblePins().some((x) => x.id === lead) && target.user_id && userById(target.user_id)) {
     if (state.trip) { state.plan = null; state.planError = null; }
     const wasTrip = !!state.trip;
     state.trip = null; state.person = target.user_id; lsSet(LS_TRIP, null); lsSet(LS_PERSON, state.person);
@@ -5049,9 +5054,9 @@ function tripTravellers() {
 function tripPlaces(plan) {
   const trip = curTrip(); if (!trip) return [];
   const view = state.tripView || loadTrip(trip), wish = plan.wish || {};
-  const out = [];
+  const out = [], byId = new Map(state.pins.map((p) => [p.id, p]));
   for (const [id, g] of view) {
-    const p = state.pins.find((x) => x.id === id); if (!p) continue;
+    const p = byId.get(id); if (!p) continue;
     out.push({ id, pinIds: g.pinIds, p, verdict: g.pinIds.map((x) => wish[x]).find(Boolean) || null, savedBy: g.savedBy });
   }
   return out;
@@ -5664,6 +5669,12 @@ async function checkRouteLegs(plan) {
   } catch (e) { console.warn("Checking the route's travel times failed", e); return 0; }
   finally { routeChecking = false; }
 }
+// Load the open trip's plan and show it; then time what is still an estimate and look up opening days, and show that too.
+async function openTripPlan() {
+  await loadPlan(); renderAll();
+  const days = await checkEstLegs(curPlan()), route = await checkRouteLegs(curPlan()), hours = await learnTripHours(curPlan());
+  if (days + route + hours) renderAll();
+}
 // The board's working copy for the open trip (null while nothing is changed).
 function routeEdit(plan) { const r = state.planUi && state.planUi.route; return r && r.tripId === plan.trip.id ? r : null; }
 function boardStops(plan) { const r = routeEdit(plan); return r ? r.stops : plan.stops; }
@@ -5833,9 +5844,8 @@ async function saveRoute(plan, force) {
   if (open.length && state.mode === "sql" && state.mcp) {
     for (const x of open) {
       try {
-        const res = toolValue(await state.mcp.callTool(SERVER, "travel_time", { points: [x.leg.from_pt, x.leg.to_pt], mode: "drive" }, { cache: false })) || {};
-        const l = Array.isArray(res.legs) ? res.legs[0] : null;
-        if (l && Number.isFinite(Number(l.minutes))) x.leg = { ...x.leg, minutes: Math.round(Number(l.minutes)), km: Number.isFinite(Number(l.km)) ? Math.round(Number(l.km)) : x.leg.km, est: false };
+        const l = await routedLeg(x.leg, "drive");
+        if (l) x.leg = { ...x.leg, minutes: l.minutes, km: l.km == null ? x.leg.km : Math.round(l.km), est: false };
       } catch (e) { console.warn("travel_time failed; the leg stays an estimate", e); }
     }
   }
@@ -6653,17 +6663,15 @@ function renderPlanDays(body, plan, days, nights) {
   if (nx) body.append(nx);
   if (nights == null && !days.length) body.append(h("p", { class: "help", text: "Set the trip's dates (Details) to get its days." }));
   const legs = routeLegs(t, plan.stops, t.end_leg), legTo = (s) => legs.find((x) => (s ? x.stop === s : !x.stop));
-  const legLine = (x) => (x ? h("div", { class: "legline" + (x.leg.est ? " est" : "") }, icon(x.leg.mode === "flight" ? "plane" : x.leg.mode === "drive" ? "car" : "move"),
-    h("span", { text: legText(x) })) : null);
   const head = (no, ring, name, sub, onclick) => h("div", { class: "stoph" }, h("span", { class: "pinno" + (ring ? " ring" : ""), "aria-hidden": "true", text: no }),
     h("button", { class: "k", type: "button", onclick }, h("b", { text: name }), sub ? h("small", { text: sub }) : null));
   const list = h("div", { class: "itin" });
   if (t.start_place) list.append(head("S", false, t.start_place.name || "Start", "Start" + (t.start_date ? " · " + fmtDay(t.start_date) : ""), () => { if (hasPt(t.start_place)) focusPoint([t.start_place.lng, t.start_place.lat], 3); }));
   for (const g of itineraryGroups(plan)) {
     const s = g.stop, i = s ? plan.stops.indexOf(s) : -1;
-    if (s) addTo(list, legLine(legTo(s)),
+    if (s) addTo(list, legLine("div", legTo(s)),
       head(String(i + 1), true, s.place_name, [s.nights ? `${s.nights} night${s.nights === 1 ? "" : "s"}` : "day stop", s.sleep || null].filter(Boolean).join(" · "), () => { if (hasPt(s)) focusPoint([s.lng, s.lat], 3); }));
-    else if (g.days.length && plan.stops.length) addTo(list, legLine(legTo(null)), head("E", false, (t.end_place || {}).name || "After the route", t.end_date ? "End · " + fmtDay(t.end_date) : "No stop for the night", () => { if (hasPt(t.end_place)) focusPoint([t.end_place.lng, t.end_place.lat], 3); }));
+    else if (g.days.length && plan.stops.length) addTo(list, legLine("div", legTo(null)), head("E", false, (t.end_place || {}).name || "After the route", t.end_date ? "End · " + fmtDay(t.end_date) : "No stop for the night", () => { if (hasPt(t.end_place)) focusPoint([t.end_place.lng, t.end_place.lat], 3); }));
     for (const n of g.days) list.append(dayRow(plan, n, days.find((d) => d.day_no === n)));
   }
   body.append(list);
@@ -7313,15 +7321,13 @@ function renderPlanRoute(body, plan) {
     h("div", { class: "acts" }, look.map((dd) => h("button", { class: "btn small", type: "button", onclick: () => openPlanDay(dd.day_no) }, `Day ${dd.day_no}`)))));
   if (claude) body.append(h("p", { class: "help", text: `${edit.from} · ${stops.length} stop${stops.length === 1 ? "" : "s"} · not saved yet` }));
   const legs = routeLegs(t, stops, endLeg), legTo = (s) => legs.find((x) => (s ? x.stop === s : !x.stop));
-  const legRow = (x) => x ? h("li", { class: "legline" + (x.leg.est ? " est" : "") }, icon(x.leg.mode === "flight" ? "plane" : x.leg.mode === "drive" ? "car" : "move"),
-    h("span", { text: legText(x) })) : null;
   const ol = h("ol", { class: "stops" + (claude ? " ghost" : "") });
   const end = (no, name, sub) => h("li", { class: "stoph" }, h("span", { class: "pinno", "aria-hidden": "true", text: no }), h("div", { class: "k" }, h("b", { text: name }), h("small", { text: sub })));
   if (t.start_place) ol.append(end("S", t.start_place.name || "Start", "Start" + (t.start_date ? " · " + fmtDay(t.start_date) : "")));
   // A change on the board: redraw, and (own route) save a moment later. Claude's option waits for "Use this route".
   const changed = () => { renderPlan(); renderRoute(); const r = routeEdit(curPlan() || plan); if (r && !r.claude) queueSave("route", () => saveBoard(plan, false), 1200); };
   stops.forEach((s, i) => {
-    addTo(ol, legRow(legTo(s)));
+    addTo(ol, legLine("li", legTo(s)));
     const on = planDays(plan).filter((dd) => dd.variants.some((x) => x.stop_id === s.id)).map((dd) => dd.day_no);
     const facts = [on.length ? `day ${on.length > 2 ? on[0] + "–" + on[on.length - 1] : on.join(", ")}` : null, s.sleep ? `${s.sleep}${s.sleep_kind ? ` (${s.sleep_kind})` : ""}` : null, s.note].filter(Boolean).join(" · ");
     const nightsCtl = can
@@ -7343,7 +7349,7 @@ function renderPlanRoute(body, plan) {
       h("div", { class: "k" }, h("b", { text: s.place_name }), facts ? h("small", { text: facts }) : null), nightsCtl,
       h("button", { class: "more", type: "button", "aria-label": `More for ${s.place_name}`, "aria-haspopup": "dialog", onclick: (ev) => openActs(ev.currentTarget, s.place_name, acts) }, icon("dots"))));
   });
-  if (t.end_place) { addTo(ol, legRow(legTo(null))); ol.append(end("E", t.end_place.name || "End", "End" + (t.end_date ? " · " + fmtDay(t.end_date) : ""))); }
+  if (t.end_place) { addTo(ol, legLine("li", legTo(null))); ol.append(end("E", t.end_place.name || "End", "End" + (t.end_date ? " · " + fmtDay(t.end_date) : ""))); }
   if (can && stops.length > 1) dragSort(ol, "li.stop", (from, to) => { moveStopTo(plan, from, to); changed(); });
   body.append(ol);
   if (!stops.length) body.append(h("p", { class: "help", text: can ? `No stops yet. Ask ${aiName()} above, or add the places where you sleep.` : "No route yet." }));
@@ -7388,13 +7394,16 @@ async function moveItemTo(variant, from, to) {
     relinkDay(plan, vs[k], was);
   });
 }
+const LEG_LABEL = { drive: "drive", transit: "public transport", bike: "bike", walk: "walk", flight: "flight" };
 // A leg of the route in words: how long and how, or what the model wrote about it, and what that rests on.
 function legText(x) {
   const l = x.leg, note = rideNote(l);
   if (x.by && l.est) return x.by + (note ? " · " + note : "");
   return [(l.est ? "~" : "") + fmtDur(l.minutes), l.km != null ? `${l.km} km` : null, l.mode !== "drive" ? LEG_LABEL[l.mode] || l.mode : null, note].filter(Boolean).join(" · ");
 }
-const LEG_LABEL = { drive: "drive", transit: "public transport", bike: "bike", walk: "walk", flight: "flight" };
+// Getting from one stop to the next (one of routeLegs; none: nothing), as a `tag` element: "~2 h 10 · 140 km · bike".
+const legLine = (tag, x) => x ? h(tag, { class: "legline" + (x.leg.est ? " est" : "") }, icon(x.leg.mode === "flight" ? "plane" : x.leg.mode === "drive" ? "car" : "move"),
+    h("span", { text: legText(x) })) : null;
 // The trip's saved place names for suggestions, each once, A-Z.
 const placeNames = (plan) => [...new Set(tripPlaces(plan).map((x) => x.p.place_name).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 // ---------- Saving by itself ----------
