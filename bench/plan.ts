@@ -210,8 +210,8 @@ export const tokensOf = (usage: { input: number; output: number } | undefined, p
 
 /** Tools the page calls at the computer: geocode and travel_time, as the MCP server answers them. null = offline. */
 export interface Backend {
-  geocode: (q: string, cc: string) => Promise<any[]>;
-  travelTime: (points: { lat: number; lng: number }[], mode: string) => Promise<any>;
+  geocode: (q: string, cc: string, hours?: boolean) => Promise<any[]>;
+  travelTime: (points: { lat: number; lng: number }[], mode: string, time?: string) => Promise<any>;
 }
 
 let stamp = '';
@@ -222,10 +222,10 @@ function loadPage(sample: Sample | null, backend: Backend | null, tripId = '', c
   const state: any = { mode: 'sql', plan: null, planUi: null, pins: [], users: [], trips: [], tripDocs: null, tripView: null, planReadOnly: false, panel: null,
     sample, sampleLimits: null, countryAt: countryAtFn(countries) };
   if (backend) {
-    state.geocode = (q: string, cc: string) => backend.geocode(q, cc);
+    state.geocode = (q: string, cc: string, hours?: boolean) => backend.geocode(q, cc, hours);
     state.mcp = { callTool: async (_s: string, name: string, a: any) => {
-      if (name === 'geocode') return backend.geocode(a.q, a.cc);
-      if (name === 'travel_time') return backend.travelTime(a.points, a.mode);
+      if (name === 'geocode') return backend.geocode(a.q, a.cc, a.hours);
+      if (name === 'travel_time') return backend.travelTime(a.points, a.mode, a.time);
       throw new Error(`no tool ${name} in the benchmark`);
     } };
   }
@@ -550,6 +550,20 @@ export const DAY_CHECKS: Check[] = [
     });
     return { score: all ? 1 - miss.length / all : null, detail: list(miss, 3) };
   } },
+  { id: 'timetable', text: 'Trains, buses, ferries and flights take as long as they really do, not less', weight: 2, test: (c) => {
+    // What the timetables say was looked up after the plan was made (realRides), whatever the plan itself says about it.
+    const bad: string[] = [];
+    let all = 0;
+    c.days.forEach((v, i) => {
+      for (const l of v ? v.travel : []) {
+        const real = c.state.realRides?.get(l);
+        if (!real) continue;
+        all++;
+        if (Number(l.minutes) < real * 0.75 - 10) bad.push(`${l.mode} ${l.from || ''} → ${l.to || ''} (day ${i + 1}): ${l.minutes} min, really ${real}`);
+      }
+    });
+    return { score: all ? 1 - bad.length / all : null, detail: list(bad, 3) };
+  } },
   { id: 'mode', text: 'They travel the way they said (no car when nobody drives)', weight: 2, test: (c) => {
     if (!(c.sc.no_car ?? c.sc.transport === 'public')) return { score: null };
     const bad = c.days.flatMap((v, i) => (v ? v.travel.filter((l: any) => DRIVE.has(String(l.mode).toLowerCase())).map((l: any) => `day ${i + 1}: ${l.mode} ${l.from || ''} → ${l.to || ''}`) : []));
@@ -861,6 +875,24 @@ async function secondLook(c: Ctx, backend: Backend): Promise<Set<string>> {
   return known;
 }
 
+const RIDE_IS: [RegExp, RegExp][] = [[/train|rail|shinkansen|metro|tram/, /rail|long_distance|suburban|subway|metro|tram/], [/bus|coach/, /bus|coach/], [/ferry|boat/, /ferry/], [/transit/, /./]];
+/** The quickest a ride of the plan can be (minutes): by the timetable of its day, for a flight by the distance. Rides nobody has a timetable for are left out. */
+export async function realRides(c: Ctx, backend: Backend): Promise<Map<any, number>> {
+  const real = new Map<any, number>();
+  for (const [i, v] of c.days.entries()) for (const l of v ? v.travel : []) {
+    const mode = String(l.mode).toLowerCase(), is = RIDE_IS.find(([re]) => re.test(mode))?.[1];
+    if (l.booked || !hasPt(l.from_pt) || !hasPt(l.to_pt)) continue;
+    if (/flight|plane/.test(mode)) { real.set(l, Math.round(km(l.from_pt, l.to_pt) / 800 * 60 + 30)); continue; }
+    if (!is) continue;
+    try {
+      const r = await backend.travelTime([l.from_pt, l.to_pt], 'transit', `${c.date(i + 1).ymd}T${l.depart || '09:00'}`);
+      const rides = (r?.legs?.[0]?.options ?? []).filter((o: any) => { const m = (o.legs ?? []).filter((x: any) => x.mode !== 'walk').sort((a: any, b: any) => b.minutes - a.minutes)[0]; return m && is.test(m.mode); });
+      if (rides.length) real.set(l, Math.min(...rides.map((o: any) => Number(o.minutes))));
+    } catch { /* a lookup that fails proves nothing */ }
+  }
+  return real;
+}
+
 /** Answers of an earlier run (its -calls.jsonl) instead of a model: a changed check is scored again without spending
  * anything. Ids and the order of a list may differ between runs, so prompts are compared as a bag of words with each
  * place's id replaced by its name, and the ids in an answer are translated the same way. */
@@ -888,7 +920,7 @@ async function buildAndScore(sc: Scenario, o: RunOpts, sample: Sample, notes: st
   if (b.failed.length) notes.push(`days that failed: ${b.failed.join(', ')}`);
   if (b.left.length) notes.push(`musts on no day (the page says so): ${b.left.join(', ')}`);
   const plan = page.curPlan(), c = ctxOf(sc, page, state, plan, pinsOf);
-  if (o.backend) state.known = await secondLook(c, o.backend);
+  if (o.backend) { state.known = await secondLook(c, o.backend); state.realRides = await realRides(c, o.backend); }
   return { c, results: run([...DAY_CHECKS, ...(sc.checks || [])], c) };
 }
 

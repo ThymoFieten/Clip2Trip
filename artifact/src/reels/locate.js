@@ -23,8 +23,9 @@ function samePlaceOnMap(f) {
   return state.pins.find((p) => p.country === f.country && (p.geo_source === "osm" || p.geo_source === "manual") &&
     keys.includes(coreWords(p.place_name).join(" ")) && (!hasLL || kmBetween(f.lat, f.lng, p.lat, p.lng) <= MAX_KM)) || null;
 }
-export async function geocodeRows(q, cc) {
-  const list = toolValue(await state.mcp.callTool(SERVER, "geocode", { q: clip(q, 200), cc: (cc || "").toLowerCase() }, { cache: false }));
+// hours: the opening hours matter, so an old answer without them is refreshed.
+export async function geocodeRows(q, cc, hours) {
+  const list = toolValue(await state.mcp.callTool(SERVER, "geocode", { q: clip(q, 200), cc: (cc || "").toLowerCase(), ...(hours ? { hours: true } : {}) }, { cache: false }));
   return Array.isArray(list) ? list.map((c) => ({ ...c, lat: Number(c.lat), lng: Number(c.lng) })) : [];
 }
 // Nothing that fits under the name itself. A name that many places share needs its region with it (six answers, all of them in

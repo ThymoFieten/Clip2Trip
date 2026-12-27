@@ -60,13 +60,22 @@ The map doesn't know the difference. On claude.ai the page gets an object `windo
    ([geomatch.js](../artifact/src/geomatch.js)). The model's own idea of the location is only a hint.
 6. **Pin or question.** With a checked quote and a match, the reel gets its pins. Otherwise it waits under **Need a spot**.
 
-So a name the model made up normally ends as a question, and not as a pin. The weak spot is text on screen, where the map has to take the model's word.
+So a name the model made up normally ends as a question, and not as a pin. The weak spot is text on screen, where the map has to take the model's word. So
+when the name stands nowhere else, the pin gets the dashed look and says **check the name**, until you press **Looks right** or a second reel names the place.
 
 ## Planning
 
 The planner asks for one thing at a time: an area's places, the route, or one day. Each question holds everything the model needs, so it needs no tools. The
 map then checks the answer with fixed rules ([daycheck.js](../artifact/src/daycheck.js)): does the drive fit between two activities, does anything overlap, is
 it more driving than you want? If a day can't work, the model gets one chance to fix it. What is still wrong is shown as a warning.
+
+Two facts don't come from the model's memory ([facts.js](../artifact/src/plan/facts.js)):
+
+- **Trains, buses and ferries** get the times of the timetable (`travel_time`, from Transitous). For a date whose timetable isn't out yet, the same weekday
+  two or three weeks from now counts, and the ride says so. There is no free timetable for flights, so a flight is only checked against the distance.
+- **Closing days** come from the opening hours on OpenStreetMap ([hours.js](../artifact/src/plan/hours.js)). A place is kept off the days it is shut.
+
+Where neither knows anything, the plan says to check it.
 
 ## The AI model
 

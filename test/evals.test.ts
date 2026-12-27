@@ -39,14 +39,14 @@ test('reel score: the right name in the wrong spot is not right, and far off it 
 const TRAPS: Record<string, [number, number, string]> = { 'Disneyland Paris': [48.8722, 2.7758, 'FR'], Santorini: [36.3932, 25.4615, 'GR'], Krka: [43.8, 15.97, 'HR'], Bali: [-8.4, 115.19, 'ID'], Greece: [38.99, 21.99, 'GR'], Reykjavik: [64.147, -21.94, 'IS'], Auckland: [-36.8509, 174.7645, 'NZ'], 'Blue Spring': [-38.0361, 175.8357, 'NZ'] };
 async function read(task: KeyedReel, places: object[]) {
   const answer = JSON.stringify(places.length ? { places } : { unplaced: true, reason: 'nobody says' });
-  const p = { id: 'openai', label: 'x', name: 'x', models: { quick: 'm', default: 'm' }, capabilities: async () => ({ vision: false, maxImages: 0, maxImageBytes: 0, tools: false }), chat: async () => ({ text: answer, model: 'm', truncated: false }) } as unknown as Provider;
+  const p = { id: 'openai', label: 'x', name: 'x', models: { quick: 'm', default: 'm' }, capabilities: async () => ({ vision: task.frames.length > 0, maxImages: task.frames.length ? 4 : 0, maxImageBytes: 0, tools: false }), chat: async () => ({ text: answer, model: 'm', truncated: false }) } as unknown as Provider;
   const spots = [...REEL_TASKS.filter((t) => !t.pins).flatMap((t) => (t.expect!.places as Spot[]).flatMap((s) => [s.name, ...(s.aka ?? [])].map((n) => [n, s.lat, s.lng, t.expect!.country] as const))), ...Object.entries(TRAPS).map(([n, [a, b, c]]) => [n, a, b, c] as const)];
   const osm = async (q: string) => spots.filter(([n]) => n === q).map(([name, lat, lng, cc]) => ({ name, names: [name], display: name, lat, lng, type: 'tourism/attraction', cc, src: 'nominatim' as const }));
   return (await compare([task], p, { geocode: osm, online: true })).rows[0]!;
 }
 const said = (t: KeyedReel, name: string, lat: number, lng: number, country: string, quote = name) => {
   const has = (s?: string | null) => !!s?.includes(quote);
-  return { place_name: name, search: name, country, lat, lng, category: 'viewpoint', precision: 'exact', source: has(t.caption) ? 'caption' : has(t.note) ? 'note' : 'voiceover', quote };
+  return { place_name: name, search: name, country, lat, lng, category: 'viewpoint', precision: 'exact', source: t.frames.length ? 'on_screen' : has(t.caption) ? 'caption' : has(t.note) ? 'note' : 'voiceover', quote };
 };
 
 test('written reels: the right answer passes, a plausible wrong one does not', async () => {
@@ -59,6 +59,7 @@ test('written reels: the right answer passes, a plausible wrong one does not', a
     castle: ['Dunedin', -45.8742, 170.5036, 'NZ'], mountain: ['Lake Taupō', -38.8, 175.9, 'NZ'], 'from-city': ['Auckland', -36.8509, 174.7645, 'NZ'],
     'held-1': ['Covent Garden', 51.5117, -0.124, 'GB'], 'held-2': ['Santorini', 36.3932, 25.4615, 'GR'], 'held-3': ['清水寺', 35.0, 132.0, 'JP'], 'held-4': ['Greece', 38.9, 22.6, 'GR'], 'held-5': ['Krka', 43.8, 15.97, 'HR'],
     'held-6': ['An Giang', 10.52, 105.13, 'VN'], 'held-7': ['Blue Spring', -38.0361, 175.8357, 'NZ'],
+    screen: ['Blue Spring', -38.0361, 175.8357, 'NZ'], 'held-8': ['Krka', 43.8, 15.97, 'HR'],
   };
   const ids = REEL_TASKS.map((t) => t.url.split('/').at(-2)!);
   assert.deepEqual(ids.filter((id) => !wrong[id]), [], 'every task has a wrong answer to catch');
@@ -71,6 +72,9 @@ test('written reels: the right answer passes, a plausible wrong one does not', a
     assert.ok(!bad.key!.ok, `${id}: the wrong answer passes: ${JSON.stringify(bad)}`);
     assert.ok((good.input ?? 0) > 500 && good.est, `${id}: tokens are counted, and said to be about`);
   }
+  // Named only on screen: the same right pin, shown as sure, is not right.
+  const screen = REEL_TASKS[ids.indexOf('screen')]!.expect!, cove = { name: 'Cathedral Cove', country: 'NZ', evidence: 'on_screen', lat: -36.8275, lng: 175.7894 };
+  assert.deepEqual([score(screen, [{ ...cove, check: true }], 'placed', true).ok, score(screen, [cove], 'placed', true).ok], [true, false]);
   // The starting map matters: without the pin that is on it, the same answer lands elsewhere.
   const known = REEL_TASKS[ids.indexOf('known')]!, answer = [said(known, 'Zusje Bakt', 52.37, 4.89, 'NL', '@zusjebakt_lokaal')];
   assert.equal((await read(known, answer)).key!.ok, true, 'the pin on the map corrects the model\'s point');
