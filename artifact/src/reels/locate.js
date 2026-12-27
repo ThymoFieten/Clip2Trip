@@ -2,7 +2,7 @@
 import { SERVER } from "../base/constants.js";
 import { clip } from "../base/values.js";
 import { state } from "../base/state.js";
-import { coreWords, kmBetween, MAX_KM, pickCandidate, plainName } from "../geomatch.js";
+import { coreWords, fold, kmBetween, MAX_KM, PEAK_TYPE, peakName, pickCandidate, plainName } from "../geomatch.js";
 import { EVIDENCE_LABEL } from "../evidence.js";
 import { toolValue } from "../screens/update.js";
 
@@ -27,6 +27,17 @@ export async function geocodeRows(q, cc) {
   const list = toolValue(await state.mcp.callTool(SERVER, "geocode", { q: clip(q, 200), cc: (cc || "").toLowerCase() }, { cache: false }));
   return Array.isArray(list) ? list.map((c) => ({ ...c, lat: Number(c.lat), lng: Number(c.lng) })) : [];
 }
+// Nothing that fits under the name itself. A name that many places share needs its region with it (six answers, all of them in
+// another city), and a mountain can be on the map without "Mount".
+export async function lookAgain(f) {
+  const place = { name: f.place_name, search: f.search, country: f.country, lat: f.lat, lng: f.lng, category: f.category };
+  if (f.place_name && f.region && !fold(f.place_name).includes(fold(f.region))) {
+    const m = pickCandidate(place, await geocodeRows(`${f.place_name}, ${f.region}`, f.country));
+    if (m) return m;
+  }
+  const peak = f.category === "town" ? null : peakName(f.place_name) || peakName(f.search);
+  return peak ? pickCandidate(place, (await geocodeRows(peak, f.country)).filter((c) => PEAK_TYPE.test(c.type || ""))) : null;
+}
 async function locatePlace(f) {
   if (!f.country) return { ...f, geo_source: "claude" };
   const same = samePlaceOnMap(f);
@@ -37,6 +48,8 @@ async function locatePlace(f) {
         const m = pickCandidate({ name: f.place_name, search: f.search, country: f.country, lat: f.lat, lng: f.lng, category: f.category }, await geocodeRows(q, f.country));
         if (m) return { ...f, lat: m.lat, lng: m.lng, geo_source: "osm", precision: m.precision };
       }
+      const again = await lookAgain(f).catch(() => null);
+      if (again) return { ...f, lat: again.lat, lng: again.lng, geo_source: "osm", precision: again.precision };
       // Nothing under the full name: the name without its brackets is often near, so it only improves the estimate.
       const plain = plainName(f.place_name);
       const near = plain && pickCandidate({ name: plain, country: f.country, lat: f.lat, lng: f.lng, category: f.category }, await geocodeRows(plain, f.country));

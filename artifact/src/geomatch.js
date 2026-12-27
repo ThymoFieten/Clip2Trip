@@ -4,7 +4,7 @@
 // not which one ("Moke Lake" -> "moke"); BAD_TYPE = never what a reel means; GOOD_TYPE = what reels are usually about.
 export const MAX_KM = 60;
 export const GENERIC = new Set([
-  "the", "of", "and", "a", "de", "la", "le", "el", "track", "trail", "walk", "walkway", "hike", "loop", "lake", "lakes",
+  "the", "of", "and", "n", "a", "de", "la", "le", "el", "track", "trail", "walk", "walkway", "hike", "loop", "lake", "lakes",
   "falls", "fall", "waterfall", "waterfalls", "beach", "bay", "gorge", "river", "mount", "mt", "mountain", "peak",
   "summit", "cave", "caves", "hot", "spring", "springs", "pool", "pools", "lookout", "viewpoint", "point", "national",
   "park", "reserve", "island", "glacier", "valley", "swing", "bridge", "cafe", "restaurant", "thac", "ho", "nui",
@@ -17,9 +17,18 @@ export const TRAIL_TYPE = /^highway\/(path|footway|track|steps)$/;
 export const LANDMARK_TYPE = /^man_made\/(tower|lighthouse|bridge|pier)$|^shop\/ticket$/;
 // A bakery or an ice cream shop is a "shop" to OpenStreetMap, and exactly what a food reel is about.
 export const FOOD_SHOP_TYPE = /^shop\/(bakery|pastry|confectionery|chocolate|ice_cream|coffee|tea|cheese|deli|wine|farm)$/;
+// Larnach Castle and many other sights are just a "building" to OpenStreetMap. One counts only when it has exactly the place's name (not
+// "Larnach Castle Stables"), and that name is more than one word and a kind: a hall called "Lake Hayes" is not the lake.
+export const SIGHT_BUILDING_TYPE = /^building\/(yes|castle|palace|tower|museum|public|civic)$/;
+function buildingIsPlace(place, c) {
+  const words = (n) => fold(n).split(" ").filter(Boolean).map(stem).join(" ");
+  const own = [c.name, ...(c.names || [])].map(words);
+  return [place.name, place.search].some((n) => coreWords(n).length > 1 && own.includes(words(n)));
+}
 export const STATION_TYPE = /^(railway\/station|building\/train_station)$/;
 export const STATION_NAME = /station|bahnhof|\bgare\b|\beki\b|estaci[oó]n|esta[cç][aã]o|stazione|駅|역$/i;
-export function namedType(type, place) {
+export function namedType(type, place, c) {
+  if (SIGHT_BUILDING_TYPE.test(type)) return place.category !== "town" && buildingIsPlace(place, c);
   if (TRAIL_TYPE.test(type)) return place.category === "hike";
   if (FOOD_SHOP_TYPE.test(type)) return place.category === "food";
   if (STATION_TYPE.test(type)) return [place.name, place.search].some((n) => STATION_NAME.test(n || ""));
@@ -30,6 +39,13 @@ export function namedType(type, place) {
 export function plainName(name) {
   const t = String(name ?? "").replace(/\([^)]*\)/g, " ").split(/\s*\/\s*/)[0].replace(/\s+/g, " ").trim();
   return t.length > 4 && t !== String(name ?? "").trim() ? t : null;
+}
+// "Mount Tauhara" is only "Tauhara" on OpenStreetMap, and a search for the whole name finds just a gym. The name without that word, when it
+// starts with it; what it finds has to be a mountain.
+export const PEAK_TYPE = /^natural\/(peak|volcano|hill|ridge|mountain_range)$/;
+export function peakName(name) {
+  const m = /^\s*(?:mount|mt\.?)\s+(\S.*)$/i.exec(String(name ?? ""));
+  return m ? m[1].trim() : null;
 }
 export const GOOD_TYPE = /^(natural|tourism|waterway|leisure|boundary\/(national_park|protected_area)|historic|water)\//;
 export const AREA_TYPE = /^place\/(city|town|village|suburb|hamlet|locality|island|islet|isolated_dwelling)$/;
@@ -93,8 +109,8 @@ export function pickCandidate(place, cands, maxKm = MAX_KM) {
     if (cc && c.cc && c.cc.toUpperCase() !== cc) continue;
     const type = c.type || "";
     const byName = BAD_TYPE.test(type);
-    if (byName && !namedType(type, place)) continue;
-    const words = candidateWords(c), worship = WORSHIP_TYPE.test(type);
+    if (byName && !namedType(type, place, c)) continue;
+    const words = candidateWords(c), worship = !byName && WORSHIP_TYPE.test(type);
     const inWords = (k) => k.length > 0 && k.every((w) => words.has(w));
     const local = new Set([c.name, ...(c.names || [])].flatMap(localWords));
     const full = fullWords.some(inWords) || localKeys.some((k) => k.every((w) => local.has(w))) || (worship && worshipKeys.some(inWords));

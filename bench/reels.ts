@@ -220,7 +220,13 @@ export async function compare(
     try {
       // The page's own steps (readReel): the quick model first, the bigger one when no place has evidence we can
       // check, and once more for the places the caption promises but the answer lacks.
-      const raw = await page.readReel(reel, job, (tier: Tier, extra?: string) => page.askClaude(reel, frames, job, tier, extra));
+      const raw = await page.readReel(reel, job, (tier: Tier, extra?: string) => page.askClaude(reel, frames, job, tier, extra)).catch((e: { code?: string }) => {
+        // Process reads a reel once more when the answer was no JSON (RETRY_CODES in retries.js); so does the test.
+        if (e?.code !== 'invalid_json') throw e;
+        row.note = 'the first answer was no JSON. ';
+        job.fresh = true;
+        return page.readReel(reel, job, (tier: Tier, extra?: string) => page.askClaude(reel, frames, job, tier, extra));
+      });
       if (job.noBig && !noBig) row.note = "the bigger model's quota is used up; first answer kept. ";
       noBig = !!job.noBig;
       row.seconds = (Date.now() - t0) / 1000; // the model's part, without the OpenStreetMap lookups

@@ -1797,7 +1797,7 @@ async function applyResult(reel, raw, job, hadImages = job.hadImages, trace = nu
 // not which one ("Moke Lake" -> "moke"); BAD_TYPE = never what a reel means; GOOD_TYPE = what reels are usually about.
 const MAX_KM = 60;
 const GENERIC = new Set([
-  "the", "of", "and", "a", "de", "la", "le", "el", "track", "trail", "walk", "walkway", "hike", "loop", "lake", "lakes",
+  "the", "of", "and", "n", "a", "de", "la", "le", "el", "track", "trail", "walk", "walkway", "hike", "loop", "lake", "lakes",
   "falls", "fall", "waterfall", "waterfalls", "beach", "bay", "gorge", "river", "mount", "mt", "mountain", "peak",
   "summit", "cave", "caves", "hot", "spring", "springs", "pool", "pools", "lookout", "viewpoint", "point", "national",
   "park", "reserve", "island", "glacier", "valley", "swing", "bridge", "cafe", "restaurant", "thac", "ho", "nui",
@@ -1810,9 +1810,18 @@ const TRAIL_TYPE = /^highway\/(path|footway|track|steps)$/;
 const LANDMARK_TYPE = /^man_made\/(tower|lighthouse|bridge|pier)$|^shop\/ticket$/;
 // A bakery or an ice cream shop is a "shop" to OpenStreetMap, and exactly what a food reel is about.
 const FOOD_SHOP_TYPE = /^shop\/(bakery|pastry|confectionery|chocolate|ice_cream|coffee|tea|cheese|deli|wine|farm)$/;
+// Larnach Castle and many other sights are just a "building" to OpenStreetMap. One counts only when it has exactly the place's name (not
+// "Larnach Castle Stables"), and that name is more than one word and a kind: a hall called "Lake Hayes" is not the lake.
+const SIGHT_BUILDING_TYPE = /^building\/(yes|castle|palace|tower|museum|public|civic)$/;
+function buildingIsPlace(place, c) {
+  const words = (n) => fold(n).split(" ").filter(Boolean).map(stem).join(" ");
+  const own = [c.name, ...(c.names || [])].map(words);
+  return [place.name, place.search].some((n) => coreWords(n).length > 1 && own.includes(words(n)));
+}
 const STATION_TYPE = /^(railway\/station|building\/train_station)$/;
 const STATION_NAME = /station|bahnhof|\bgare\b|\beki\b|estaci[oó]n|esta[cç][aã]o|stazione|駅|역$/i;
-function namedType(type, place) {
+function namedType(type, place, c) {
+  if (SIGHT_BUILDING_TYPE.test(type)) return place.category !== "town" && buildingIsPlace(place, c);
   if (TRAIL_TYPE.test(type)) return place.category === "hike";
   if (FOOD_SHOP_TYPE.test(type)) return place.category === "food";
   if (STATION_TYPE.test(type)) return [place.name, place.search].some((n) => STATION_NAME.test(n || ""));
@@ -1823,6 +1832,13 @@ function namedType(type, place) {
 function plainName(name) {
   const t = String(name ?? "").replace(/\([^)]*\)/g, " ").split(/\s*\/\s*/)[0].replace(/\s+/g, " ").trim();
   return t.length > 4 && t !== String(name ?? "").trim() ? t : null;
+}
+// "Mount Tauhara" is only "Tauhara" on OpenStreetMap, and a search for the whole name finds just a gym. The name without that word, when it
+// starts with it; what it finds has to be a mountain.
+const PEAK_TYPE = /^natural\/(peak|volcano|hill|ridge|mountain_range)$/;
+function peakName(name) {
+  const m = /^\s*(?:mount|mt\.?)\s+(\S.*)$/i.exec(String(name ?? ""));
+  return m ? m[1].trim() : null;
 }
 const GOOD_TYPE = /^(natural|tourism|waterway|leisure|boundary\/(national_park|protected_area)|historic|water)\//;
 const AREA_TYPE = /^place\/(city|town|village|suburb|hamlet|locality|island|islet|isolated_dwelling)$/;
@@ -1886,8 +1902,8 @@ function pickCandidate(place, cands, maxKm = MAX_KM) {
     if (cc && c.cc && c.cc.toUpperCase() !== cc) continue;
     const type = c.type || "";
     const byName = BAD_TYPE.test(type);
-    if (byName && !namedType(type, place)) continue;
-    const words = candidateWords(c), worship = WORSHIP_TYPE.test(type);
+    if (byName && !namedType(type, place, c)) continue;
+    const words = candidateWords(c), worship = !byName && WORSHIP_TYPE.test(type);
     const inWords = (k) => k.length > 0 && k.every((w) => words.has(w));
     const local = new Set([c.name, ...(c.names || [])].flatMap(localWords));
     const full = fullWords.some(inWords) || localKeys.some((k) => k.every((w) => local.has(w))) || (worship && worshipKeys.some(inWords));
@@ -1951,7 +1967,18 @@ function checkEvidence(f, reel, hadImages) {
     const handle = handleFor(text, f);
     if (handle) return { evidence: k, evidence_quote: handle };
   }
+  // The 📍 line is really in the text, but it has only the address ("📍 4B Yên Thế, Hanoi"): the name itself counts
+  // when it stands elsewhere in the same texts, whole, and not only inside somebody's @handle.
+  if (f.evidence === "tag" && f.evidence_quote) {
+    const texts = [["caption", reel.caption], ["note", reel.note], ["voiceover", reel.transcript]];
+    if (texts.some(([, t]) => t && textHas(t, f.evidence_quote))) for (const [k, t] of texts) if (t && nameIn(t, f.place_name)) return { evidence: k, evidence_quote: f.place_name };
+  }
   return ev;
+}
+function nameIn(text, name) {
+  const t = String(text).replace(/@\w[\w.]*/g, " "), n = fold(name);
+  if (localWords(name).length) return normText(t).includes(normText(name));
+  return n.length >= 3 && ` ${fold(t)} `.includes(` ${n} `);
 }
 function checkQuote(f, reel, hadImages) {
   const quote = f.evidence_quote || "";
@@ -2000,6 +2027,17 @@ async function geocodeRows(q, cc) {
   const list = toolValue(await state.mcp.callTool(SERVER, "geocode", { q: clip(q, 200), cc: (cc || "").toLowerCase() }, { cache: false }));
   return Array.isArray(list) ? list.map((c) => ({ ...c, lat: Number(c.lat), lng: Number(c.lng) })) : [];
 }
+// Nothing that fits under the name itself. A name that many places share needs its region with it (six answers, all of them in
+// another city), and a mountain can be on the map without "Mount".
+async function lookAgain(f) {
+  const place = { name: f.place_name, search: f.search, country: f.country, lat: f.lat, lng: f.lng, category: f.category };
+  if (f.place_name && f.region && !fold(f.place_name).includes(fold(f.region))) {
+    const m = pickCandidate(place, await geocodeRows(`${f.place_name}, ${f.region}`, f.country));
+    if (m) return m;
+  }
+  const peak = f.category === "town" ? null : peakName(f.place_name) || peakName(f.search);
+  return peak ? pickCandidate(place, (await geocodeRows(peak, f.country)).filter((c) => PEAK_TYPE.test(c.type || ""))) : null;
+}
 async function locatePlace(f) {
   if (!f.country) return { ...f, geo_source: "claude" };
   const same = samePlaceOnMap(f);
@@ -2010,6 +2048,8 @@ async function locatePlace(f) {
         const m = pickCandidate({ name: f.place_name, search: f.search, country: f.country, lat: f.lat, lng: f.lng, category: f.category }, await geocodeRows(q, f.country));
         if (m) return { ...f, lat: m.lat, lng: m.lng, geo_source: "osm", precision: m.precision };
       }
+      const again = await lookAgain(f).catch(() => null);
+      if (again) return { ...f, lat: again.lat, lng: again.lng, geo_source: "osm", precision: again.precision };
       // Nothing under the full name: the name without its brackets is often near, so it only improves the estimate.
       const plain = plainName(f.place_name);
       const near = plain && pickCandidate({ name: plain, country: f.country, lat: f.lat, lng: f.lng, category: f.category }, await geocodeRows(plain, f.country));
@@ -7529,6 +7569,7 @@ async function runRecheck() {
     try {
       let m = null;
       for (const name of [p.place_name, plainName(p.place_name)]) if (name && !m) m = pickCandidate({ name, country: p.country, lat: p.lat, lng: p.lng, category: p.category }, await geocodeRows(name, p.country));
+      if (!m) m = await lookAgain(p);
       if (m) recheck.moves.push({ pin: p, lat: m.lat, lng: m.lng, precision: m.precision, km: kmBetween(p.lat, p.lng, m.lat, m.lng), osm: m.display || m.name });
       else recheck.kept++;
     } catch (e) { recheck.failed++; console.warn("Lookup failed for", p.place_name, e); }

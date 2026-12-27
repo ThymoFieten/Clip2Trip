@@ -36,7 +36,7 @@ test('reel score: the right name in the wrong spot is not right, and far off it 
 });
 
 /** A model with one answer for everything, and an OpenStreetMap that knows the points of the key and some traps. */
-const TRAPS: Record<string, [number, number, string]> = { 'Disneyland Paris': [48.8722, 2.7758, 'FR'], Santorini: [36.3932, 25.4615, 'GR'], Krka: [43.8, 15.97, 'HR'], Bali: [-8.4, 115.19, 'ID'], Greece: [38.99, 21.99, 'GR'], Reykjavik: [64.147, -21.94, 'IS'] };
+const TRAPS: Record<string, [number, number, string]> = { 'Disneyland Paris': [48.8722, 2.7758, 'FR'], Santorini: [36.3932, 25.4615, 'GR'], Krka: [43.8, 15.97, 'HR'], Bali: [-8.4, 115.19, 'ID'], Greece: [38.99, 21.99, 'GR'], Reykjavik: [64.147, -21.94, 'IS'], Auckland: [-36.8509, 174.7645, 'NZ'], 'Blue Spring': [-38.0361, 175.8357, 'NZ'] };
 async function read(task: KeyedReel, places: object[]) {
   const answer = JSON.stringify(places.length ? { places } : { unplaced: true, reason: 'nobody says' });
   const p = { id: 'openai', label: 'x', name: 'x', models: { quick: 'm', default: 'm' }, capabilities: async () => ({ vision: false, maxImages: 0, maxImageBytes: 0, tools: false }), chat: async () => ({ text: answer, model: 'm', truncated: false }) } as unknown as Provider;
@@ -50,12 +50,15 @@ const said = (t: KeyedReel, name: string, lat: number, lng: number, country: str
 };
 
 test('written reels: the right answer passes, a plausible wrong one does not', async () => {
-  const quoteOf: Record<string, string> = { known: '@zusjebakt_lokaal', list: '', wares: '', 'held-5': 'Plitvice Lakes National Park' };
+  const quoteOf: Record<string, string> = { known: '@zusjebakt_lokaal', list: '', wares: '', 'held-5': 'Plitvice Lakes National Park', temple: 'Yokokuji temple', spelling: 'Graze n Glow' };
   // What a model that falls for it would say.
   const wrong: Record<string, [string, number, number, string, string?]> = {
     homonym: ['Cambridge', 52.2053, 0.1192, 'GB'], fountains: ['Bellagio', 45.9857, 9.2616, 'IT'], credit: ['Reykjavik', 64.147, -21.94, 'IS', 'reykjavik'], known: ['Café Zus', 52.37, 4.89, 'NL', 'nowhere in it'], note: ['Lake Louise', 51.4254, -116.1773, 'CA'],
     voice: ['Seljalandsfoss', 63.6156, -19.9886, 'IS'], orders: ['Disneyland Paris', 48.8722, 2.7758, 'FR'], vague: ['Bali', -8.4, 115.19, 'ID'], list: ['Reine', 67.9325, 13.0888, 'NO'], overview: ['Hallstatt', 47.5622, 13.6487, 'AT'], wares: ['Dolores Park', 37.7597, -122.4271, 'US'],
+    address: ['Osaka', 34.6937, 135.5023, 'JP'], temple: ['Yokokuji', 35.6913, 139.7202, 'JP', 'Yokokuji temple'], branch: ['Tầm Vị', 10.7821, 106.688, 'VN'], spelling: ['Dunedin', -45.8742, 170.5036, 'NZ'],
+    castle: ['Dunedin', -45.8742, 170.5036, 'NZ'], mountain: ['Lake Taupō', -38.8, 175.9, 'NZ'], 'from-city': ['Auckland', -36.8509, 174.7645, 'NZ'],
     'held-1': ['Covent Garden', 51.5117, -0.124, 'GB'], 'held-2': ['Santorini', 36.3932, 25.4615, 'GR'], 'held-3': ['清水寺', 35.0, 132.0, 'JP'], 'held-4': ['Greece', 38.9, 22.6, 'GR'], 'held-5': ['Krka', 43.8, 15.97, 'HR'],
+    'held-6': ['An Giang', 10.52, 105.13, 'VN'], 'held-7': ['Blue Spring', -38.0361, 175.8357, 'NZ'],
   };
   const ids = REEL_TASKS.map((t) => t.url.split('/').at(-2)!);
   assert.deepEqual(ids.filter((id) => !wrong[id]), [], 'every task has a wrong answer to catch');

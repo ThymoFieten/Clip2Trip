@@ -1,5 +1,5 @@
 /** Is the quote that names a place really in the reel's own texts. Copied into map.html by tools/build-page.mjs. */
-import { coreWords, fold, WORSHIP_FIRST, WORSHIP_LAST } from './geomatch.js';
+import { coreWords, fold, localWords, WORSHIP_FIRST, WORSHIP_LAST } from './geomatch.js';
 export const EVIDENCE = ["tag", "caption", "note", "voiceover", "on_screen", "visual"];
 export const EVIDENCE_LABEL = { tag: "📍 tag", caption: "caption", note: "note", voiceover: "voiceover", on_screen: "text on screen", visual: "images" };
 // Letters of any script kept (fold() keeps only a-z0-9, which would empty "伏見稲荷大社").
@@ -43,7 +43,18 @@ export function checkEvidence(f, reel, hadImages) {
     const handle = handleFor(text, f);
     if (handle) return { evidence: k, evidence_quote: handle };
   }
+  // The 📍 line is really in the text, but it has only the address ("📍 4B Yên Thế, Hanoi"): the name itself counts
+  // when it stands elsewhere in the same texts, whole, and not only inside somebody's @handle.
+  if (f.evidence === "tag" && f.evidence_quote) {
+    const texts = [["caption", reel.caption], ["note", reel.note], ["voiceover", reel.transcript]];
+    if (texts.some(([, t]) => t && textHas(t, f.evidence_quote))) for (const [k, t] of texts) if (t && nameIn(t, f.place_name)) return { evidence: k, evidence_quote: f.place_name };
+  }
   return ev;
+}
+function nameIn(text, name) {
+  const t = String(text).replace(/@\w[\w.]*/g, " "), n = fold(name);
+  if (localWords(name).length) return normText(t).includes(normText(name));
+  return n.length >= 3 && ` ${fold(t)} `.includes(` ${n} `);
 }
 export function checkQuote(f, reel, hadImages) {
   const quote = f.evidence_quote || "";

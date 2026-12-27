@@ -35,6 +35,18 @@ test('checkEvidence: real quotes pass, invented or unrelated ones become "visual
   assert.equal(checkEvidence({ place_name: 'Fushimi Inari Taisha', search: '伏見稲荷大社', evidence: 'tag', evidence_quote: '伏見稲荷大社' }, jp, true).evidence, 'tag', 'non-Latin names');
 });
 
+test('checkEvidence: a 📍 line with only the address proves the name that stands elsewhere in the text', () => {
+  const { checkEvidence } = page(() => true);
+  const caption = 'Tầm Vị cooks like a grandmother 🇻🇳 📸 @hanoi_photos\n📍 4B Yên Thế, Ba Đình';
+  const ev = (name: string, quote: string, source = 'tag', text = caption) => checkEvidence({ place_name: name, search: name, evidence: source, evidence_quote: quote }, { caption: text }, true);
+  assert.deepEqual(ev('Tầm Vị', '📍 4B Yên Thế, Ba Đình'), { evidence: 'caption', evidence_quote: 'Tầm Vị' });
+  assert.equal(ev('Bún Chả Hương Liên', '📍 4B Yên Thế, Ba Đình').evidence, 'visual', 'a name that is nowhere');
+  assert.equal(ev('Tầm Vị', '📍 24 Lê Văn Hưu').evidence, 'visual', 'an address that is nowhere');
+  assert.equal(ev('Hanoi', '📍 4B Yên Thế, Ba Đình').evidence, 'visual', 'only in a credit');
+  assert.equal(ev('Tầm Vị', 'cooks like a grandmother', 'caption').evidence, 'visual', 'not a 📍 line');
+  assert.equal(ev('浅草寺', '📍 台東区浅草2-3-1', 'tag', '朝の浅草寺\n📍 台東区浅草2-3-1').evidence, 'tag', 'a name in another script');
+});
+
 test('checkEvidence: an @handle with the full name counts, somebody else\'s handle does not', () => {
   const { checkEvidence } = page(() => true);
   const caption = 'Start at @hideandseekcoffee, lunch at @pennyfarthingpubvictoria, then @ivysbookshop. @queenstown 📸 @queenstown_photos @coffeelover';

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { loadSrc } from '../artifact/tools/load-src.mjs';
 import * as rules from '../artifact/src/geomatch.js';
 
 interface GeoCandidate { name: string; names?: string[]; lat: number; lng: number; type?: string; cc?: string; [k: string]: unknown }
@@ -93,4 +94,47 @@ test('a bakery is a shop on OpenStreetMap: found for food, under its own name on
   assert.equal(pickCandidate({ ...at, category: 'town' }, [shop('Tartine Bakery')]), null);
   assert.equal(pickCandidate({ ...at, name: 'Tartine Cafe' }, [shop('Tartine Bakery')]), null);
   assert.equal(pickCandidate(at, [shop('Tartine Bakery', 'shop/clothes')]), null);
+});
+
+test('a castle that is only a building on OpenStreetMap: found under exactly its own name', () => {
+  const at = { name: 'Larnach Castle', country: 'NZ', lat: -45.8617, lng: 170.627, category: 'viewpoint' }, building = (name: string, type = 'building/yes') => c(name, -45.8618, 170.6272, type);
+  assert.equal(pickCandidate(at, [building('Larnach Castle')])?.precision, 'exact');
+  assert.equal(pickCandidate({ ...at, lat: -45.7 }, [building('Larnach Castle')])?.name, 'Larnach Castle', 'the model is often some 20 km off');
+  assert.equal(pickCandidate(at, [building('Larnach Castle Stables')]), null, 'another building of the estate');
+  assert.equal(pickCandidate(at, [building('Larnach Castle', 'building/apartments')]), null);
+  assert.equal(pickCandidate({ ...at, category: 'town' }, [building('Larnach Castle')]), null);
+  assert.equal(pickCandidate({ ...at, name: 'Lake Hayes' }, [building('Lake Hayes')]), null, 'a hall named after the lake');
+  assert.equal(pickCandidate({ ...at, name: 'Glenorchy' }, [building('Glenorchy')]), null);
+  assert.equal(pickCandidate(at, [building('Larnach Castle'), c('Larnach Castle', -45.862, 170.628, 'tourism/attraction')])?.type, 'tourism/attraction', 'the sight itself comes first');
+});
+
+/** locateAll of the page, with an OpenStreetMap that has these answers. */
+async function locate(f: object, answers: Record<string, GeoCandidate[]>) {
+  const asked: string[] = [];
+  const page = loadSrc(['base/constants.js', 'base/values.js', 'geomatch.js', 'evidence.js', 'reels/locate.js'], { toolValue: (v: unknown) => v,
+    state: { mode: 'sql', pins: [], mcp: { callTool: async (_s: string, _t: string, a: { q: string }) => (asked.push(a.q), answers[a.q] ?? []) } } });
+  return { place: (await page.locateAll([f]))[0], asked };
+}
+
+test('a restaurant that writes "n" for "and" is found', () => {
+  const at = { name: 'Graze n Glow', country: 'NZ', lat: -45.8788, lng: 170.5028, category: 'food' };
+  assert.ok(pickCandidate(at, [c('Graze and Glow', -45.8746, 170.5047, 'amenity/restaurant')]));
+  assert.equal(pickCandidate(at, [c('Graze', -45.8746, 170.5047, 'amenity/restaurant')]), null);
+});
+
+test('looked up again: with the region when only a namesake far away was found', async () => {
+  const far = c('Tâm Vị', 10.7821, 106.688, 'amenity/restaurant', 'VN'), near = c('Nhà hàng Tầm Vị', 21.0288, 105.8395, 'amenity/restaurant', 'VN');
+  const f = { place_name: 'Tầm Vị', search: 'Tầm Vị', region: 'Hanoi', country: 'VN', lat: 21.0337, lng: 105.8393, category: 'food' };
+  const r = await locate(f, { 'Tầm Vị': [far], 'Tầm Vị, Hanoi': [near] });
+  assert.deepEqual([r.place.lat, r.place.geo_source], [21.0288, 'osm']);
+  assert.equal((await locate(f, { 'Tầm Vị': [far], 'Tầm Vị, Hanoi': [far] })).place.geo_source, 'claude', 'still the namesake: an estimate');
+  assert.deepEqual((await locate(f, { 'Tầm Vị': [near] })).asked, ['Tầm Vị'], 'found at once: no second question');
+});
+
+test('looked up again: a mountain without "Mount", and only a mountain', async () => {
+  const f = { place_name: 'Mount Tauhara', search: 'Mount Tauhara', region: 'Waikato', country: 'NZ', lat: -38.7, lng: 176.15, category: 'hike' };
+  const gym = c('Mount Tauhara Gymnastics Inc.', -38.6718, 176.098, 'leisure/sports_centre'), suburb = c('Tauhara', -38.6855, 176.1004, 'place/suburb'), peak = c('Tauhara', -38.6941, 176.1632, 'natural/peak');
+  assert.equal((await locate(f, { 'Mount Tauhara': [gym], Tauhara: [suburb, peak] })).place.lat, -38.6941);
+  assert.equal((await locate(f, { 'Mount Tauhara': [gym], Tauhara: [suburb] })).place.geo_source, 'claude');
+  assert.ok(!(await locate({ ...f, category: 'town' }, {})).asked.includes('Tauhara'));
 });

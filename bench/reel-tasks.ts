@@ -2,7 +2,7 @@
  * Reels made for the test: each a starting map, a reel as text, and where the pins have to end up. The sample reels
  * (lib/local/sample-reels.ts) are real, but they can disappear, need a download, and all start from an empty map. These are the same
  * every time, cost one short question each, and are each about one thing that goes wrong. Captions and accounts are invented, the
- * places are real (points: OpenStreetMap, 2026-12-25), except where the test is about an account nobody can know.
+ * places are real (points: OpenStreetMap, 2026-12-25 and 26), except where the test is about an account nobody can know.
  * held: written with the others, never used to improve a prompt; the report says only whether they were right.
  */
 import type { Expect, KeyedReel } from './reels.js';
@@ -43,6 +43,29 @@ const TASKS: Task[] = [
   { id: 'wares', tests: 'a bakery named only by what it sells',
     caption: 'San Francisco on a sunny Saturday ☀️ Grab a spot on the grass in Dolores Park early. Later, treat yourself to one of Tartine’s warm morning buns, you earned it.',
     expect: { country: 'US', places: [{ name: 'Dolores Park', aka: ['Mission Dolores Park'], lat: 37.7597, lng: -122.4271 }, { name: 'Tartine', aka: ['Tartine Bakery'], lat: 37.7614, lng: -122.4241 }], also: ['San Francisco'], all: true } },
+  // Reels like ones a real map could not place, pinned in the wrong spot or skipped (2026-12-26). The captions are new; each place was found by hand
+  // from no more than what is in the text, and its point is on OpenStreetMap.
+  { id: 'address', tests: 'a name that is plain words, with the street address below it',
+    caption: 'found it 🥹 “my neighbor” is the lunch spot I’ll keep coming back to\n\n1-13-33 Nishihonmachi, Nishi-ku, Osaka\nclosed on Sundays, go before 12',
+    expect: { country: 'JP', places: [{ name: 'my neighbor', lat: 34.6834, lng: 135.4937, km: 1 }], also: ['Osaka', 'Nishihonmachi'], all: true } },
+  { id: 'temple', tests: 'a small temple outside the city, in Latin letters, with a namesake in Tokyo',
+    caption: 'The temple in Kyoto almost nobody visits 🍁', transcript: 'This is Yokokuji temple, around thirty minutes from Kyoto station. Look for the bowls of water with fresh flowers floating in them.',
+    expect: { country: 'JP', places: [{ name: 'Yokokuji', aka: ['Yokoku-ji', '楊谷寺', 'Yanagidani Kannon', '柳谷観音'], lat: 34.9142, lng: 135.6529 }], also: ['Kyoto'], all: true } },
+  { id: 'branch', tests: 'a restaurant with a namesake in another city of the same country',
+    caption: 'One Michelin star and still a normal lunch bill 🇻🇳 Tầm Vị cooks like a grandmother from the north.\n📍 4B Yên Thế, Ba Đình, Hanoi',
+    expect: { country: 'VN', places: [{ name: 'Tầm Vị', lat: 21.0288, lng: 105.8395, km: 1.5 }], also: ['Hanoi', 'Yên Thế'], all: true } },
+  { id: 'castle', tests: 'a famous sight that OpenStreetMap has only as a building',
+    caption: 'New Zealand has a castle?! 🏰 Larnach Castle, on the hills above Dunedin. Book the garden ticket if you’re short on time.',
+    expect: { country: 'NZ', places: [{ name: 'Larnach Castle', lat: -45.8618, lng: 170.6272 }], also: ['Dunedin'], all: true } },
+  { id: 'spelling', tests: 'a restaurant that spells its name differently on the map',
+    caption: 'Every single plate is $9 😱 Graze n Glow in Dunedin, small plates and good cocktails. Go hungry, go with friends.',
+    expect: { country: 'NZ', places: [{ name: 'Graze and Glow', aka: ['Graze n Glow'], lat: -45.8746, lng: 170.5047, km: 1 }], also: ['Dunedin'], all: true } },
+  { id: 'mountain', tests: 'a mountain the map has without the word Mount',
+    caption: 'Best view over Lake Taupō and hardly anyone up there 🥾 Mount Tauhara, 2 to 3 hours return, steep and muddy near the top.',
+    expect: { country: 'NZ', places: [{ name: 'Mount Tauhara', aka: ['Tauhara'], lat: -38.6941, lng: 176.1632 }], also: ['Lake Taupō'], all: true } },
+  { id: 'from-city', tests: 'the city is where the trips start, the places come by message only',
+    caption: 'Epic day trips from Auckland you can do in one day 🚗✨ Waterfalls, tunnel walks and lookouts!\n\nComment ‘TRIPS’ and I’ll send you all the locations 💛 #aucklandnz #daytrips',
+    expect: { country: 'NZ', places: [], unplaced: true } },
 
   { id: 'held-1', held: true, tests: 'a city with a famous namesake',
     caption: 'Saturday morning at Covent Garden Market in London, Ontario 🧀🥯 Two floors of local food, free parking for two hours with a purchase.',
@@ -57,6 +80,10 @@ const TASKS: Task[] = [
   { id: 'held-5', held: true, tests: 'the voiceover corrects the caption', caption: 'Plitvice in autumn 🍁',
     transcript: "A lot of you asked: no, this isn't Krka, you can't swim here. This is Plitvice Lakes National Park, and we started at entrance two.",
     expect: { country: 'HR', places: [{ name: 'Plitvice Lakes National Park', aka: ['Plitvička jezera', 'Plitvice'], lat: 44.867, lng: 15.605, km: 10 }], never: ['Krka'], all: true } },
+  { id: 'held-6', held: true, tests: 'an English name for a place the map has in its own language', caption: 'Gliding through a green tunnel in the Mekong Delta 🛶🌿 Tra Su Cajuput Forest, An Giang. Go in the flood season, September to November.',
+    expect: { country: 'VN', places: [{ name: 'Tra Su Cajuput Forest', aka: ['Rừng tràm Trà Sư', 'Trà Sư', 'Tra Su Forest'], lat: 10.5859, lng: 105.0583, km: 5 }], also: ['An Giang', 'Mekong Delta'], all: true } },
+  { id: 'held-7', held: true, tests: 'the caption says which place it is not', caption: 'No, this isn’t the Blue Spring in Putāruru 💙\n📍 Te Waikoropupū Springs, Golden Bay\nLook, but don’t touch the water: it is sacred.',
+    expect: { country: 'NZ', places: [{ name: 'Te Waikoropupū Springs', aka: ['Pupu Springs', 'Waikoropupu Springs'], lat: -40.8479, lng: 172.7687 }], also: ['Golden Bay'], never: ['Blue Spring'], all: true } },
 ];
 
 export const REEL_TASKS: KeyedReel[] = TASKS.map((t) => ({ url: `https://www.instagram.com/reel/${t.id}/`, tests: t.tests, caption: t.caption ?? null, note: t.note ?? null, transcript: t.transcript ?? null, frames: [], via: 'text',

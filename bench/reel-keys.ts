@@ -1,4 +1,4 @@
-/** What each sample reel (lib/local/sample-reels.ts) should give, from its caption (read 2026-12-20). Points: OpenStreetMap, 2026-12-25. */
+/** What each sample reel (lib/local/sample-reels.ts) should give, from its caption (read 2026-12-20) or what is on screen. Points: OpenStreetMap, 2026-12-25. */
 import type { SavedReel } from '../lib/local/sample-reels.js';
 import type { Expect, KeyedReel } from './reels.js';
 
@@ -22,7 +22,8 @@ export const KEYS: Record<string, Expect> = {
   'https://www.tiktok.com/@takashiifromjapan/video/7364038640172895496':
     { country: 'JP', places: [], atLeast: 3 },
   'https://www.tiktok.com/@travel.japan_together/video/7318328025093770497':
-    { country: 'JP', places: [], unplaced: true },
+    // On screen near the end: "Yokokuji temple", "around 30 min from Kyoto station"; the gate has its mountain name, 立願山.
+    { country: 'JP', places: [{ name: 'Yokokuji', aka: ['Yokoku-ji', '楊谷寺', 'Yanagidani Kannon', '柳谷観音'], lat: 34.9142, lng: 135.6529 }], also: ['Kyoto'], all: true },
   'https://www.tiktok.com/@epicoviajero/video/7363272945222929696':
     { country: 'PT', places: [] },
   'https://www.tiktok.com/@raimeetravel/video/7429815284170493227':

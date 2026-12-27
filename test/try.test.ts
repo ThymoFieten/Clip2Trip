@@ -70,6 +70,17 @@ test('compare: the page\'s own prompt and checks decide; bigger model only witho
   assert.ok(!t.includes('Bearer'));
 });
 
+test('compare: an answer that is no JSON is asked for once more, as Process does; twice is a failure', async () => {
+  let n = 0, broken = 1;
+  const p = { id: 'openai', name: 'x', models: { quick: 'm', default: 'm' }, capabilities: async () => ({ vision: false, maxImages: 0 }), chat: async () => ({ text: n++ < broken ? '{"places": [{"lng": 176.1拍}]}' : JSON.stringify({ places: [place({})] }), model: 'm', truncated: false }) } as any;
+  const one = async () => (await compare([{ url: 'https://x.test/1', tests: 't', caption: 'Hike Roys Peak', transcript: null, frames: [], via: 'text' }], p, { geocode: async () => osm('Roys Peak') })).rows[0]!;
+  const r = await one();
+  assert.deepEqual([r.status, r.calls, /no JSON/.test(r.note)], ['placed', 2, true]);
+  n = 0; broken = 9;
+  const bad = await one();
+  assert.deepEqual([bad.status, bad.calls], ['failed', 2]);
+});
+
 test('a model that takes fewer images, or smaller requests, gets fewer sheets instead of none', async () => {
   const counts: number[] = [];
   let limit = (n: number): object | null => (n > 3 ? { status: 400, json: { error: { message: 'Too many images provided.  This model supports up to 3 images' } } } : null);
