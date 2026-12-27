@@ -102,7 +102,7 @@ test('route: a driving leg without minutes is an estimate for the map to time, b
 
 // ---------- Reels ----------
 const reader = (sheets: unknown[] = []) => { const asked: string[] = []; const state = { sampleLimits: { images: { maxCount: 4 } }, sample: async (p: string) => { asked.push(p); return { text: '{"places": []}' }; } };
-  return { asked, state, page: loadSrc([...BASICS, 'base/rows.js', 'merge.js', ...ANSWER, 'reels/prompt.js', 'reels/read.js'], { ...IN_NZ, countryName: (c: string) => (c === 'JP' ? 'Japan' : c), ...CLAUDE, state, renderJob: () => {}, senderName: () => 'Sam', framesToSheets: () => sheets }) }; };
+  return { asked, state, page: loadSrc([...BASICS, 'base/rows.js', 'merge.js', ...ANSWER, 'reels/prompt.js', 'reels/read.js'], { ...IN_NZ, countryName: (c: string) => (c === 'JP' ? 'Japan' : c), ...CLAUDE, state, tell: () => {}, senderName: () => 'Sam', framesToSheets: () => sheets }) }; };
 
 test('a reel without text or images is not sent to the model', async () => {
   const read = async (reel: any, sheets: unknown[] = []) => { const { page, asked } = reader(sheets), job: any = { stats: {} }; const raw = await page.readReel(reel, job, (t: string, x?: string) => page.askClaude(reel, [], job, t, x)); return { asked: asked.length, raw }; };

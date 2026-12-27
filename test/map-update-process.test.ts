@@ -17,7 +17,7 @@ const pageOf = (state: any, write: (c: any) => Promise<any>, env: any) => loadSr
     sleep: (ms: number) => new Promise((r) => setTimeout(r, ms / (env.speed || 1))), uuid4: randomUUID, normPin: (p: any) => p,
     toolValue: (v: unknown) => v, mcpCopy: (e: any) => String((e && e.message) || e), sampleCopy: (c: string) => c,
     STOP_CODES: new Set(['rate_limited']), HIDE_CODES: new Set(), RETRY_CODES: new Set(),
-    changedPlans: async () => env.plans || [], renderAll: () => {}, renderJob: () => {}, renderUpdate: () => {}, toast: (m: string) => env.toasts.push(m),
+    changedPlans: async () => env.plans || [], tell: (what: string, text: string) => { if (what === 'toast') env.toasts.push(text); }, renderAll: () => {}, renderUpdate: () => {}, toast: (m: string) => env.toasts.push(m),
     loadData: env.loadData, loadFrames: async () => [],
     locateAll: async (l: any[]) => { if (env.locate) await env.locate(); return l.map((f) => ({ ...f, geo_source: 'osm' })); },
     askPatiently: (...a: unknown[]) => env.ask(...a), queuePinCopy: () => {}, noteProblem: (_w: string, e: unknown) => env.problems.push(e),

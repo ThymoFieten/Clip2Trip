@@ -322,7 +322,7 @@ async function readReel(sample: any) {
   const state: any = { sample, sampleLimits: await sample.limits(), imagesOff: false };
   const sheet = new Blob([Buffer.from(RED_JPEG, 'base64')], { type: 'image/jpeg' });
   const page = loadSrc([...BASICS, 'base/rows.js', 'merge.js', 'reels/prompt.js', 'reels/read.js', ...ANSWER], {
-    ...IN_NZ, ...CLAUDE, state, senderName: () => 'Tom', renderJob: () => {},
+    ...IN_NZ, ...CLAUDE, state, senderName: () => 'Tom', tell: () => {},
     // The real one draws contact sheets on a canvas: here one sheet per call, when the model takes images.
     framesToSheets: async (frames: any[], lim: any) => (lim && lim.maxCount && frames.length ? [sheet] : []),
     locateAll: async (list: any[]) => list.map((f) => ({ ...f, geo_source: 'osm' })),

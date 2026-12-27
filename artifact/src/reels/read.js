@@ -10,7 +10,7 @@ import { buildPrompt } from "./prompt.js";
 import { framesToSheets } from "./contact-sheets.js";
 import { validateAnswer } from "./answer.js";
 import { EVIDENCE } from "../evidence.js";
-import { renderJob } from "../screens/toast.js";
+import { tell } from "../base/tell.js";
 
 // The answer as JSON (same tolerant reading as sample.json): whole text, a code fence, or first { to last }.
 export function parseAnswer(text) {
@@ -50,7 +50,7 @@ export async function askClaude(reel, frames, job, tier = "quick", extra = "") {
   const call = async (imgs, more = "") => {
     const ctl = new AbortController(); job.ctl = ctl;
     if (job.cancelled) ctl.abort();
-    const opts = withSchema({ modelTier: tier, signal: ctl.signal, onText: ({ text }) => { job.text = text; renderJob(); } }, reelSchema);
+    const opts = withSchema({ modelTier: tier, signal: ctl.signal, onText: ({ text }) => { job.text = text; tell("job"); } }, reelSchema);
     if (job.fresh) opts.cache = false; // asked again after a bad answer: claude.ai would repeat that one for 5 minutes
     if (imgs.length) opts.images = imgs;
     job.hadImages = imgs.length > 0; // "on screen" evidence counts only when Claude saw images
@@ -147,7 +147,7 @@ export async function readReel(reel, job, ask) {
   const single = !!(state.sampleLimits && state.sampleLimits.singleModel);
   // A free tier gives the bigger model its own, smaller daily quota: once that is gone the first read counts.
   const big = async (extra) => {
-    job.text = ""; job.stats.retried = (job.stats.retried || 0) + 1; renderJob();
+    job.text = ""; job.stats.retried = (job.stats.retried || 0) + 1; tell("job");
     try { return await ask("default", extra); } catch (e) { if (!e || e.code !== "quota_exhausted") throw e; job.noBig = true; return null; }
   };
   let raw = await ask("quick");

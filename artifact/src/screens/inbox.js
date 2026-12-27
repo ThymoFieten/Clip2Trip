@@ -11,13 +11,14 @@ import { opSetStatus, opAcceptHint } from "../store/pin-changes.js";
 import { linkRequest, acceptRequest, setRequestStatus } from "../store/people-trips.js";
 import { aiName, aiProblem } from "../reels/ai-messages.js";
 import { evidenceText } from "../reels/locate.js";
-import { thinMedia, thinMediaText, redownloadBtn } from "../reels/media.js";
+import { thinMedia, thinMediaText } from "../reels/media.js";
 import { jobText, processNew } from "../reels/process.js";
 import { renderAll } from "./top-bar.js";
 import { igAnchor, openCard } from "./place-card.js";
 import { startPlacing, opTellWhere } from "./place-by-hand.js";
 import { imagesWhy, row, renderSettings } from "./settings.js";
 import { busy, toast } from "./toast.js";
+import { redownloadBtn } from "./update.js";
 import { runUpdate } from "./update.js";
 
 // ---------- Inbox ----------

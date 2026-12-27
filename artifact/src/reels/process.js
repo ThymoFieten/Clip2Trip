@@ -11,10 +11,9 @@ import { aiProblem, aiName, sampleCopy, STOP_CODES, HIDE_CODES } from "./ai-mess
 import { addStats, applyResult } from "./answer.js";
 import { PROMPT_V, readReel } from "./read.js";
 import { retryCall, askPatiently, RETRY_CODES } from "./retries.js";
-import { renderAll } from "../screens/top-bar.js";
 import { queuePinCopy } from "../phone/pin-copy.js";
-import { imagesWhy } from "../screens/settings.js";
-import { toast, renderJob } from "../screens/toast.js";
+import { imagesWhy } from "./contact-sheets.js";
+import { tell } from "../base/tell.js";
 
 // The desktop app runs a tool that changes data (save_changes, pull) only right after a click in the page, and
 // refuses it later with this text (2026-12-20). call() turns it into needs_click; Update and Process then ask for a click.
@@ -94,20 +93,20 @@ function saveBatch(job) {
 export const jobText = (job) => (job.one && job.one.text) || job.text || "";
 export async function processNew() {
   if (!state.sample || state.job || state.procStarting) return;
-  if (aiProblem()) { toast(aiProblem()); return; }
+  if (aiProblem()) { tell("toast", aiProblem()); return; }
   const want = toProcess().map((r) => r.id); // ids: an Update during the run reloads the reel objects
   if (!want.length) return;
   let queue, unclaimed = false;
-  state.procStarting = true; renderAll(); // the inbox shows "Starting…", not a second button, while the app asks to save
+  state.procStarting = true; tell("all"); // the inbox shows "Starting…", not a second button, while the app asks to save
   // Claims keep two open maps from reading the same reel. Started by Update (long after its click) the app refuses
   // the write: then this map reads without claiming them.
   try { queue = await claimReels(want); } catch (e) {
     if (e && e.code === "needs_click") { queue = want; unclaimed = true; }
-    else { state.procStarting = false; renderAll(); toast("Could not start processing. " + mcpCopy(e)); return; }
+    else { state.procStarting = false; tell("all"); tell("toast", "Could not start processing. " + mcpCopy(e)); return; }
   }
   finally { state.procStarting = false; }
-  if (!queue.length) { toast("Another open map is processing these reels already."); await loadData(); return; }
-  if (queue.length < want.length) toast(`${want.length - queue.length} of these reels are being processed in another open map; this one takes the rest.`);
+  if (!queue.length) { tell("toast", "Another open map is processing these reels already."); await loadData(); return; }
+  if (queue.length < want.length) tell("toast", `${want.length - queue.length} of these reels are being processed in another open map; this one takes the rest.`);
   let claimedAt = Date.now();
   const seen = new Set(want), again = new Set();
   let saveFails = 0;
@@ -115,18 +114,18 @@ export async function processNew() {
   const batch = (job.batch = saveBatch(job));
   // Saves what waits; reels it claimed join the queue. False once saving failed twice in a row (the run stops).
   const flush = async () => {
-    if (job.stash) { await batch.stash(); renderAll(); return true; }
+    if (job.stash) { await batch.stash(); tell("all"); return true; }
     try {
       const got = await batch.flush();
       if (got.length) { queue.push(...got); job.total += got.length; }
-      saveFails = 0; renderAll(); return true;
+      saveFails = 0; tell("all"); return true;
     } catch (e) {
       if (e && e.claimed && e.claimed.length) { queue.push(...e.claimed); job.total += e.claimed.length; }
       // The app saves only right after a click: from now on results go to the outbox (on the map at once, saved with
       // the next click or Update); reels waiting for their claim are read unclaimed instead.
       if (e && e.code === "needs_click") {
         const c = batch.takeClaims(); queue.push(...c); job.total += c.length;
-        job.stash = true; await batch.stash(); renderAll(); return true;
+        job.stash = true; await batch.stash(); tell("all"); return true;
       }
       job.message = "Could not save the results. " + (e && e.code === "no_id" ? e.message : mcpCopy(e));
       return ++saveFails < 2;
@@ -142,7 +141,7 @@ export async function processNew() {
       job.message = "Could not place a reel. " + mcpCopy(e);
       job.stats.error++;
     }
-    job.done++; renderAll();
+    job.done++; tell("all");
   };
   // One reel's reading: its own text, stop button and trace, so the next reel can be read at the same time. claude.ai
   // runs a couple of calls at once; with your own model there is one at a time (a laptop has one GPU, a free tier a
@@ -168,7 +167,7 @@ export async function processNew() {
     })().catch((error) => ({ error: error || { code: "upstream_error" } })); // never unhandled: a reel read ahead may not be waited for
     reading.set(reel.id, one);
   };
-  renderAll();
+  tell("all");
   for (let i = 0; ; i++) {
     if (i >= queue.length) await placing;
     if (job.cancelled) { job.message = sampleCopy("cancelled").replace(" The current reel went back to the queue.", ""); break; }
@@ -182,14 +181,14 @@ export async function processNew() {
     if (batch.due() || (i >= queue.length && batch.pending())) { if (!(await flush())) break; }
     if (i >= queue.length) {
       if (!state.updating) break;
-      job.current = null; job.text = "Waiting for Update to download more reels…"; renderJob();
+      job.current = null; job.text = "Waiting for Update to download more reels…"; tell("job");
       await sleep(1000); i--; continue;
     }
     const reel = reelById(queue[i]);
     if (!reel || !canProcess(reel)) { job.done++; continue; }
     if (!reading.has(reel.id)) startRead(reel);
     const one = reading.get(reel.id); reading.delete(reel.id);
-    job.current = reel; job.one = one; job.text = one.text; renderAll();
+    job.current = reel; job.one = one; job.text = one.text; tell("all");
     if (ahead) { const next = queue.slice(i + 1, i + 1 + ahead).map(reelById).find((r) => r && canProcess(r) && !reading.has(r.id)); if (next && !reading.size) startRead(next); }
     let raw;
     try {
@@ -205,7 +204,7 @@ export async function processNew() {
       if (RETRY_CODES.has(code) && !again.has(reel.id)) { again.add(reel.id); queue.push(reel.id); continue; } // once more, at the end
       const msg = code === "frames_failed" ? "its frames could not be loaded" : code === "invalid_json" ? `${aiName()}'s answer was not valid JSON` : code === "refused" ? `${aiName()} declined this reel` : (e && e.message) || code;
       batch.add(reel, statusChange(reel, "error", clip("Processing failed (" + code + "): " + msg, 300)), { error: 1 });
-      job.done++; renderAll(); continue;
+      job.done++; tell("all"); continue;
     }
     await placing;
     placing = place(reel, raw, one);
@@ -217,7 +216,7 @@ export async function processNew() {
   const unsaved = batch.unsaved();
   if (unsaved) { job.stats.error += unsaved; job.message = (job.message ? job.message + " " : "") + `${unsaved} read reel${unsaved === 1 ? " was" : "s were"} not saved; ${unsaved === 1 ? "it stays" : "they stay"} in the queue.`; }
   state.lastJob = job; state.job = null;
-  renderAll();
+  tell("all");
   if (job.done < job.total || unsaved) await releaseClaims(); // stopped early: the other map may take the rest now
 }
 // Copy the outcome onto the reel object of a reload that happened while Claude was reading.

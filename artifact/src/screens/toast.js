@@ -42,4 +42,5 @@ export function renderJob() {
   const b = $("jobBar"); if (b) b.style.width = Math.round((job.done / job.total) * 100) + "%";
   renderTop();
 }
+listen("job", renderJob);
 

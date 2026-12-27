@@ -12,6 +12,7 @@ import { write, tryHost, call, apiText } from "../store/server.js";
 import { loadData } from "../store/load.js";
 import { PRECISIONS } from "../store/pin-changes.js";
 import { aiName, aiProblem, aiLabel, onChatgptPlan } from "../reels/ai-messages.js";
+import { imagesWhy } from "../reels/contact-sheets.js";
 import { plainName, pickCandidate, kmBetween } from "../geomatch.js";
 import { geocodeRows, lookAgain } from "../reels/locate.js";
 import { baseKey } from "../map/base.js";
@@ -198,16 +199,6 @@ function phoneCode(links, draw) {
       h("li", { text: "Guest, hotel and campus Wi-Fi often keep devices apart. Use your own Wi-Fi, or Tailscale." }),
       links.some((x) => x.kind === "tailscale") ? "" : h("li", { text: "Away from home: install Tailscale (free for personal use) on this computer and the phone, sign in to the same account, and reload this map. A second code appears here." }),
       h("li", { text: "Use a Wi-Fi you trust: the connection itself isn't encrypted. Switching this off disconnects every phone." }))));
-}
-// Why reels go to the model without their frames, in a few words (also in Copy report).
-export function imagesWhy() {
-  if (state.imagesOff) return "the model refused images earlier in this view";
-  if (!state.sampleLimits) return "this view didn't say what it accepts";
-  const i = state.sampleLimits.images;
-  if (!i) return "this view can't send images";
-  if (!Array.isArray(i.mediaTypes) || !i.mediaTypes.includes("image/jpeg")) return "this view takes no JPEG images";
-  if (!i.maxCount) return "this view allows 0 images";
-  return "the contact sheets couldn't be made";
 }
 // Which model reads the reels and drafts the plan: Claude in claude.ai, or the one set up in .env (npm start).
 function aiRow() {

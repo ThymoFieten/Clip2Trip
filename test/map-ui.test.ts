@@ -84,7 +84,7 @@ test('booking note: "Booked" once, not "Book ahead: Booked: …"', () => {
   assert.deepEqual(bookFold(null, false), { pill: 'Book ahead' });
 });
 
-test('what the planner tells has one screen that listens, and none listens for nothing', () => {
+test('what the logic tells has one screen that listens, and none listens for nothing', () => {
   const names = (word: string) => [...html.matchAll(new RegExp(`\\b${word}\\("(\\w+)"`, 'g'))].map((m) => m[1]!);
   const told = [...new Set(names('tell'))].sort();
   assert.ok(told.includes('plan'));

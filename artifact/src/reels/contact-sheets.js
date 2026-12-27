@@ -1,4 +1,5 @@
 /** Putting a reel's frames together on a few larger images. */
+import { state } from "../base/state.js";
 import { spread } from "../store/load.js";
 
 // Pack frames into contact sheets: at least 4 per sheet (fewer images = less of the viewer's usage),
@@ -39,4 +40,14 @@ export async function framesToSheets(frames, lim) {
     if (blob && (!lim.maxInputBytes || blob.size <= lim.maxInputBytes)) out.push(blob);
   }
   return out;
+}
+// Why reels go to the model without their frames, in a few words (also in Copy report).
+export function imagesWhy() {
+  if (state.imagesOff) return "the model refused images earlier in this view";
+  if (!state.sampleLimits) return "this view didn't say what it accepts";
+  const i = state.sampleLimits.images;
+  if (!i) return "this view can't send images";
+  if (!Array.isArray(i.mediaTypes) || !i.mediaTypes.includes("image/jpeg")) return "this view takes no JPEG images";
+  if (!i.maxCount) return "this view allows 0 images";
+  return "the contact sheets couldn't be made";
 }

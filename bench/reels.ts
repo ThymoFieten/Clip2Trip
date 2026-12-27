@@ -8,6 +8,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pageFiles } from '../artifact/tools/build-page.mjs';
 import { loadSrc } from '../artifact/tools/load-src.mjs';
 import { runFfmpeg } from '../lib/media.js';
 import { parseReelLink } from '../lib/local/links.js';
@@ -128,7 +129,7 @@ const FILES = ['base/constants.js', 'base/geo-data.js', 'base/values.js', 'base/
 let reader: any = null;
 /** Whether the map can read this answer (parseAnswer in artifact/src/reels/read.js). */
 export function readable(text: string): boolean {
-  reader ??= loadSrc(FILES, { state: {}, aiName: () => 'The model', renderJob: () => {}, senderName: () => '', toolValue: (v: unknown) => v, framesToSheets: () => [], opInsertPins: () => {}, opSetStatus: () => {} });
+  reader ??= loadSrc(FILES, { state: {}, aiName: () => 'The model', tell: () => {}, senderName: () => '', toolValue: (v: unknown) => v, framesToSheets: () => [], opInsertPins: () => {}, opSetStatus: () => {} });
   try { return typeof reader.parseAnswer(text) === 'object'; } catch { return false; }
 }
 
@@ -204,11 +205,13 @@ export async function compare(
     };
     const state: any = { mode: 'sql', pins: structuredClone(s.pins ?? []), imagesOff, sample: Object.assign(sample, { provider: { id: provider.name } }), sampleLimits: limits, mcp: { callTool: async (_s: string, _t: string, a: { q: string; cc: string }) => o.geocode(a.q, a.cc) } };
     let grids: [number, number][] = [];
+    // Showing the progress: nothing here. An older version of the page has another function for it.
+    const drawing = pageFiles(o.src).includes('base/tell.js') ? { tell: () => {} } : { renderJob: () => {} };
     const page = loadSrc(FILES, {
       state,
       aiName: () => provider.name,
       senderName: () => 'Test',
-      renderJob: () => {},
+      ...drawing,
       toolValue: (v: unknown) => v,
       framesToSheets: (frames: { idx: number; b64: string }[], lim: { maxCount: number } | null) => sheets(frames, lim?.maxCount ?? 0, grids),
       opInsertPins: async (_r: unknown, pins: any[], status: string, reason: string | null) => void (saved = { status, pins, reason }),

@@ -11,7 +11,9 @@ import { aiName } from "../reels/ai-messages.js";
 import { processNew, clickGated } from "../reels/process.js";
 import { renderAll } from "./top-bar.js";
 import { changedPlans } from "../plan/copies.js";
-import { toast } from "./toast.js";
+import { busy, toast } from "./toast.js";
+import { h } from "../base/elements.js";
+import { opSetStatus } from "../store/pin-changes.js";
 
 // ---------- Update: pull new DMs through the local server ----------
 export function renderUpdate() {
@@ -89,6 +91,13 @@ export async function runUpdate() {
   }
   // renderAll: the inbox offers Process again for reels this Update left waiting.
   state.updating = null; renderUpdate(); renderAll();
+}
+// Fetches a reel's video once more.
+export function redownloadBtn(r, primary) {
+  return h("button", { class: "btn small" + (primary ? " primary" : ""), type: "button", onclick: (ev) => busy(ev.currentTarget, async () => {
+    if (state.mode !== "sql") throw { code: "plain", message: "Downloading needs the Clip2Trip server." };
+    await opSetStatus(r, "processing", null); renderAll(); runUpdate();
+  }) }, "Download again");
 }
 $("updateBtn").addEventListener("click", () => runUpdate());
 // Any click or key in the map lets a write through (the app's rule): results waiting in the outbox go then. Update
