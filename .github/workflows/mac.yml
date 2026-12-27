@@ -1,0 +1,28 @@
+name: macOS
+
+# The unit tests on a Mac, once a day. Not in ci.yml: GitHub often has no Mac free for a quarter of an hour or longer, and
+# then a run failed in which every test had passed.
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit (macos-latest, Node lts/*)
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: lts/*, cache: npm }
+      - run: npm ci
+      - run: npm test

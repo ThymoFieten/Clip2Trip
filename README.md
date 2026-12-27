@@ -27,7 +27,7 @@ The app is free and open source, and there is nothing to host: it runs on your o
 Claude and ChatGPT (experimental) use your paid plan, an API key such as Gemini has the provider's prices and sometimes a free tier, and a
 model on your own hardware is free ([compare them](docs/ai-providers.md)).
 
-**[Try the demo](https://thymofieten.github.io/Clip2Trip/)**: the real map with places from public travel TikToks and a trip round Iceland. Nothing to install.
+**[Try the demo](https://thymofieten.github.io/Clip2Trip/)**: the real map, with a trip round Iceland and places from public travel TikToks. Nothing to install.
 
 ## What you get
 
@@ -85,6 +85,15 @@ More, like notes with a reel and voiceover transcripts: [docs/local-app.md](docs
 Your computer picks up the messages, takes the caption and still frames from each reel, and keeps the reels and pins in a small
 database of its own. The frames and the text go to the AI you picked, so with a model on your own hardware they stay with you. The map opens in
 the Claude desktop app if you use Claude, and in your browser with any other model ([more](docs/ai-providers.md)).
+
+### Under the hood
+
+- **The AI has to show its source.** For each place it says where it read the name and quotes it. The map checks the quote, and
+  OpenStreetMap gives the location ([from reel to pin](docs/architecture.md#from-reel-to-pin)).
+- **Plans are checked by code.** Fixed rules look for overlaps, drives that don't fit and closing days, and the AI gets one chance to fix a day.
+- **Prompts are tested like code.** Old and new prompts do the same tasks several times, and some tasks are held back ([how](docs/evals.md)).
+- **One interface for every AI.** Claude, ChatGPT, Gemini, a local model and others get the same questions and the same checks.
+- **Tested in a real browser.** On every change, unit tests run on Windows and Linux, and browser tests click through the app with fake messages, places and AI.
 
 ## Getting started
 
