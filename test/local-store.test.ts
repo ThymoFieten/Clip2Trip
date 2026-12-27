@@ -53,7 +53,7 @@ test('geocode: Nominatim mapping, Photon fallback filtered by country, cached', 
   };
   const a = await geocode(s, '  Roys   Peak ', 'NZ', fake);
   assert.equal(a.length, 1);
-  assert.deepEqual({ ...a[0], display: undefined }, { name: 'Roys Peak', names: ['Roys Peak'], display: undefined, lat: -44.64, lng: 169.05, type: 'natural/peak', cc: 'NZ', src: 'photon' });
+  assert.deepEqual({ ...a[0], display: undefined }, { name: 'Roys Peak', names: ['Roys Peak'], display: undefined, lat: -44.64, lng: 169.05, type: 'natural/peak', cc: 'NZ', src: 'photon', hours: null });
   const b = await geocode(s, 'roys peak', 'nz', fake);
   assert.deepEqual(b, a);
   assert.deepEqual(calls, ['nominatim.openstreetmap.org', 'photon.komoot.io'], 'second lookup comes from the cache');
@@ -63,7 +63,7 @@ test('geocode: Nominatim mapping, Photon fallback filtered by country, cached', 
 test('fromNominatim keeps the useful names and the country', () => {
   const [c] = fromNominatim([{ display_name: 'Lake Tekapo, Canterbury, NZ', lat: '-44', lon: '170.5', category: 'natural', type: 'water',
     namedetails: { name: 'Lake Tekapo', 'name:mi': 'Takapō', alt_name: 'Tekapo' }, address: { country_code: 'nz' } }]);
-  assert.deepEqual(c, { name: 'Lake Tekapo', names: ['Lake Tekapo', 'Tekapo'], display: 'Lake Tekapo, Canterbury, NZ', lat: -44, lng: 170.5, type: 'natural/water', cc: 'NZ', src: 'nominatim' });
+  assert.deepEqual(c, { name: 'Lake Tekapo', names: ['Lake Tekapo', 'Tekapo'], display: 'Lake Tekapo, Canterbury, NZ', lat: -44, lng: 170.5, type: 'natural/water', cc: 'NZ', src: 'nominatim', hours: null });
   assert.deepEqual(fromPhoton({}, ''), []);
 });
 

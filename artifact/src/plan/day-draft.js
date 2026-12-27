@@ -20,6 +20,7 @@ import {
   placesAlong, notForDay, DRAFT_TIER, daySegments, offRoute,
 } from "./day-brief.js";
 import { samePt, NULLISH, hasPt } from "./route-draft.js";
+import { rideKind, lookUpRide, applyRide, fixFlight, learnHours, keepHours, hoursIn, shutItems, shutOn } from "./facts.js";
 import { PLAN_STOP, noteClaudeError, daySnap, dayChanges } from "./undo-by-hand.js";
 import { renderRoute } from "./on-map.js";
 import { renderPlan } from "../plan-screens/overview.js";
@@ -73,7 +74,7 @@ function draftPrompt(n, o) {
     "- Paid things: cost per person + currency; book_ahead + book_note when it sells out, and for the shuttle, permit or hut a hike needs.",
     ...(o.inline && o.inline.brief.budget_left_pp != null ? ["- Budget: budget_left_pp is what the other days leave, per person, for budget_left_days days with this one. Keep this day to its share; only what the trip needs (a night train, a must) may cost more. When it is tight, take the bus instead of a taxi, and simple food."] : []),
     "- tips: one or two short sentences, under 200 characters: only what matters most for this day (a tide, a closing day, what to bring). Say \"check\" for anything that may be out of date. Put booking details in book_note, not in tips.",
-    "- Use what you know about the country: season and daylight on the date, weekday opening hours, holidays, road rules, where sleeping is allowed. Never plan a place on a weekday it is closed.",
+    "- Use what you know about the country: season and daylight on the date, weekday opening hours, holidays, road rules, where sleeping is allowed. Never plan a place on a weekday it is closed, or one with closed_today.",
     "- notes are the travellers' own words about every day (who travels, what they like, food): plan for them.");
   if (o.outline) L.push("The outline of the whole trip gives this day: " + JSON.stringify(o.outline) + ". Plan its places on this day where they fit; leave the places it keeps for other days to those days." +
     (o.outline.unfit ? " Someone in the group can't do the places under unfit: keep them off this day. One with say_so belongs near this day: name it in tips with the reason, and plan something like it that everyone can do when there is one nearby and room for it. Say nothing about the others: another day does." : ""));
@@ -160,9 +161,14 @@ export async function runDraft(plan, n, o) {
   const brief = dayBrief(plan, n), seen = new Set(), places = [];
   // Without a wish, a place that can't go on this day isn't offered, instead of asking the model to leave it alone. With a
   // wish ("the museum on this day after all") it sees them all.
-  const closed = (o.asks || []).some(Boolean) ? new Set() : notForDay(plan, n, o.current || o.previous, o.taken);
+  const wishes = (o.asks || []).some(Boolean), date = dayDate(plan, n);
+  const closed = wishes ? new Set() : notForDay(plan, n, o.current || o.previous, o.taken);
   for (const at of [brief.starts_at, brief.sleeps_at]) if (at && at.lat != null) for (const p of nearbyPlaces(plan, at.lat, at.lng, 50, 30, closed)) if (!seen.has(p.id)) { seen.add(p.id); places.push(p); }
   const inline = { brief, places, along: placesAlong(plan, n, o.current, 20, 30, closed) };
+  // Places that are shut that day are left out too, or say so when a wish shows them all.
+  await learnHours([...new Set(places.concat(inline.along).map((r) => ref.find(r.id)).filter(Boolean).map((x) => x.p))], o.signal);
+  const shutRow = (r) => { const x = ref.find(r.id); return !!x && shutOn(x.p, date) === true; };
+  for (const k of ["places", "along"]) inline[k] = wishes ? inline[k].map((r) => (shutRow(r) ? { ...r, closed_today: true } : r)) : inline[k].filter((r) => !shutRow(r));
   let calls = 0, fixed = false;
   const ask = async (extra) => {
     const { res, raw, calls: asked } = await askJson(draftPrompt(n, { ...o, ...extra, routed, inline, ref }), { modelTier: DRAFT_TIER, signal: o.signal, onText: ({ text }) => o.onText && o.onText(text) });
@@ -203,6 +209,8 @@ const FAR_KM = 120;
 // A place the model adds to a day fits between the stops around it, so a namesake further off is another one (a restaurant
 // in Hanoi was found 32 km away, in Bắc Ninh).
 const ADDED_KM = 10;
+// A ride that doesn't go weighs as much as a day that misses by two hours, less than a place that is shut or in another country.
+const NO_RIDE_MIN = 120;
 async function finishDraft(plan, n, out) {
   const v = out.variant, extra = [], t = plan.trip;
   // How far a place is from the day: from its drive (a lunch halfway along a long drive is on the way), else from
@@ -213,27 +221,40 @@ async function finishDraft(plan, n, out) {
   for (const it of v.items) {
     if (it.pin_id || it.booked || !hasPt(it)) continue;
     const was = { lat: it.lat, lng: it.lng };
+    let rows = null;
     if (state.mode === "sql" && state.mcp && it.place_name && looked < 6) {
       looked++;
       try {
         const cc = countryAt(it.lat, it.lng) || (t.countries || [])[0] || "";
-        const m = pickCandidate({ name: it.place_name, country: cc, lat: it.lat, lng: it.lng, category: it.kind === "meal" ? "food" : "other" }, await geocodeRows(it.place_name, cc), ADDED_KM);
+        rows = await geocodeRows(it.place_name, cc, true);
+        const m = pickCandidate({ name: it.place_name, country: cc, lat: it.lat, lng: it.lng, category: it.kind === "meal" ? "food" : "other" }, rows, ADDED_KM);
         if (m) { it.lat = m.lat; it.lng = m.lng; delete it.approx; }
       } catch (e) { console.warn("Looking up a planned place failed", e); }
     }
     if (it.lat !== was.lat || it.lng !== was.lng) for (const l of v.travel) { if (samePt(l.from_pt, was)) l.from_pt = { lat: it.lat, lng: it.lng }; if (samePt(l.to_pt, was)) l.to_pt = { lat: it.lat, lng: it.lng }; }
+    if (rows && !it.approx) keepHours(it, hoursIn({ ...it, category: it.kind === "meal" ? "food" : "other" }, rows));
     const cc = countryAt(it.lat, it.lng);
     if (cc && (t.countries || []).length && !t.countries.includes(cc)) extra.push({ text: `"${it.title}" lies in ${countryName(cc)}, not on this trip: check where it is`, hard: true, over: 1000 });
     else if (offDay(it) > FAR_KM) extra.push({ text: `"${it.title}" is ${Math.round(offDay(it))} km off the day's way: check where it is`, hard: true, over: 1000 });
   }
+  // Opening days from OpenStreetMap, not from the model's memory.
+  const date = dayDate(plan, n);
+  await learnHours(v.items.map((it) => it.pin_id && !it.booked && state.pins.find((p) => p.id === it.pin_id)).filter(Boolean));
+  for (const text of shutItems(v, date)) extra.push({ text, hard: true, over: 1000 });
   if (state.mode === "sql" && state.mcp) {
     for (const l of v.travel.slice(0, MAX_DRAFT_LEGS)) {
-      const mode = ROUTED[String(l.mode).toLowerCase()];
+      const mode = ROUTED[String(l.mode).toLowerCase()], kind = mode ? null : rideKind(l.mode);
+      if (kind && kind !== "flight" && l.est && !l.booked) {
+        try { const ride = await lookUpRide(l, kind, date), odd = ride && applyRide(l, ride); if (odd) extra.push({ text: odd, hard: true, over: NO_RIDE_MIN }); }
+        catch (e) { console.warn("Looking up a timetable failed", e); }
+        continue;
+      }
       if (!mode || !l.est || l.booked || !hasPt(l.from_pt) || !hasPt(l.to_pt)) continue;
       try { const r = await routedLeg(l, mode); if (r) { l.minutes = r.minutes; if (r.km != null) l.km = Math.round(r.km); l.est = false; } }
       catch (e) { console.warn("Routing a planned leg failed", e); }
     }
   }
+  for (const l of v.travel) if (rideKind(l.mode) === "flight" && l.est && !l.booked) { const odd = fixFlight(l); if (odd) (out.notes ||= []).push(odd + "."); }
   if (!extra.length) v.items = easeTimes(v.items, v.travel, dayPrefs(v, t.prefs || {})) || v.items;
   const faults = dayFaults(v.items, v.travel, dayPrefs(v, t.prefs || {})).concat(extra);
   out.warnings = faults.map((f) => f.text).concat(out.notes || []);

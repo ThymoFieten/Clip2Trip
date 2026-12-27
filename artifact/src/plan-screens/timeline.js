@@ -16,6 +16,7 @@ import { startOfDay } from "../plan/day-brief.js";
 import { hasPt } from "../plan/route-draft.js";
 import { removeItem, restoreDay } from "../plan/undo-by-hand.js";
 import { placeMapUrl } from "../plan/google-maps.js";
+import { rideNote, hoursUnknown } from "../plan/facts.js";
 import { renderRoute } from "../plan/on-map.js";
 import { renderPlan } from "./overview.js";
 import { loadPinSavers, catBadge } from "./route.js";
@@ -68,9 +69,9 @@ export function dayTimeline(plan, v) {
 }
 export const LEG_VERB = { drive: "Drive", transit: "Public transport", bike: "Bike", walk: "Walk", flight: "Fly", ferry: "Ferry", taxi: "Taxi" };
 export function scheduleLeg(e) {
-  const l = e.leg, mode = String(l.mode || "").toLowerCase();
-  const what = [`${LEG_VERB[mode] || (l.mode ? l.mode[0].toUpperCase() + l.mode.slice(1) : "Travel")}${l.to ? " to " + l.to : ""}`, (e.est ? "~" : "") + fmtDur(l.minutes), l.km ? `${Math.round(l.km)} km` : null, l.line,
-    l.arrive ? `arrive ${l.arrive}` : null, l.cost != null ? fmtMoney(l.cost, l.currency) + " pp" : null].filter(Boolean).join(" · ");
+  const l = e.leg, mode = String(l.mode || "").toLowerCase(), note = rideNote(l);
+  const what = [`${LEG_VERB[mode] || (l.mode ? l.mode[0].toUpperCase() + l.mode.slice(1) : "Travel")}${l.to ? " to " + l.to : ""}`, (e.est || (note && l.est) ? "~" : "") + fmtDur(l.minutes), l.km ? `${Math.round(l.km)} km` : null, l.line,
+    l.arrive ? `arrive ${l.arrive}` : null, l.cost != null ? fmtMoney(l.cost, l.currency) + " pp" : null, note].filter(Boolean).join(" · ");
   return h("li", { class: "drive" + (e.est ? " est" : "") },
     h("div", { class: "t", text: e.start != null && !e.est ? fmtMin(e.start) : "" }),
     h("div", { class: "body" }, icon(mode === "flight" ? "plane" : mode === "drive" || mode === "taxi" ? "car" : "move"), h("span", { text: what }),
@@ -81,7 +82,7 @@ export function scheduleItem(v, it, k, ghost) {
   const end = toMin(it.start_time) != null && it.minutes ? fmtMin(toMin(it.start_time) + it.minutes) : null;
   const who = pin ? (loadPinSavers(pinId || it.pin_id)) : null;
   const sub = [it.minutes ? fmtDur(it.minutes) : null, end ? `until ${end}` : null, it.kind !== "activity" ? it.kind : null, it.optional ? "if time" : null,
-    it.cost != null ? fmtMoney(it.cost, it.currency) + " pp" : null, who, it.approx ? "spot approximate" : null, !pin && it.place_name && it.place_name !== it.title ? it.place_name : null].filter(Boolean);
+    it.cost != null ? fmtMoney(it.cost, it.currency) + " pp" : null, who, it.approx ? "spot approximate" : null, hoursUnknown(it) ? "check the opening days" : null, !pin && it.place_name && it.place_name !== it.title ? it.place_name : null].filter(Boolean);
   const can = !ghost && canPlan(), cat = pin ? pin.category : null, claude = !it.pin_id && it.source !== "manual";
   const acts = [];
   if (pinId) acts.push({ label: "Place card", icon: "pin", run: () => { state.cardFromPlan = true; openCard(pinId, true); } });

@@ -1,6 +1,7 @@
 /** One pin per place on every view, on top of merge.js. */
 import { isHint, state, curTrip } from "../base/state.js";
 import { mergePins } from "../merge.js";
+import { onlyOnScreen } from "../evidence.js";
 import { isApprox } from "../screens/place-card.js";
 
 // Merged places as Map(shown pin id -> {savedBy, pinIds, reelIds}). Kept for the last few inputs: every render asks.
@@ -38,4 +39,8 @@ export function placeOf(pinId) {
   const lead = leadOf(pinId), g = lead && viewGroups().get(lead);
   return g ? { lead, ...g } : { lead: pinId, savedBy: [], pinIds: [pinId], reelIds: [] };
 }
-
+// A place whose name was only read from the video: shown as one to check, until somebody says it is right.
+export function nameToCheck(pinId) {
+  const ids = placeOf(pinId).pinIds;
+  return onlyOnScreen(state.pins.filter((p) => ids.includes(p.id)));
+}

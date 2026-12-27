@@ -1427,6 +1427,8 @@ async function opMovePins(pins, lat, lng) {
     const r = reelById(pin.reel_id); if (r && r.status === "unplaced") { r.status = "placed"; r.error = null; forgetFrames(r); }
   }
 }
+// "Looks right" on a pin whose name was only read from the video: it stays where it is and counts as confirmed by hand.
+const opConfirmPin = (pin) => opMovePins([pin], pin.lat, pin.lng);
 async function opAcceptHint(pin) {
   const r = reelById(pin.reel_id); if (!r) return;
   await opSetStatus(r, "placed", null);
@@ -1592,7 +1594,11 @@ function placeOf(pinId) {
   const lead = leadOf(pinId), g = lead && viewGroups().get(lead);
   return g ? { lead, ...g } : { lead: pinId, savedBy: [], pinIds: [pinId], reelIds: [] };
 }
-
+// A place whose name was only read from the video: shown as one to check, until somebody says it is right.
+function nameToCheck(pinId) {
+  const ids = placeOf(pinId).pinIds;
+  return onlyOnScreen(state.pins.filter((p) => ids.includes(p.id)));
+}
 // ---------- Claude (sample) ----------
 function sampleCopy(code) {
   switch (code) {
@@ -1990,7 +1996,9 @@ function checkQuote(f, reel, hadImages) {
   const quote = f.evidence_quote || "";
   const texts = { caption: reel.caption, note: reel.note, voiceover: reel.transcript };
   const claimed = f.evidence;
-  // What was on screen can't be looked up, but the words must name this place ("Follow for more!" proves nothing).
+  // What was on screen can't be looked up. A name that also stands in a text of the reel counts as that; else the words must at
+  // least name this place ("Follow for more!" proves nothing), and the map asks to check the pin (onlyOnScreen).
+  if (claimed === "on_screen" && coreWords(f.place_name).some((w) => !GENERIC.has(w))) for (const k of ["caption", "note", "voiceover"]) if (texts[k] && nameIn(texts[k], f.place_name)) return { evidence: k, evidence_quote: f.place_name };
   if (claimed === "on_screen") return hadImages && quote && quoteNamesPlace(quote, f) ? { evidence: "on_screen", evidence_quote: quote } : { evidence: "visual", evidence_quote: null };
   // The quote is one @handle: the model looked up whose account it is (the name can differ: "@alamodeoakbay" is A La Mode
   // Consignment Store), so the handle only has to be in the text, whole. Not for a name that is just a part of it.
@@ -2005,6 +2013,9 @@ function checkQuote(f, reel, hadImages) {
   for (const k of ["caption", "note", "voiceover"]) if (texts[k] && textHas(texts[k], quote)) return { evidence: k, evidence_quote: quote };
   return { evidence: "visual", evidence_quote: null };
 }
+// Nobody could check this pin's name: only the model read it, from the pictures. pins: every pin of the place. A name read in a second
+// reel, found in a text, or a pin somebody placed or confirmed by hand settles it.
+const onlyOnScreen = (pins) => pins.length === 1 && pins[0].evidence === "on_screen" && !pins[0].manual && pins[0].geo_source !== "manual";
 // Stored in pins.confidence (merge picks the best-backed pin of a place): checked name + OpenStreetMap highest.
 function evidenceScore(evidence, onOsm, saidUnplaced) {
   if (saidUnplaced) return 0.2;
@@ -2029,8 +2040,9 @@ function samePlaceOnMap(f) {
   return state.pins.find((p) => p.country === f.country && (p.geo_source === "osm" || p.geo_source === "manual") &&
     keys.includes(coreWords(p.place_name).join(" ")) && (!hasLL || kmBetween(f.lat, f.lng, p.lat, p.lng) <= MAX_KM)) || null;
 }
-async function geocodeRows(q, cc) {
-  const list = toolValue(await state.mcp.callTool(SERVER, "geocode", { q: clip(q, 200), cc: (cc || "").toLowerCase() }, { cache: false }));
+// hours: the opening hours matter, so an old answer without them is refreshed.
+async function geocodeRows(q, cc, hours) {
+  const list = toolValue(await state.mcp.callTool(SERVER, "geocode", { q: clip(q, 200), cc: (cc || "").toLowerCase(), ...(hours ? { hours: true } : {}) }, { cache: false }));
   return Array.isArray(list) ? list.map((c) => ({ ...c, lat: Number(c.lat), lng: Number(c.lng) })) : [];
 }
 // Nothing that fits under the name itself. A name that many places share needs its region with it (six answers, all of them in
@@ -2914,7 +2926,7 @@ function renderPins() {
   const features = data.map((d) => {
     const sel = d.id === selLead, hint = isHint(d);
     return { type: "Feature", geometry: { type: "Point", coordinates: [d.lng, d.lat] }, properties: {
-      id: d.id, cat: d.category, sel, hint, approx: !hint && isApprox(d), shared: shared(d), sib: !sel && sibOf(d),
+      id: d.id, cat: d.category, sel, hint, approx: !hint && (isApprox(d) || nameToCheck(d.id)), shared: shared(d), sib: !sel && sibOf(d),
       moving: !!state.moving && state.moving.pin.id === d.id, z: (sel ? 4 : 0) + (hint ? 2 : 0) - d.lat / 1000, // hints and the selected pin on top
     } };
   });
@@ -3334,7 +3346,7 @@ function renderList() {
     if (!q && !state.country && p.country !== cc) { cc = p.country; list.append(h("li", {}, h("h3", { text: cc ? countryName(cc) : "No country" }))); }
     list.append(h("li", {}, h("button", { class: `cat-${p.category}`, type: "button", onclick: () => openCard(p.id, true) },
       catSw(p.category), h("b", { text: p.place_name }),
-      h("small", { text: [CAT_LABEL[p.category], p.region || (q ? countryName(p.country) : null), reelsOf(p.id) > 1 ? `${reelsOf(p.id)} reels` : null, isHint(p) ? "unconfirmed" : isApprox(p) ? "approximate" : null].filter(Boolean).join(" · ") }))));
+      h("small", { text: [CAT_LABEL[p.category], p.region || (q ? countryName(p.country) : null), reelsOf(p.id) > 1 ? `${reelsOf(p.id)} reels` : null, isHint(p) ? "unconfirmed" : isApprox(p) ? "approximate" : nameToCheck(p.id) ? "check the name" : null].filter(Boolean).join(" · ") }))));
   }
   body.append(list);
   if (box) body.append(box);
@@ -3356,7 +3368,7 @@ function openCard(pinId, focus) {
   if (focus && p) requestAnimationFrame(() => focusPoint([p.lng, p.lat], isOutline() ? 1 : 3));
 }
 function locationText(pin) {
-  if (pin.manual) return "Placed by hand";
+  if (pin.manual) return "Placed or confirmed by hand";
   const ev = evidenceText(pin), sure = ev ? `; ${ev}` : "";
   if (pin.geo_source === "osm") return (pin.precision === "exact" ? "OpenStreetMap" : "OpenStreetMap, town or area only") + sure;
   if (pin.geo_source === "manual") return "Same spot as an earlier hand-placed pin" + sure;
@@ -3408,6 +3420,13 @@ function renderCard() {
       reel && reel.error ? h("p", { text: reel.error }) : null,
       sibs.length > 1 ? h("p", { text: `"Looks right" confirms all ${sibs.length} guesses. Delete wrong ones first.` }) : null,
       state.mode === "cloud" ? h("p", { text: state.guest ? "Only the map's owner can confirm or move it." : "Confirm or move it on your computer." }) : h("div", { class: "actions" }, h("button", { class: "btn primary small", type: "button", onclick: (ev) => busy(ev.currentTarget, async () => { await opAcceptHint(pin); toast("Marked as right."); renderAll(); }) }, "Looks right"),
+        h("button", { class: "btn small", type: "button", onclick: () => startMove(pin) }, "Move pin"))));
+  }
+  if (!isHint(pin) && nameToCheck(pin.id)) {
+    body.append(h("div", { class: "note-box warn" }, h("b", { text: "Is this the place in the video?" }),
+      h("p", { text: `${aiName()} read the name${pin.evidence_quote ? ` “${clip(pin.evidence_quote, 80)}”` : ""} in the pictures. It is in no caption, note or voiceover, so the map can't check it.` }),
+      state.mode === "cloud" ? h("p", { text: state.guest ? "Only the map's owner can confirm or move it." : "Confirm or move it on your computer." }) : h("div", { class: "actions" },
+        h("button", { class: "btn primary small", type: "button", onclick: (ev) => busy(ev.currentTarget, async () => { await opConfirmPin(pin); toast("Marked as right."); renderAll(); }) }, "Looks right"),
         h("button", { class: "btn small", type: "button", onclick: () => startMove(pin) }, "Move pin"))));
   }
   if (thinMedia(reel) && reel.status !== "processing") {
@@ -3846,7 +3865,8 @@ function normPlan(j) {
   const arr = (v) => { if (typeof v === "string") { try { v = JSON.parse(v); } catch { v = []; } } return Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []; };
   const t = j.trip;
   const pt0 = (p) => (p && typeof p === "object" && n(p.lat) != null && n(p.lng) != null ? { lat: n(p.lat), lng: n(p.lng) } : null);
-  const leg = (l) => (l && typeof l === "object" && n(l.minutes) != null ? { mode: str(l.mode) || "drive", minutes: Math.round(n(l.minutes)), km: n(l.km), est: l.est !== false, from_pt: pt0(l.from_pt), to_pt: pt0(l.to_pt) } : null);
+  const table = (l) => (["exact", "sample", "odd"].includes(l.timetable) ? { timetable: l.timetable } : {}); // what its time rests on (facts.js)
+  const leg = (l) => (l && typeof l === "object" && n(l.minutes) != null ? { mode: str(l.mode) || "drive", minutes: Math.round(n(l.minutes)), km: n(l.km), est: l.est !== false, from_pt: pt0(l.from_pt), to_pt: pt0(l.to_pt), ...table(l) } : null);
   const trip = { id: str(t.id), name: str(t.name) || "Trip", countries: Array.isArray(t.countries) ? t.countries.map((c) => String(c).toUpperCase()) : [],
     start_date: ymd(t.start_date), end_date: ymd(t.end_date), start_place: place(t.start_place), end_place: place(t.end_place),
     transport: str(t.transport), prefs: t.prefs && typeof t.prefs === "object" ? t.prefs : {}, phase: PHASES.includes(t.phase) ? t.phase : "frame", plan_rev: n(t.plan_rev) || 0, end_leg: leg(t.end_leg),
@@ -3858,7 +3878,7 @@ function normPlan(j) {
     branch_label: str(d.branch_label), ...(d.travel_day === true ? { travel_day: true } : {}), tips: str(d.tips), rev: n(d.rev) || 0, recheck: str(d.recheck),
     travel: arr(d.travel).map((l) => ({ from: str(l.from), to: str(l.to), mode: str(l.mode) || "drive", minutes: n(l.minutes) || 0, km: n(l.km), depart: hhmm(l.depart), arrive: hhmm(l.arrive),
       line: str(l.line), cost: n(l.cost), currency: str(l.currency), book_ahead: l.book_ahead === true, book_note: str(l.book_note), booked: l.booked === true,
-      est: l.est === true, from_pt: pt(l.from_pt), to_pt: pt(l.to_pt) })),
+      est: l.est === true, from_pt: pt(l.from_pt), to_pt: pt(l.to_pt), ...table(l) })),
     items: arr(d.items).map((i) => ({ id: str(i.id), seq: n(i.seq) || 0, start_time: hhmm(i.start_time), minutes: n(i.minutes), kind: str(i.kind) || "activity", title: str(i.title) || "Untitled",
       pin_id: str(i.pin_id), source: ["reel", "claude", "manual"].includes(i.source) ? i.source : "claude", place_name: str(i.place_name), lat: n(i.lat), lng: n(i.lng),
       optional: i.optional === true, cost: n(i.cost), currency: str(i.currency), book_ahead: i.book_ahead === true, book_note: str(i.book_note), booked: i.booked === true,
@@ -4131,19 +4151,20 @@ async function routedLeg(l, mode) {
   return { minutes: Math.round(Number(leg.minutes)), km };
 }
 let estChecking = false, estAgain = false;
-const legId = (l) => JSON.stringify([l.mode, l.from_pt, l.to_pt]);
+const legId = (l) => JSON.stringify([l.mode, l.from_pt, l.to_pt, l.depart || null]);
 // After a change by hand: time the new legs, once more when the day changed again meanwhile.
 async function timeNewLegs() {
   if (estChecking) { estAgain = true; return; }
   let n = 0;
-  do { estAgain = false; n += await checkEstLegs(curPlan()); } while (estAgain);
+  do { estAgain = false; n += await checkEstLegs(curPlan()) + await learnTripHours(curPlan()); } while (estAgain);
   // It can take seconds: by then another panel can be open, or the next item half typed.
   if (n) { whenNotTyping(() => { if (state.panel === "plan") renderPlan(); }); renderRoute(); }
 }
 async function checkEstLegs(plan) {
   if (estChecking || state.mode !== "sql" || !state.mcp || !plan || !canPlan()) return 0;
   const ok = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng);
-  const open = (l) => l.est && ROUTED[String(l.mode).toLowerCase()] && ok(l.from_pt) && ok(l.to_pt);
+  const byTable = (l) => { const k = ROUTED[String(l.mode).toLowerCase()] ? null : rideKind(l.mode); return k === "flight" || l.booked ? null : k; };
+  const open = (l) => l.est && (ROUTED[String(l.mode).toLowerCase()] || byTable(l)) && ok(l.from_pt) && ok(l.to_pt);
   const byDay = new Map();
   for (const v of plan.days) if (v.travel.some(open)) byDay.set(v.day_no, true);
   if (!byDay.size) return 0;
@@ -4155,7 +4176,7 @@ async function checkEstLegs(plan) {
       const vs = plan.days.filter((d) => d.day_no === dayNo);
       for (const [vi, v] of vs.entries()) for (const l of [...v.travel]) {
         if (!open(l)) continue;
-        const r = await routedLeg(l, ROUTED[String(l.mode).toLowerCase()]);
+        const kind = byTable(l), r = kind ? await lookUpRide(l, kind, dayDate(plan, dayNo)) : await routedLeg(l, ROUTED[String(l.mode).toLowerCase()]);
         if (r) found.set(vi + ":" + legId(l), r);
       }
       if (!found.size) continue;
@@ -4163,12 +4184,14 @@ async function checkEstLegs(plan) {
       await writeDay(plan, dayNo, (copies) => {
         const was = copies.map((c) => checkDay(c.items, c.travel, dayPrefs(c, pr)));
         // By what the leg is, not by its place in the list: the day can have changed while the legs were timed.
+        const odd = copies.map(() => null);
         copies.forEach((c, vi) => c.travel.filter(open).forEach((l) => {
           const x = found.get(vi + ":" + legId(l));
-          if (x) { l.minutes = x.minutes; if (x.km != null) l.km = x.km; l.est = false; }
+          if (x && x.options) { const text = applyRide(l, x, true); if (text) { odd[vi] ||= text; l.est = false; } }
+          else if (x) { l.minutes = x.minutes; if (x.km != null) l.km = x.km; l.est = false; }
         }));
         // A day that fitted with the estimates but not with the real times gets the re-check badge.
-        copies.forEach((c, i) => { const now = checkDay(c.items, c.travel, dayPrefs(c, pr)).filter((w) => !was[i].includes(w)); if (now.length) c.recheck = "With real travel times: " + now[0]; });
+        copies.forEach((c, i) => { const now = checkDay(c.items, c.travel, dayPrefs(c, pr)).filter((w) => !was[i].includes(w)); if (odd[i] || now.length) c.recheck = odd[i] ? odd[i] + "." : "With real travel times: " + now[0]; });
       });
       n += found.size;
     }
@@ -4612,6 +4635,195 @@ function easeTimes(items, travel, prefs) {
 }
 // </src daycheck.js>
 // ---------- end day check ----------
+// Only whole days count here: "Tu-Su 09:00-17:00" is shut on Mondays. The notation can say far more than this reads, and
+// what it can't read it doesn't guess: the answer is then null (not known), never "shut".
+const DAYS = ["su", "mo", "tu", "we", "th", "fr", "sa"], MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const DAY = "(?:su|mo|tu|we|th|fr|sa)", MONTH = `(?:${MONTHS.join("|")})`, NTH = "(?:\\[-?\\d(?:[,-]-?\\d)*\\])?";
+const CLOCK = "\\d{1,2}:\\d{2}|\\(?(?:sunrise|sunset|dawn|dusk)(?:[+-]\\d{1,2}:\\d{2}\\))?";
+const SPAN = `(?:${CLOCK})(?:\\s*-\\s*(?:${CLOCK}))?\\+?`;
+const DATES = `${MONTH}(?:\\s*\\d{1,2})?(?:\\s*-\\s*(?:${MONTH}(?:\\s*\\d{1,2})?|\\d{1,2}))?`;
+const RULE = new RegExp(`^(?<dates>${DATES}(?:\\s*,\\s*${DATES})*)?\\s*:?\\s*(?<days>(?:${DAY}${NTH}(?:\\s*-\\s*${DAY})?|ph|sh)(?:\\s*,\\s*(?:${DAY}${NTH}(?:\\s*-\\s*${DAY})?|ph|sh))*)?\\s*:?\\s*(?<what>off|closed|open|24/7|${SPAN}(?:\\s*,\\s*${SPAN})*)?$`);
+// The date's place in a list of dates ("apr-oct", "nov 1-mar 31", "dec 25"), as month * 100 + day.
+function inDates(list, md) {
+  return list.split(",").some((part) => {
+    const m = new RegExp(`^(${MONTH})\\s*(\\d{1,2})?(?:\\s*-\\s*(?:(${MONTH})\\s*(\\d{1,2})?|(\\d{1,2})))?$`).exec(part.trim());
+    const a = (MONTHS.indexOf(m[1]) + 1) * 100, from = a + Number(m[2] || 0);
+    const to = m[3] ? (MONTHS.indexOf(m[3]) + 1) * 100 + Number(m[4] || 99) : m[5] ? a + Number(m[5]) : a + Number(m[2] || 99);
+    return from <= to ? md >= from && md <= to : md >= from || md <= to;
+  });
+}
+// Which weekday of its month the date is: the 2nd Sunday, and also the 3rd from the end (-3).
+function inDays(list, date) {
+  const wd = date.getUTCDay(), d = date.getUTCDate(), last = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+  return (list.match(new RegExp(`${DAY}\\[[^\\]]*\\]|${DAY}\\s*-\\s*${DAY}|${DAY}`, "g")) || []).some((part) => {
+    const [a, b] = part.match(new RegExp(DAY, "g")).map((x) => DAYS.indexOf(x)), nth = /\[(.*)\]/.exec(part);
+    if (nth) return wd === a && nth[1].split(",").some((n) => { const r = /^(\d)-(\d)$/.exec(n), k = Math.ceil(d / 7); return r ? k >= Number(r[1]) && k <= Number(r[2]) : Number(n) > 0 ? k === Number(n) : -Math.ceil((last - d + 1) / 7) === Number(n); });
+    return b == null ? wd === a : a <= b ? wd >= a && wd <= b : wd >= a || wd <= b;
+  });
+}
+// true: open some of that day. false: shut all day. null: not known.
+function openOn(hours, ymd) {
+  const date = new Date(ymd + "T00:00:00Z"), text = String(hours ?? "").toLowerCase().trim();
+  if (!text || isNaN(date) || text.includes("||")) return null;
+  const md = (date.getUTCMonth() + 1) * 100 + date.getUTCDate();
+  // "Mo-Fr 08:00-12:00, Sa 10:00-12:00" is two rules, "Mo,We 08:00-12:00,14:00-18:00" is one.
+  const rules = text.split(/;|(?<=\d:\d\d\+?|off|closed)\s*,\s*(?=[a-z])/).map((r) => r.trim()).filter(Boolean);
+  let open = null, opens = false, sure = true, less = false; // opens: a rule says when it is open, so what no rule names is shut
+  for (const rule of rules) {
+    const m = RULE.exec(rule);
+    if (!m && /^(ph|sh)\s+[^,\s]/.test(rule)) continue; // only on holidays, see below
+    if (!m || (!m.groups.what && !m.groups.days && !m.groups.dates)) {
+      // Not readable. One that ends in "off" can only shut more days; any other can change everything.
+      if (/\b(off|closed)$/.test(rule)) less = true; else sure = false;
+      continue;
+    }
+    const { dates, days, what } = m.groups;
+    if (days && !new RegExp(DAY).test(days)) continue; // public and school holidays only: the map doesn't know those
+    const shut = what === "off" || what === "closed";
+    if (!shut) opens = true;
+    if ((dates && !inDates(dates, md)) || (days && !inDays(days, date))) continue;
+    open = !shut; sure = true; less = false; // a later rule for the same day wins
+  }
+  return !sure || (open && less) ? null : open ?? (opens ? false : null);
+}
+// ---------- Rides: trains, buses and ferries by their timetable, flights by the distance ----------
+const RIDES = [["train", /\b(train|rail|railway|shinkansen|metro|subway|underground|tram)\b/], ["bus", /\b(bus|coach)\b/], ["ferry", /\b(ferry|boat)\b/], ["transit", /\b(transit|public transport)\b/], ["flight", /\b(flight|plane|fly)\b/]];
+const IS = { train: /rail|train|long_distance|suburban|subway|metro|tram|funicular/, bus: /bus|coach/, ferry: /ferry/, transit: /./ };
+// What kind of ride a leg is ("train", "bus", "ferry", "transit", "flight"), or null: nothing with a timetable.
+const rideKind = (mode) => (RIDES.find(([, re]) => re.test(String(mode || "").toLowerCase())) || [null])[0];
+// The longest ride of an option says what it is: a metro to the pier doesn't make it a train.
+const mainRide = (o) => (o.legs || []).filter((l) => l.mode !== "walk").sort((a, b) => b.minutes - a.minutes)[0];
+const clockOf = (t) => String(t || "").slice(11, 16);
+const LOOK_FROM = 5, NEAR_MIN = 90, STATION_WALK = 15; // minutes: from how long before the planned departure to look, how far off a ride may leave, and a walk that is only the way to the platform
+const hhmm = (m) => fmtMin(((m % 1440) + 1440) % 1440);
+// An option as the plan writes it: it departs when the ride does, not when they leave for the platform.
+function rideOf(o) {
+  const at = toMin(clockOf(o.depart)), first = o.legs.find((l) => l.mode !== "walk"), wait = (((toMin(first.depart) ?? at) - at) + 1440) % 1440;
+  const walk = wait <= STATION_WALK ? wait : 0;
+  return { depart: hhmm(at + walk), arrive: clockOf(o.arrive), minutes: Math.round(Number(o.minutes)) - walk, line: mainRide(o).line || null };
+}
+const offBy = (o, at) => { const d = toMin(o.depart) - at; return d < 0 ? -2 * d : d; }; // rather later than earlier
+// The timetable for a leg on a date: { options: [{ depart, arrive, minutes, line }], sample }, or null when there is none for it.
+// sample: that date's timetable isn't out, these are from the same weekday soon. Asked once per leg.
+async function lookUpRide(l, kind, date) {
+  if (!IS[kind] || !date || state.mode !== "sql" || !state.mcp || !hasPt(l.from_pt) || !hasPt(l.to_pt)) return null;
+  const at = toMin(l.depart), from = at == null ? 9 * 60 : Math.max(0, at - LOOK_FROM);
+  const known = (state.rides ||= new Map()), key = JSON.stringify([kind, l.from_pt, l.to_pt, date, from]);
+  if (known.has(key)) return known.get(key);
+  const ask = async (min) => {
+    const r = toolValue(await state.mcp.callTool(SERVER, "travel_time", { points: [l.from_pt, l.to_pt], mode: "transit", time: `${date}T${fmtMin(min)}` }, { cache: false })) || {};
+    const leg = (Array.isArray(r.legs) && r.legs[0]) || {}, day = leg.date || date;
+    const options = (leg.options || []).filter((o) => o && Number(o.minutes) > 0 && mainRide(o) && IS[kind].test(mainRide(o).mode) && String(o.depart).startsWith(day)).map(rideOf);
+    return { options, sample: leg.sample === true };
+  };
+  let { options, sample } = await ask(from);
+  // None soon after: maybe one left shortly before. Then the list has both, so what it says about the day is right.
+  if (at != null && !sample && !options.some((o) => offBy(o, at) <= NEAR_MIN)) options = (await ask(Math.max(0, at - 2 * NEAR_MIN))).options.concat(options).filter((o, i, all) => all.findIndex((x) => x.depart === o.depart) === i);
+  const found = options.length ? { options, sample } : null;
+  known.set(key, found);
+  return found;
+}
+const quickest = (options) => options.reduce((a, b) => (b.minutes < a.minutes ? b : a));
+const later = (clock, min) => hhmm(toMin(clock) + min);
+// How long after its departure a ride arrives by the clocks there: not its minutes when the time zone changes on the way.
+const byClock = (o) => toMin(o.arrive) - toMin(o.depart);
+// Puts the timetable's ride into the leg. Gives what doesn't fit, in words, or null. keepTime (a day they accepted): the
+// departure they planned with stays, also when the timetable has another one.
+function applyRide(l, ride, keepTime) {
+  const at = toMin(l.depart), take = (o) => { l.minutes = o.minutes; l.est = false; l.timetable = ride.sample ? "sample" : "exact"; };
+  if (at == null) { take(quickest(ride.options)); return null; }
+  if (ride.sample) { // how long it takes is known, when it leaves on their date isn't
+    const o = quickest(ride.options);
+    take(o); l.arrive = later(l.depart, byClock(o));
+    return null;
+  }
+  const o = ride.options.reduce((a, b) => (offBy(b, at) < offBy(a, at) ? b : a)), name = `The ${l.mode}${l.to ? " to " + l.to : ""}`;
+  if (offBy(o, at) > NEAR_MIN) { l.timetable = "odd"; return `${name} doesn't leave around ${l.depart}: the timetable has ${ride.options.slice(0, 3).map((x) => x.depart).join(", ")}`; }
+  if (keepTime && Math.abs(toMin(o.depart) - at) > 10) { take(o); l.timetable = "odd"; l.arrive = later(l.depart, byClock(o)); return `${name} leaves at ${o.depart} by the timetable, not at ${l.depart}`; }
+  take(o); l.depart = o.depart; l.arrive = o.arrive; if (o.line) l.line = o.line;
+  return null;
+}
+// The route's rides between stops: how long they take by the timetable of the day they leave. Changes x.leg of routeLegs' rows; gives those.
+async function timeRouteRides(t, stops, legs) {
+  const done = [];
+  for (const x of legs) {
+    const by = rideKind(x.by);
+    if (x.leg.mode !== "transit" || !x.leg.est || by === "flight" || !t.start_date) continue;
+    const nights = stops.slice(0, x.stop ? stops.indexOf(x.stop) : stops.length).reduce((n, s) => n + (s.nights || 0), 0);
+    try {
+      const ride = await lookUpRide({ ...x.leg, depart: null }, by || "transit", new Date(Date.parse(t.start_date) + nights * 86400000).toISOString().slice(0, 10));
+      if (ride) { x.leg = { ...x.leg }; applyRide(x.leg, ride); done.push(x); }
+    } catch (e) { console.warn("Looking up a timetable failed; the leg stays an estimate", e); }
+  }
+  return done;
+}
+// No free source has flight schedules. The distance does say what can't be: a flight shorter than the way takes in the air.
+function fixFlight(l) {
+  if (!hasPt(l.from_pt) || !hasPt(l.to_pt)) return null;
+  const air = Math.round((distanceKm(l.from_pt, l.to_pt) / 800 * 60 + 30) / 5) * 5; // as flightEstimate in lib/local/plan.ts
+  if (!(l.minutes < air * 0.75)) return null;
+  const was = l.minutes;
+  l.minutes = air;
+  if (toMin(l.arrive) != null) l.arrive = later(l.arrive, air - was);
+  return `The flight${l.to ? " to " + l.to : ""} takes about ${air} min in the air, not ${was}`;
+}
+// What a ride's time rests on, for its row. Nothing for what is booked: that is on their ticket.
+function rideNote(l) {
+  const kind = rideKind(l.mode);
+  if (!kind || l.booked) return null;
+  return l.timetable === "exact" ? "by the timetable" : l.timetable === "sample" ? "usual timetable: check your date" : l.timetable === "odd" ? "not in the timetable: check the time" : l.est ? (kind === "flight" ? "estimate: check the flight" : "estimate: check the timetable") : null;
+}
+
+// ---------- Opening days ----------
+// A walk, a beach or a town has no opening hours worth a question.
+const HAS_HOURS = new Set(["activity", "food", "viewpoint", "other"]), HERE_KM = 1, MAX_HOURS_ASKS = 40;
+const spotKey = (p) => `${fold(p.place_name) || p.place_name}|${Number(p.lat).toFixed(3)},${Number(p.lng).toFixed(3)}`;
+// The opening hours in a lookup's answer for this place. A café inside the museum has hours of its own: the row has to be the
+// one the place itself was matched to, or have exactly the same name.
+function hoursIn(p, rows) {
+  const place = { name: p.place_name, country: p.country, lat: p.lat, lng: p.lng, category: p.category };
+  const best = pickCandidate(place, rows, HERE_KM), own = pickCandidate(place, rows.filter((r) => r.hours), HERE_KM);
+  if (!best || !own) return null;
+  const names = (r) => [r.name, ...(r.names || [])].map(fold).filter(Boolean);
+  return own.hours === best.hours || names(own).some((n) => n === fold(p.place_name) || names(best).includes(n)) ? own.hours : null;
+}
+const keepHours = (p, hours) => { (state.hours ||= new Map()).set(spotKey(p), hours || null); };
+// undefined: never looked up; null: looked up, not on OpenStreetMap.
+const hoursOf = (p) => (state.hours && hasPt(p) && p.place_name ? state.hours.get(spotKey(p)) : undefined);
+// Looks up the opening hours of these places (pins), one after the other; each is asked once.
+async function learnHours(pins, signal) {
+  if (state.mode !== "sql" || !state.mcp) return 0;
+  let asked = 0;
+  for (const p of pins) {
+    if (asked >= MAX_HOURS_ASKS || (signal && signal.aborted)) break;
+    if (!hasPt(p) || !p.place_name || !HAS_HOURS.has(p.category) || hoursOf(p) !== undefined) continue;
+    asked++;
+    const cc = p.country || countryAt(p.lat, p.lng) || "";
+    try { keepHours(p, hoursIn({ ...p, country: cc }, await geocodeRows(p.place_name, cc, true))); }
+    catch (e) { console.warn("Looking up opening hours failed", e); }
+  }
+  return asked;
+}
+// true: shut all that day; false: open; null: not known.
+function shutOn(p, date) {
+  const hours = date ? hoursOf(p) : null, open = hours ? openOn(hours, date) : null;
+  return open == null ? null : !open;
+}
+const pinOf = (it) => (it.pin_id && state.pins.find((p) => p.id === it.pin_id)) || it;
+// The items of a day that are shut on its date, as text.
+const shutItems = (v, date) => v.items.filter((it) => !it.booked && shutOn(pinOf(it), date) === true)
+  .map((it) => `"${it.title}" is closed on ${fmtDay(date)} (opening hours on OpenStreetMap)`);
+// Everything to check about a planned day: does it fit, and is what is on it open.
+const dayWarnings = (plan, v) => checkDay(v.items, v.travel, dayPrefs(v, plan.trip.prefs || {})).concat(shutItems(v, dayDate(plan, v.day_no)));
+// A saved place on a day whose opening days could not be found: its row says so.
+const hoursUnknown = (it) => !!it.pin_id && hoursOf(pinOf(it)) === null && ["activity", "food"].includes(pinOf(it).category);
+// The trip's places, those on a day and the musts first: for days made earlier or changed by hand, and so that Build days needn't wait.
+async function learnTripHours(plan) {
+  if (!plan) return 0;
+  const on = new Set(plan.days.flatMap((v) => v.items.map((i) => i.pin_id).filter(Boolean)));
+  const first = (x) => (x.pinIds.some((id) => on.has(id)) ? 0 : x.verdict === "must" ? 1 : 2);
+  return learnHours(tripPlaces(plan).filter((x) => x.verdict !== "skip").sort((a, b) => first(a) - first(b)).map((x) => x.p));
+}
 // A travel day: a long flight, night train, bus or ferry (one leg of 4 h or more that nobody drives), or a day Claude
 // marked so. The max-travel preference doesn't apply to it (driving limits still do); it shows as "Travel day".
 const TRAVEL_DAY_MIN = 240;
@@ -4973,7 +5185,7 @@ function draftPrompt(n, o) {
     "- Paid things: cost per person + currency; book_ahead + book_note when it sells out, and for the shuttle, permit or hut a hike needs.",
     ...(o.inline && o.inline.brief.budget_left_pp != null ? ["- Budget: budget_left_pp is what the other days leave, per person, for budget_left_days days with this one. Keep this day to its share; only what the trip needs (a night train, a must) may cost more. When it is tight, take the bus instead of a taxi, and simple food."] : []),
     "- tips: one or two short sentences, under 200 characters: only what matters most for this day (a tide, a closing day, what to bring). Say \"check\" for anything that may be out of date. Put booking details in book_note, not in tips.",
-    "- Use what you know about the country: season and daylight on the date, weekday opening hours, holidays, road rules, where sleeping is allowed. Never plan a place on a weekday it is closed.",
+    "- Use what you know about the country: season and daylight on the date, weekday opening hours, holidays, road rules, where sleeping is allowed. Never plan a place on a weekday it is closed, or one with closed_today.",
     "- notes are the travellers' own words about every day (who travels, what they like, food): plan for them.");
   if (o.outline) L.push("The outline of the whole trip gives this day: " + JSON.stringify(o.outline) + ". Plan its places on this day where they fit; leave the places it keeps for other days to those days." +
     (o.outline.unfit ? " Someone in the group can't do the places under unfit: keep them off this day. One with say_so belongs near this day: name it in tips with the reason, and plan something like it that everyone can do when there is one nearby and room for it. Say nothing about the others: another day does." : ""));
@@ -5060,9 +5272,14 @@ async function runDraft(plan, n, o) {
   const brief = dayBrief(plan, n), seen = new Set(), places = [];
   // Without a wish, a place that can't go on this day isn't offered, instead of asking the model to leave it alone. With a
   // wish ("the museum on this day after all") it sees them all.
-  const closed = (o.asks || []).some(Boolean) ? new Set() : notForDay(plan, n, o.current || o.previous, o.taken);
+  const wishes = (o.asks || []).some(Boolean), date = dayDate(plan, n);
+  const closed = wishes ? new Set() : notForDay(plan, n, o.current || o.previous, o.taken);
   for (const at of [brief.starts_at, brief.sleeps_at]) if (at && at.lat != null) for (const p of nearbyPlaces(plan, at.lat, at.lng, 50, 30, closed)) if (!seen.has(p.id)) { seen.add(p.id); places.push(p); }
   const inline = { brief, places, along: placesAlong(plan, n, o.current, 20, 30, closed) };
+  // Places that are shut that day are left out too, or say so when a wish shows them all.
+  await learnHours([...new Set(places.concat(inline.along).map((r) => ref.find(r.id)).filter(Boolean).map((x) => x.p))], o.signal);
+  const shutRow = (r) => { const x = ref.find(r.id); return !!x && shutOn(x.p, date) === true; };
+  for (const k of ["places", "along"]) inline[k] = wishes ? inline[k].map((r) => (shutRow(r) ? { ...r, closed_today: true } : r)) : inline[k].filter((r) => !shutRow(r));
   let calls = 0, fixed = false;
   const ask = async (extra) => {
     const { res, raw, calls: asked } = await askJson(draftPrompt(n, { ...o, ...extra, routed, inline, ref }), { modelTier: DRAFT_TIER, signal: o.signal, onText: ({ text }) => o.onText && o.onText(text) });
@@ -5103,6 +5320,8 @@ const FAR_KM = 120;
 // A place the model adds to a day fits between the stops around it, so a namesake further off is another one (a restaurant
 // in Hanoi was found 32 km away, in Bắc Ninh).
 const ADDED_KM = 10;
+// A ride that doesn't go weighs as much as a day that misses by two hours, less than a place that is shut or in another country.
+const NO_RIDE_MIN = 120;
 async function finishDraft(plan, n, out) {
   const v = out.variant, extra = [], t = plan.trip;
   // How far a place is from the day: from its drive (a lunch halfway along a long drive is on the way), else from
@@ -5113,27 +5332,40 @@ async function finishDraft(plan, n, out) {
   for (const it of v.items) {
     if (it.pin_id || it.booked || !hasPt(it)) continue;
     const was = { lat: it.lat, lng: it.lng };
+    let rows = null;
     if (state.mode === "sql" && state.mcp && it.place_name && looked < 6) {
       looked++;
       try {
         const cc = countryAt(it.lat, it.lng) || (t.countries || [])[0] || "";
-        const m = pickCandidate({ name: it.place_name, country: cc, lat: it.lat, lng: it.lng, category: it.kind === "meal" ? "food" : "other" }, await geocodeRows(it.place_name, cc), ADDED_KM);
+        rows = await geocodeRows(it.place_name, cc, true);
+        const m = pickCandidate({ name: it.place_name, country: cc, lat: it.lat, lng: it.lng, category: it.kind === "meal" ? "food" : "other" }, rows, ADDED_KM);
         if (m) { it.lat = m.lat; it.lng = m.lng; delete it.approx; }
       } catch (e) { console.warn("Looking up a planned place failed", e); }
     }
     if (it.lat !== was.lat || it.lng !== was.lng) for (const l of v.travel) { if (samePt(l.from_pt, was)) l.from_pt = { lat: it.lat, lng: it.lng }; if (samePt(l.to_pt, was)) l.to_pt = { lat: it.lat, lng: it.lng }; }
+    if (rows && !it.approx) keepHours(it, hoursIn({ ...it, category: it.kind === "meal" ? "food" : "other" }, rows));
     const cc = countryAt(it.lat, it.lng);
     if (cc && (t.countries || []).length && !t.countries.includes(cc)) extra.push({ text: `"${it.title}" lies in ${countryName(cc)}, not on this trip: check where it is`, hard: true, over: 1000 });
     else if (offDay(it) > FAR_KM) extra.push({ text: `"${it.title}" is ${Math.round(offDay(it))} km off the day's way: check where it is`, hard: true, over: 1000 });
   }
+  // Opening days from OpenStreetMap, not from the model's memory.
+  const date = dayDate(plan, n);
+  await learnHours(v.items.map((it) => it.pin_id && !it.booked && state.pins.find((p) => p.id === it.pin_id)).filter(Boolean));
+  for (const text of shutItems(v, date)) extra.push({ text, hard: true, over: 1000 });
   if (state.mode === "sql" && state.mcp) {
     for (const l of v.travel.slice(0, MAX_DRAFT_LEGS)) {
-      const mode = ROUTED[String(l.mode).toLowerCase()];
+      const mode = ROUTED[String(l.mode).toLowerCase()], kind = mode ? null : rideKind(l.mode);
+      if (kind && kind !== "flight" && l.est && !l.booked) {
+        try { const ride = await lookUpRide(l, kind, date), odd = ride && applyRide(l, ride); if (odd) extra.push({ text: odd, hard: true, over: NO_RIDE_MIN }); }
+        catch (e) { console.warn("Looking up a timetable failed", e); }
+        continue;
+      }
       if (!mode || !l.est || l.booked || !hasPt(l.from_pt) || !hasPt(l.to_pt)) continue;
       try { const r = await routedLeg(l, mode); if (r) { l.minutes = r.minutes; if (r.km != null) l.km = Math.round(r.km); l.est = false; } }
       catch (e) { console.warn("Routing a planned leg failed", e); }
     }
   }
+  for (const l of v.travel) if (rideKind(l.mode) === "flight" && l.est && !l.booked) { const odd = fixFlight(l); if (odd) (out.notes ||= []).push(odd + "."); }
   if (!extra.length) v.items = easeTimes(v.items, v.travel, dayPrefs(v, t.prefs || {})) || v.items;
   const faults = dayFaults(v.items, v.travel, dayPrefs(v, t.prefs || {})).concat(extra);
   out.warnings = faults.map((f) => f.text).concat(out.notes || []);
@@ -5410,6 +5642,7 @@ async function finishRoute(plan, out) {
         });
       } catch (e) { console.warn("Timing the route failed; the legs stay estimates", e); }
     }
+    for (const x of await timeRouteRides(t, o.stops, all)) if (x.stop) x.stop.leg = x.leg; else o.endLeg = x.leg;
     o.warnings = routeWarnings(plan, o.stops, o.endLeg).concat(o.approx ? [`Not found on the map, so the spot is ${aiName()}'s guess: ${o.approx.join(", ")}.`] : []);
   }
 }
@@ -5436,11 +5669,11 @@ async function checkRouteLegs(plan) {
   } catch (e) { console.warn("Checking the route's travel times failed", e); return 0; }
   finally { routeChecking = false; }
 }
-// Load the open trip's plan and show it; then time what is still an estimate, and show that too.
+// Load the open trip's plan and show it; then time what is still an estimate and look up opening days, and show that too.
 async function openTripPlan() {
   await loadPlan(); renderAll();
-  const days = await checkEstLegs(curPlan()), route = await checkRouteLegs(curPlan());
-  if (days + route) renderAll();
+  const days = await checkEstLegs(curPlan()), route = await checkRouteLegs(curPlan()), hours = await learnTripHours(curPlan());
+  if (days + route + hours) renderAll();
 }
 // The board's working copy for the open trip (null while nothing is changed).
 function routeEdit(plan) { const r = state.planUi && state.planUi.route; return r && r.tripId === plan.trip.id ? r : null; }
@@ -5616,6 +5849,7 @@ async function saveRoute(plan, force) {
       } catch (e) { console.warn("travel_time failed; the leg stays an estimate", e); }
     }
   }
+  await timeRouteRides(plan.trip, r.stops, legs);
   const stops = r.stops.map((s, i) => ({ ...s, seq: i + 1, leg: (legs.find((x) => x.stop && x.stop.id === s.id) || {}).leg || null }));
   const end = legs.find((x) => !x.stop), endLeg = end ? end.leg : null;
   const lost = [...new Set(plan.days.filter((d) => d.stop_id && !stops.some((s) => s.id === d.stop_id)).map((d) => d.day_no))];
@@ -6395,7 +6629,7 @@ function dayBadge(n, date) {
 function dayState(plan, day) {
   const pr = plan.trip.prefs || {}, v = shownVariant(day);
   return { v, fork: day.variants.length > 1, travel: travelDay(v, pr),
-    warn: day.variants.some((x) => checkDay(x.items, x.travel, dayPrefs(x, pr)).length),
+    warn: day.variants.some((x) => dayWarnings(plan, x).length),
     look: day.variants.some((x) => x.recheck) };
 }
 // The strip of days under the head: one badge per day, dashed while open, a dot for warnings or a re-check.
@@ -6497,18 +6731,24 @@ function outlineInput(plan, todo) {
   const days = todo.map((n) => { const b = dayBrief(plan, n); return { day_no: n, date: b.date, weekday: b.weekday, starts_at: b.starts_at, sleeps_at: b.sleeps_at, travel_day: !!(b.route_leg && b.route_leg.travel_day_likely) }; });
   return { ref, places, days };
 }
+// The open days a place is shut by its opening hours on OpenStreetMap, or null when those aren't known.
+function shutDays(inp, x) {
+  if (!hoursOf(x.p)) return null;
+  const by = inp.days.map((d) => [d.day_no, shutOn(x.p, d.date)]);
+  return by.some(([, s]) => s == null) ? null : by.filter(([, s]) => s).map(([n]) => n);
+}
 function outlinePrompt(plan, inp) {
   const pr = plan.trip.prefs || {};
   return [
     "You outline the open days of a trip for travellers who saved places from Instagram reels: which saved places go on which day. The days themselves are planned after this, one at a time.",
     "Trip: " + JSON.stringify({ name: plan.trip.name, transport: plan.trip.transport || "not set", pace: pr.pace || "medium", activity_hours: PACE_HOURS[pr.pace] || 6, travellers: tripTravellers(), notes: pr.notes || null }),
     "Open days (where each starts and where they sleep): " + JSON.stringify(inp.days.map((d) => ({ day_no: d.day_no, date: d.date, weekday: d.weekday, starts_at: d.starts_at && d.starts_at.name, sleeps_at: d.sleeps_at && d.sleeps_at.name, travel_day: d.travel_day || undefined }))),
-    "Saved places: " + JSON.stringify(inp.places.map((x) => placeRow(inp.ref, x, {}))),
+    "Saved places: " + JSON.stringify(inp.places.map((x) => { const on = shutDays(inp, x); return placeRow(inp.ref, x, on ? { closed_days: on } : {}); })),
     "Rules:",
     "- Put a place on a day only when it lies near where that day starts or sleeps, or on the way between them.",
     "- Every 'must' that fits somewhere goes on a day. Each place on one day at most. Leave out what fits nowhere.",
     "- A place that the notes rule out for someone in the group (stairs with a wheelchair) goes on no day, also a must: put it under unfit with the reason in a few words. Not when they are happy to split up for it, and not for a place that is only far or closed.",
-    "- Weekdays: many museums, markets and restaurants close one or two days a week. Never put a place on a weekday it is closed; give it another day there and move something else. Under closed, name every saved place that is shut all day on a weekday of these days, also one you put on no day: the map keeps it off those days.",
+    "- Weekdays: many museums, markets and restaurants close one or two days a week. Never put a place on a weekday it is closed; give it another day there and move something else. closed_days are the days (day_no) a place is shut by its opening hours: those are sure. Under closed, name every other saved place, without closed_days, that is shut all day on a weekday of these days, also one you put on no day: the map keeps it off those days.",
     "- Fill a day to its pace (activity_hours), not more; a travel day gets little besides the drive.",
     "Reply with ONLY one JSON object on one line, no other text:",
     '{"days":[{"day_no":2,"places":["<id>"],"theme":"<a few words>"}],"closed":[{"id":"<id>","weekdays":["Sunday"]}],"unfit":[{"id":"<id>","why":"<who cannot, and why>"}]}',
@@ -6526,6 +6766,8 @@ function checkOutline(inp, raw) {
     const x = c && known(c.id), on = (c && Array.isArray(c.weekdays) ? c.weekdays : []).map((w) => String(w).trim().toLowerCase().slice(0, 3)).filter((w) => w.length === 3);
     if (x) out.closed.set(x.id, new Set(inp.days.filter((d) => d.weekday && on.includes(d.weekday.toLowerCase().slice(0, 3))).map((d) => d.day_no)));
   }
+  // Its opening hours on OpenStreetMap come before what the model remembers.
+  for (const x of inp.places) { const on = shutDays(inp, x); if (on) out.closed.set(x.id, new Set(on)); }
   const near = (d, x) => Math.min(...[d.starts_at, d.sleeps_at].filter(hasPt).map((p) => distanceKm(p, x.p)), Infinity);
   const nearest = (x) => { const best = inp.days.filter((d) => !shut(out, x, d.day_no)).sort((a, b) => near(a, x) - near(b, x))[0]; return best && near(best, x) <= 150 ? best.day_no : null; };
   for (const d of Array.isArray(raw && raw.days) ? raw.days : []) {
@@ -6552,6 +6794,7 @@ function checkOutline(inp, raw) {
 async function outlineDays(plan, todo, signal) {
   const inp = outlineInput(plan, todo);
   if (todo.length < 2 || !inp.places.length) return null;
+  await learnHours(inp.places.map((x) => x.p), signal);
   const { raw } = await askJson(outlinePrompt(plan, inp), withSchema({ modelTier: OUTLINE_TIER, signal }, () => ({ name: "outline",
     schema: jsonObj({ days: listOf({ day_no: NUM, places: { type: "array", items: TXT }, theme: TXT }), closed: listOf({ id: TXT, weekdays: { type: "array", items: TXT } }), unfit: listOf({ id: TXT, why: TXT }) }) })));
   return checkOutline(inp, raw);
@@ -6629,7 +6872,10 @@ async function placeMusts(tripId, b, built, map, dropped, show) {
 }
 // The musts no day of the plan visits (after Build days, for the summary).
 const mustPlacesLeft = (plan) => tripPlaces(plan).filter((x) => x.verdict === "must" && !onDays(plan, x));
-const mustsLeft = (plan, map) => mustPlacesLeft(plan).map((x) => { const u = map && map.unfit.get(x.id); return x.p.place_name + (u ? ` (${u.why})` : ""); });
+const mustsLeft = (plan, map) => mustPlacesLeft(plan).map((x) => {
+  const u = map && map.unfit.get(x.id), shutAll = map && [...map.keys()].every((n) => shut(map, x, n));
+  return x.p.place_name + (u ? ` (${u.why})` : shutAll ? " (closed on every day that was open)" : "");
+});
 const openDays = (plan) => { const total = tripDayCount(plan), had = new Set(plan.days.map((d) => d.day_no)); return Array.from({ length: total }, (_, i) => i + 1).filter((n) => !had.has(n)); };
 async function buildDays() {
   const ui = state.planUi, plan0 = curPlan();
@@ -6726,7 +6972,7 @@ function renderPlanDay(body, plan, ui) {
   const drafting = renderDraftBox(body, plan, day, v);
   if (drafting) return;
   body.append(dayMeters(v, pr));
-  const warns = checkDay(v.items, v.travel, dayPrefs(v, pr));
+  const warns = dayWarnings(plan, v);
   if (warns.length) body.append(warnBox(warns));
   const line = dayTimeline(plan, v);
   if (!line.length) body.append(h("p", { class: "help", text: "Nothing planned yet." }));
@@ -6966,9 +7212,9 @@ function dayTimeline(plan, v) {
 }
 const LEG_VERB = { drive: "Drive", transit: "Public transport", bike: "Bike", walk: "Walk", flight: "Fly", ferry: "Ferry", taxi: "Taxi" };
 function scheduleLeg(e) {
-  const l = e.leg, mode = String(l.mode || "").toLowerCase();
-  const what = [`${LEG_VERB[mode] || (l.mode ? l.mode[0].toUpperCase() + l.mode.slice(1) : "Travel")}${l.to ? " to " + l.to : ""}`, (e.est ? "~" : "") + fmtDur(l.minutes), l.km ? `${Math.round(l.km)} km` : null, l.line,
-    l.arrive ? `arrive ${l.arrive}` : null, l.cost != null ? fmtMoney(l.cost, l.currency) + " pp" : null].filter(Boolean).join(" · ");
+  const l = e.leg, mode = String(l.mode || "").toLowerCase(), note = rideNote(l);
+  const what = [`${LEG_VERB[mode] || (l.mode ? l.mode[0].toUpperCase() + l.mode.slice(1) : "Travel")}${l.to ? " to " + l.to : ""}`, (e.est || (note && l.est) ? "~" : "") + fmtDur(l.minutes), l.km ? `${Math.round(l.km)} km` : null, l.line,
+    l.arrive ? `arrive ${l.arrive}` : null, l.cost != null ? fmtMoney(l.cost, l.currency) + " pp" : null, note].filter(Boolean).join(" · ");
   return h("li", { class: "drive" + (e.est ? " est" : "") },
     h("div", { class: "t", text: e.start != null && !e.est ? fmtMin(e.start) : "" }),
     h("div", { class: "body" }, icon(mode === "flight" ? "plane" : mode === "drive" || mode === "taxi" ? "car" : "move"), h("span", { text: what }),
@@ -6979,7 +7225,7 @@ function scheduleItem(v, it, k, ghost) {
   const end = toMin(it.start_time) != null && it.minutes ? fmtMin(toMin(it.start_time) + it.minutes) : null;
   const who = pin ? (loadPinSavers(pinId || it.pin_id)) : null;
   const sub = [it.minutes ? fmtDur(it.minutes) : null, end ? `until ${end}` : null, it.kind !== "activity" ? it.kind : null, it.optional ? "if time" : null,
-    it.cost != null ? fmtMoney(it.cost, it.currency) + " pp" : null, who, it.approx ? "spot approximate" : null, !pin && it.place_name && it.place_name !== it.title ? it.place_name : null].filter(Boolean);
+    it.cost != null ? fmtMoney(it.cost, it.currency) + " pp" : null, who, it.approx ? "spot approximate" : null, hoursUnknown(it) ? "check the opening days" : null, !pin && it.place_name && it.place_name !== it.title ? it.place_name : null].filter(Boolean);
   const can = !ghost && canPlan(), cat = pin ? pin.category : null, claude = !it.pin_id && it.source !== "manual";
   const acts = [];
   if (pinId) acts.push({ label: "Place card", icon: "pin", run: () => { state.cardFromPlan = true; openCard(pinId, true); } });
@@ -7149,9 +7395,15 @@ async function moveItemTo(variant, from, to) {
   });
 }
 const LEG_LABEL = { drive: "drive", transit: "public transport", bike: "bike", walk: "walk", flight: "flight" };
+// A leg of the route in words: how long and how, or what the model wrote about it, and what that rests on.
+function legText(x) {
+  const l = x.leg, note = rideNote(l);
+  if (x.by && l.est) return x.by + (note ? " · " + note : "");
+  return [(l.est ? "~" : "") + fmtDur(l.minutes), l.km != null ? `${l.km} km` : null, l.mode !== "drive" ? LEG_LABEL[l.mode] || l.mode : null, note].filter(Boolean).join(" · ");
+}
 // Getting from one stop to the next (one of routeLegs; none: nothing), as a `tag` element: "~2 h 10 · 140 km · bike".
 const legLine = (tag, x) => x ? h(tag, { class: "legline" + (x.leg.est ? " est" : "") }, icon(x.leg.mode === "flight" ? "plane" : x.leg.mode === "drive" ? "car" : "move"),
-    h("span", { text: x.by && x.leg.est ? x.by : `${x.leg.est ? "~" : ""}${fmtDur(x.leg.minutes)}${x.leg.km != null ? ` · ${x.leg.km} km` : ""}${x.leg.mode !== "drive" ? " · " + (LEG_LABEL[x.leg.mode] || x.leg.mode) : ""}` })) : null;
+    h("span", { text: legText(x) })) : null;
 // The trip's saved place names for suggestions, each once, A-Z.
 const placeNames = (plan) => [...new Set(tripPlaces(plan).map((x) => x.p.place_name).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 // ---------- Saving by itself ----------
@@ -7428,7 +7680,7 @@ function renderPlanWish(body, plan) {
   for (const x of area.places) {
     const v = pickOf(w, x), c = w.claude[x.id], p = x.p;
     const who = x.savedBy.map((u) => (userById(u) || {}).name || "someone");
-    const facts = [CAT_LABEL[p.category] || p.category, p.time_needed, who.length ? who.join(" + ") : null, p.geo_source === "claude" ? "spot approximate" : null].filter(Boolean).join(" · ");
+    const facts = [CAT_LABEL[p.category] || p.category, p.time_needed, who.length ? who.join(" + ") : null, p.geo_source === "claude" ? "spot approximate" : nameToCheck(p.id) ? "check the name" : null].filter(Boolean).join(" · ");
     const reel = reelById(p.reel_id), shown = shownPinId(x.id), acts = [];
     if (hasPt(p)) acts.push({ label: "Show on map", icon: "pin", run: () => focusPoint([p.lng, p.lat], 4) });
     if (shown) acts.push({ label: "Place card", icon: "info", run: () => { state.cardFromPlan = true; openCard(shown, true); } });

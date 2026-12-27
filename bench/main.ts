@@ -204,12 +204,12 @@ export async function testModel(args: string[]): Promise<number> {
 
   const shared = new SharedStore(dbDir()), use: SharedStore['use'] = (fn, o) => shared.use(fn, o), online = !w.flags.has('offline'), t0 = Date.now();
   const lookups = { asked: 0, failed: 0 };
-  const lookup = async (q: string, cc: string) => {
+  const lookup = async (q: string, cc: string, hours?: boolean) => {
     if (!online) return [];
     lookups.asked++;
-    try { return await geocode(use, q, cc); } catch (e) { lookups.failed++; throw e; }
+    try { return await geocode(use, q, cc, undefined, hours); } catch (e) { lookups.failed++; throw e; }
   };
-  const backend: Backend | null = online ? { geocode: lookup, travelTime: (pts, mode) => travelTime(use, pts, mode as Parameters<typeof travelTime>[2]) } : null;
+  const backend: Backend | null = online ? { geocode: lookup, travelTime: (pts, mode, time) => travelTime(use, pts, mode as Parameters<typeof travelTime>[2], time) } : null;
   const jobs: { name: string; v: Verdict }[] = [], calls = newCalls();
   const same = (): Verdict => ({ kind: 'untested', line: 'Not tested, for the same reason.', more: [], todo: [] });
   let reels: CompareRow[] = [], rows: BenchRow[] = [];
@@ -305,7 +305,7 @@ async function replayRun(w: Words, file: string, save?: string): Promise<number>
   const stages = w.values.stage ? w.stages : (Object.keys(STAGES) as StageName[]).filter((s) => log.some((c) => c.stage === s));
   if (!trips.length || !stages.length) return (console.error('That test planned no trips, so there is nothing to score again.'), 1);
   const shared = new SharedStore(dbDir()), use: SharedStore['use'] = (fn, o) => shared.use(fn, o);
-  const backend: Backend | null = w.flags.has('offline') ? null : { geocode: (q, cc) => geocode(use, q, cc), travelTime: (pts, mode) => travelTime(use, pts, mode as Parameters<typeof travelTime>[2]) };
+  const backend: Backend | null = w.flags.has('offline') ? null : { geocode: (q, cc, hours) => geocode(use, q, cc, undefined, hours), travelTime: (pts, mode, time) => travelTime(use, pts, mode as Parameters<typeof travelTime>[2], time) };
   let rows: BenchRow[];
   try { rows = await benchmark(trips, stages, { sample: replaySample(log), backend, calls, parallel: Number(w.values.parallel) || 4 }); } finally { await shared.release(); }
   const label = `Replay of ${basename(file)}${backend ? '' : ', offline'}`, report = benchReport(rows, label, null);

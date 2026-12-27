@@ -11,6 +11,7 @@ import { busyMin, dayPrefs } from "./day.js";
 import { placeRefs, dayBrief, tripTravellers, placeRow, offRoute, daySegments, tripPlaces, tripDayCount } from "./day-brief.js";
 import { askJson, runDraft } from "./day-draft.js";
 import { ctext, hasPt } from "./route-draft.js";
+import { learnHours, hoursOf, shutOn } from "./facts.js";
 import { PLAN_STOP, noteClaudeError } from "./undo-by-hand.js";
 import { renderRoute } from "./on-map.js";
 import { renderPlan } from "../plan-screens/overview.js";
@@ -33,18 +34,24 @@ function outlineInput(plan, todo) {
   const days = todo.map((n) => { const b = dayBrief(plan, n); return { day_no: n, date: b.date, weekday: b.weekday, starts_at: b.starts_at, sleeps_at: b.sleeps_at, travel_day: !!(b.route_leg && b.route_leg.travel_day_likely) }; });
   return { ref, places, days };
 }
+// The open days a place is shut by its opening hours on OpenStreetMap, or null when those aren't known.
+function shutDays(inp, x) {
+  if (!hoursOf(x.p)) return null;
+  const by = inp.days.map((d) => [d.day_no, shutOn(x.p, d.date)]);
+  return by.some(([, s]) => s == null) ? null : by.filter(([, s]) => s).map(([n]) => n);
+}
 function outlinePrompt(plan, inp) {
   const pr = plan.trip.prefs || {};
   return [
     "You outline the open days of a trip for travellers who saved places from Instagram reels: which saved places go on which day. The days themselves are planned after this, one at a time.",
     "Trip: " + JSON.stringify({ name: plan.trip.name, transport: plan.trip.transport || "not set", pace: pr.pace || "medium", activity_hours: PACE_HOURS[pr.pace] || 6, travellers: tripTravellers(), notes: pr.notes || null }),
     "Open days (where each starts and where they sleep): " + JSON.stringify(inp.days.map((d) => ({ day_no: d.day_no, date: d.date, weekday: d.weekday, starts_at: d.starts_at && d.starts_at.name, sleeps_at: d.sleeps_at && d.sleeps_at.name, travel_day: d.travel_day || undefined }))),
-    "Saved places: " + JSON.stringify(inp.places.map((x) => placeRow(inp.ref, x, {}))),
+    "Saved places: " + JSON.stringify(inp.places.map((x) => { const on = shutDays(inp, x); return placeRow(inp.ref, x, on ? { closed_days: on } : {}); })),
     "Rules:",
     "- Put a place on a day only when it lies near where that day starts or sleeps, or on the way between them.",
     "- Every 'must' that fits somewhere goes on a day. Each place on one day at most. Leave out what fits nowhere.",
     "- A place that the notes rule out for someone in the group (stairs with a wheelchair) goes on no day, also a must: put it under unfit with the reason in a few words. Not when they are happy to split up for it, and not for a place that is only far or closed.",
-    "- Weekdays: many museums, markets and restaurants close one or two days a week. Never put a place on a weekday it is closed; give it another day there and move something else. Under closed, name every saved place that is shut all day on a weekday of these days, also one you put on no day: the map keeps it off those days.",
+    "- Weekdays: many museums, markets and restaurants close one or two days a week. Never put a place on a weekday it is closed; give it another day there and move something else. closed_days are the days (day_no) a place is shut by its opening hours: those are sure. Under closed, name every other saved place, without closed_days, that is shut all day on a weekday of these days, also one you put on no day: the map keeps it off those days.",
     "- Fill a day to its pace (activity_hours), not more; a travel day gets little besides the drive.",
     "Reply with ONLY one JSON object on one line, no other text:",
     '{"days":[{"day_no":2,"places":["<id>"],"theme":"<a few words>"}],"closed":[{"id":"<id>","weekdays":["Sunday"]}],"unfit":[{"id":"<id>","why":"<who cannot, and why>"}]}',
@@ -62,6 +69,8 @@ function checkOutline(inp, raw) {
     const x = c && known(c.id), on = (c && Array.isArray(c.weekdays) ? c.weekdays : []).map((w) => String(w).trim().toLowerCase().slice(0, 3)).filter((w) => w.length === 3);
     if (x) out.closed.set(x.id, new Set(inp.days.filter((d) => d.weekday && on.includes(d.weekday.toLowerCase().slice(0, 3))).map((d) => d.day_no)));
   }
+  // Its opening hours on OpenStreetMap come before what the model remembers.
+  for (const x of inp.places) { const on = shutDays(inp, x); if (on) out.closed.set(x.id, new Set(on)); }
   const near = (d, x) => Math.min(...[d.starts_at, d.sleeps_at].filter(hasPt).map((p) => distanceKm(p, x.p)), Infinity);
   const nearest = (x) => { const best = inp.days.filter((d) => !shut(out, x, d.day_no)).sort((a, b) => near(a, x) - near(b, x))[0]; return best && near(best, x) <= 150 ? best.day_no : null; };
   for (const d of Array.isArray(raw && raw.days) ? raw.days : []) {
@@ -88,6 +97,7 @@ function checkOutline(inp, raw) {
 async function outlineDays(plan, todo, signal) {
   const inp = outlineInput(plan, todo);
   if (todo.length < 2 || !inp.places.length) return null;
+  await learnHours(inp.places.map((x) => x.p), signal);
   const { raw } = await askJson(outlinePrompt(plan, inp), withSchema({ modelTier: OUTLINE_TIER, signal }, () => ({ name: "outline",
     schema: jsonObj({ days: listOf({ day_no: NUM, places: { type: "array", items: TXT }, theme: TXT }), closed: listOf({ id: TXT, weekdays: { type: "array", items: TXT } }), unfit: listOf({ id: TXT, why: TXT }) }) })));
   return checkOutline(inp, raw);
@@ -165,7 +175,10 @@ async function placeMusts(tripId, b, built, map, dropped, show) {
 }
 // The musts no day of the plan visits (after Build days, for the summary).
 const mustPlacesLeft = (plan) => tripPlaces(plan).filter((x) => x.verdict === "must" && !onDays(plan, x));
-const mustsLeft = (plan, map) => mustPlacesLeft(plan).map((x) => { const u = map && map.unfit.get(x.id); return x.p.place_name + (u ? ` (${u.why})` : ""); });
+const mustsLeft = (plan, map) => mustPlacesLeft(plan).map((x) => {
+  const u = map && map.unfit.get(x.id), shutAll = map && [...map.keys()].every((n) => shut(map, x, n));
+  return x.p.place_name + (u ? ` (${u.why})` : shutAll ? " (closed on every day that was open)" : "");
+});
 export const openDays = (plan) => { const total = tripDayCount(plan), had = new Set(plan.days.map((d) => d.day_no)); return Array.from({ length: total }, (_, i) => i + 1).filter((n) => !had.has(n)); };
 export async function buildDays() {
   const ui = state.planUi, plan0 = curPlan();

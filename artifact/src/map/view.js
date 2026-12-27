@@ -9,7 +9,7 @@ import { $, reducedMotion } from "../base/browser.js";
 import { countryBox } from "../base/countries.js";
 import { h } from "../base/elements.js";
 import { state, curTrip, isHint } from "../base/state.js";
-import { viewGroups, leadOf } from "../store/merged-places.js";
+import { viewGroups, leadOf, nameToCheck } from "../store/merged-places.js";
 import { hasMap, darkTheme, WORLD_BOUNDS, mapReady, mapEl, topInset, townMarkers } from "./base.js";
 import { outlineStyle, applyBaseStyle, isOutline } from "./styles.js";
 import { onStyleLoad, pinAt, renderClusters, clusterMarkers } from "./layers.js";
@@ -127,7 +127,7 @@ export function renderPins() {
   const features = data.map((d) => {
     const sel = d.id === selLead, hint = isHint(d);
     return { type: "Feature", geometry: { type: "Point", coordinates: [d.lng, d.lat] }, properties: {
-      id: d.id, cat: d.category, sel, hint, approx: !hint && isApprox(d), shared: shared(d), sib: !sel && sibOf(d),
+      id: d.id, cat: d.category, sel, hint, approx: !hint && (isApprox(d) || nameToCheck(d.id)), shared: shared(d), sib: !sel && sibOf(d),
       moving: !!state.moving && state.moving.pin.id === d.id, z: (sel ? 4 : 0) + (hint ? 2 : 0) - d.lat / 1000, // hints and the selected pin on top
     } };
   });

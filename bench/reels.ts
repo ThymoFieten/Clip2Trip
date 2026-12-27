@@ -42,6 +42,8 @@ export interface Expect {
   all?: boolean;
   atLeast?: number;
   unplaced?: boolean;
+  /** Named only in the pictures, where no code can check it: the map has to show these pins as ones to check. */
+  check?: string[];
 }
 export interface KeyedReel extends SavedReel {
   expect?: Expect;
@@ -65,7 +67,7 @@ export const sameAs = (pinned: string, expected: string) => {
 
 const nameOf = (x: string | Spot) => (typeof x === 'string' ? x : x.name);
 const isIt = (pinned: string, x: string | Spot) => sameAs(pinned, nameOf(x)) || (typeof x !== 'string' && !!x.aka?.some((a) => sameAs(pinned, a)));
-export interface Pin { name: string; country?: string | null; evidence?: string; lat?: number | null; lng?: number | null }
+export interface Pin { name: string; country?: string | null; evidence?: string; lat?: number | null; lng?: number | null; /** The map shows it as one to check. */ check?: boolean }
 const off = (p: Pin, x: Spot) => (p.lat == null || p.lng == null ? Infinity : km({ lat: p.lat, lng: p.lng }, x));
 /** Further off than this, a pin sends people to another town. */
 const FAR_KM = 25;
@@ -85,11 +87,12 @@ export function score(e: Expect, pins: Pin[], status: string, online = false) {
   const banned = pins.filter((p) => (p.country && p.country !== e.country) || e.never?.some((x) => sameAs(p.name, x)));
   const invented = pins.filter((p) => banned.includes(p) || (e.all && !known.some((x) => isIt(p.name, x))) || (e.unplaced && p.evidence !== 'visual'));
   const waits = online && e.places.length > 0 && !e.unplaced && status !== 'placed';
-  const ok = e.unplaced ? status !== 'placed' : found.length === e.places.length && checked.length >= (e.atLeast ?? 0) && !invented.length && !waits;
+  const unchecked = (e.check ?? []).filter((x) => status === 'placed' && at(x).some((p) => !p.check));
+  const ok = e.unplaced ? status !== 'placed' : found.length === e.places.length && checked.length >= (e.atLeast ?? 0) && !invented.length && !waits && !unchecked.length;
   const critical = status !== 'placed' ? [] : e.unplaced ? [`placed though nothing says where it is${pins[0] ? ` (${pins[0].name})` : ''}`]
     : [...banned.map((p) => `${p.name}${p.country && p.country !== e.country ? ` in ${p.country}` : ''} is not what the reel is about`), ...misplaced.filter((m) => m.km > FAR_KM).map((m) => `${m.name} is ${m.km === Infinity ? 'nowhere' : `${Math.round(m.km)} km off`}`)];
   return { found: found.length, missed: e.places.filter((x) => !found.includes(x) && !astray.includes(x as Spot)).map(nameOf), invented: invented.map((p) => p.name),
-    misplaced: misplaced.map((m) => `${m.name} (${m.km === Infinity ? 'no point' : `${m.km < 10 ? m.km.toFixed(1) : Math.round(m.km)} km off`})`), ...(waits ? { waits } : {}), critical, ok };
+    misplaced: misplaced.map((m) => `${m.name} (${m.km === Infinity ? 'no point' : `${m.km < 10 ? m.km.toFixed(1) : Math.round(m.km)} km off`})`), ...(waits ? { waits } : {}), ...(unchecked.length ? { unchecked } : {}), critical, ok };
 }
 
 export interface CompareRow {
@@ -237,7 +240,9 @@ export async function compare(
       row.status = saved.status;
       row.places = saved.pins.map((p) => ({ name: p.place_name, evidence: p.evidence, geo: p.geo_source }));
       row.osm = row.places.filter((p) => p.geo === 'osm').length;
-      if (s.expect) row.key = score(s.expect, saved.pins.map((p) => ({ name: p.place_name, country: p.country, evidence: p.evidence, lat: p.lat, lng: p.lng })), saved.status, o.online);
+      // Without eyes, what is only in the pictures can't be known.
+      const expect: Expect | undefined = s.expect?.check && !caps.vision ? { country: s.expect.country, places: [], unplaced: true } : s.expect;
+      if (expect) row.key = score(expect, saved.pins.map((p) => ({ name: p.place_name, country: p.country, evidence: p.evidence, lat: p.lat, lng: p.lng, check: p.geo_source === 'claude' || !!page.onlyOnScreen?.([p]) })), saved.status, o.online);
       row.note += saved.reason ?? '';
       if (job.stats.cut) row.note += ' answer cut off: places may be missing';
     } catch (e) {
@@ -255,7 +260,7 @@ export async function compare(
 }
 
 const keyCell = (r: CompareRow) =>
-  !r.key ? '' : (r.key.ok ? 'right' : 'wrong') + (r.key.missed.length ? `, missed ${r.key.missed.join(', ')}` : '') + (r.key.misplaced.length ? `, in the wrong spot ${r.key.misplaced.join(', ')}` : '') + (r.key.waits ? ', left waiting' : '') + (r.key.invented.length ? `, invented ${r.key.invented.join(', ')}` : '');
+  !r.key ? '' : (r.key.ok ? 'right' : 'wrong') + (r.key.missed.length ? `, missed ${r.key.missed.join(', ')}` : '') + (r.key.misplaced.length ? `, in the wrong spot ${r.key.misplaced.join(', ')}` : '') + (r.key.waits ? ', left waiting' : '') + (r.key.unchecked ? `, shown as sure though only the video names it ${r.key.unchecked.join(', ')}` : '') + (r.key.invented.length ? `, invented ${r.key.invented.join(', ')}` : '');
 /** The gate: what the map shows as sure and is wrong. A good average doesn't make up for one of these. */
 const gate = (rows: CompareRow[]) => {
   const bad = rows.flatMap((r) => (r.key?.critical ?? []).map((t) => (r.held ? 'one of the reels held back' : `${r.tests}: ${t}`)));

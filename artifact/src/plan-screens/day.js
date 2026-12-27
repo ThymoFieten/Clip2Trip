@@ -8,9 +8,10 @@ import { renderPins } from "../map/view.js";
 import { curPlan } from "../plan/model.js";
 import { canPlan } from "../plan/store.js";
 import { timeNewLegs } from "../plan/sync.js";
-import { checkDay, PACE_HOURS } from "../daycheck.js";
+import { PACE_HOURS } from "../daycheck.js";
+import { dayWarnings } from "../plan/facts.js";
 import {
-  openDayVariant, planDays, shownVariant, stopById, dayPrefs, warnBox, tipsBox, driveMin, busyMin, fmtDur,
+  openDayVariant, planDays, shownVariant, stopById, warnBox, tipsBox, driveMin, busyMin, fmtDur,
 } from "../plan/day.js";
 import {
   tripDayCount, dayDate, startOfDay, stopForDay, MAX_DRAFT_ITEMS, longDriveThin, placeRefs, placesAlong, STOPS_ASK,
@@ -70,7 +71,7 @@ export function renderPlanDay(body, plan, ui) {
   const drafting = renderDraftBox(body, plan, day, v);
   if (drafting) return;
   body.append(dayMeters(v, pr));
-  const warns = checkDay(v.items, v.travel, dayPrefs(v, pr));
+  const warns = dayWarnings(plan, v);
   if (warns.length) body.append(warnBox(warns));
   const line = dayTimeline(plan, v);
   if (!line.length) body.append(h("p", { class: "help", text: "Nothing planned yet." }));

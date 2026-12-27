@@ -1,5 +1,5 @@
 /** Is the quote that names a place really in the reel's own texts. Copied into map.html by tools/build-page.mjs. */
-import { coreWords, fold, localWords, WORSHIP_FIRST, WORSHIP_LAST } from './geomatch.js';
+import { coreWords, fold, GENERIC, localWords, WORSHIP_FIRST, WORSHIP_LAST } from './geomatch.js';
 export const EVIDENCE = ["tag", "caption", "note", "voiceover", "on_screen", "visual"];
 export const EVIDENCE_LABEL = { tag: "📍 tag", caption: "caption", note: "note", voiceover: "voiceover", on_screen: "text on screen", visual: "images" };
 // Letters of any script kept (fold() keeps only a-z0-9, which would empty "伏見稲荷大社").
@@ -60,7 +60,9 @@ export function checkQuote(f, reel, hadImages) {
   const quote = f.evidence_quote || "";
   const texts = { caption: reel.caption, note: reel.note, voiceover: reel.transcript };
   const claimed = f.evidence;
-  // What was on screen can't be looked up, but the words must name this place ("Follow for more!" proves nothing).
+  // What was on screen can't be looked up. A name that also stands in a text of the reel counts as that; else the words must at
+  // least name this place ("Follow for more!" proves nothing), and the map asks to check the pin (onlyOnScreen).
+  if (claimed === "on_screen" && coreWords(f.place_name).some((w) => !GENERIC.has(w))) for (const k of ["caption", "note", "voiceover"]) if (texts[k] && nameIn(texts[k], f.place_name)) return { evidence: k, evidence_quote: f.place_name };
   if (claimed === "on_screen") return hadImages && quote && quoteNamesPlace(quote, f) ? { evidence: "on_screen", evidence_quote: quote } : { evidence: "visual", evidence_quote: null };
   // The quote is one @handle: the model looked up whose account it is (the name can differ: "@alamodeoakbay" is A La Mode
   // Consignment Store), so the handle only has to be in the text, whole. Not for a name that is just a part of it.
@@ -75,6 +77,9 @@ export function checkQuote(f, reel, hadImages) {
   for (const k of ["caption", "note", "voiceover"]) if (texts[k] && textHas(texts[k], quote)) return { evidence: k, evidence_quote: quote };
   return { evidence: "visual", evidence_quote: null };
 }
+// Nobody could check this pin's name: only the model read it, from the pictures. pins: every pin of the place. A name read in a second
+// reel, found in a text, or a pin somebody placed or confirmed by hand settles it.
+export const onlyOnScreen = (pins) => pins.length === 1 && pins[0].evidence === "on_screen" && !pins[0].manual && pins[0].geo_source !== "manual";
 // Stored in pins.confidence (merge picks the best-backed pin of a place): checked name + OpenStreetMap highest.
 export function evidenceScore(evidence, onOsm, saidUnplaced) {
   if (saidUnplaced) return 0.2;

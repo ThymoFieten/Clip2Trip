@@ -12,6 +12,7 @@ import { tripNights, fmtDur, planDays, shownVariant } from "./day.js";
 import { tripPlaces, tripTravellers } from "./day-brief.js";
 import { askJson } from "./day-draft.js";
 import { routeImpact } from "./route-save.js";
+import { timeRouteRides } from "./facts.js";
 import { samePlaceName, placeKey } from "../plan-screens/timeline.js";
 import { toolValue } from "../screens/update.js";
 
@@ -209,6 +210,7 @@ async function finishRoute(plan, out) {
         });
       } catch (e) { console.warn("Timing the route failed; the legs stay estimates", e); }
     }
+    for (const x of await timeRouteRides(t, o.stops, all)) if (x.stop) x.stop.leg = x.leg; else o.endLeg = x.leg;
     o.warnings = routeWarnings(plan, o.stops, o.endLeg).concat(o.approx ? [`Not found on the map, so the spot is ${aiName()}'s guess: ${o.approx.join(", ")}.`] : []);
   }
 }

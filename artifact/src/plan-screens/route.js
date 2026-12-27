@@ -14,6 +14,7 @@ import { tripPlaces } from "../plan/day-brief.js";
 import { routeLegs, MAX_STOP_NIGHTS, hasPt, routeWarnings } from "../plan/route-draft.js";
 import { routeEdit, boardStops, boardEndLeg, stepNights, moveStop, removeStop, addStop, editRoute } from "../plan/route-edit.js";
 import { saveRoute, undoRoute, useRouteOption } from "../plan/route-save.js";
+import { rideNote } from "../plan/facts.js";
 import { renderRoute } from "../plan/on-map.js";
 import { renderPlan } from "./overview.js";
 import { openPlanDay } from "./day.js";
@@ -166,8 +167,14 @@ export async function moveItemTo(variant, from, to) {
   });
 }
 const LEG_LABEL = { drive: "drive", transit: "public transport", bike: "bike", walk: "walk", flight: "flight" };
+// A leg of the route in words: how long and how, or what the model wrote about it, and what that rests on.
+function legText(x) {
+  const l = x.leg, note = rideNote(l);
+  if (x.by && l.est) return x.by + (note ? " · " + note : "");
+  return [(l.est ? "~" : "") + fmtDur(l.minutes), l.km != null ? `${l.km} km` : null, l.mode !== "drive" ? LEG_LABEL[l.mode] || l.mode : null, note].filter(Boolean).join(" · ");
+}
 // Getting from one stop to the next (one of routeLegs; none: nothing), as a `tag` element: "~2 h 10 · 140 km · bike".
 export const legLine = (tag, x) => x ? h(tag, { class: "legline" + (x.leg.est ? " est" : "") }, icon(x.leg.mode === "flight" ? "plane" : x.leg.mode === "drive" ? "car" : "move"),
-    h("span", { text: x.by && x.leg.est ? x.by : `${x.leg.est ? "~" : ""}${fmtDur(x.leg.minutes)}${x.leg.km != null ? ` · ${x.leg.km} km` : ""}${x.leg.mode !== "drive" ? " · " + (LEG_LABEL[x.leg.mode] || x.leg.mode) : ""}` })) : null;
+    h("span", { text: legText(x) })) : null;
 // The trip's saved place names for suggestions, each once, A-Z.
 export const placeNames = (plan) => [...new Set(tripPlaces(plan).map((x) => x.p.place_name).filter(Boolean))].sort((a, b) => a.localeCompare(b));

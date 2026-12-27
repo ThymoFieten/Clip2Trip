@@ -184,11 +184,11 @@ export function createClip2Trip(o: Clip2TripOptions): Clip2Trip {
   server.registerTool(
     'geocode',
     {
-      description: 'Look a place up on OpenStreetMap (Nominatim, Photon fallback). Returns up to 6 candidates.',
-      inputSchema: { q: z.string(), cc: z.string().optional() },
+      description: 'Look a place up on OpenStreetMap (Nominatim, Photon fallback). Returns up to 6 candidates, with their opening hours (hours) where known.',
+      inputSchema: { q: z.string(), cc: z.string().optional(), hours: z.boolean().optional().describe('the opening hours matter: refresh an old answer') },
       annotations: { readOnlyHint: true },
     },
-    answer(({ q, cc }) => geocode(use, q, cc)),
+    answer(({ q, cc, hours }) => geocode(use, q, cc, undefined, hours)),
   );
 
   // ---- travel times (the map's planner) -------------------------------------------------------------
@@ -204,7 +204,7 @@ export function createClip2Trip(o: Clip2TripOptions): Clip2Trip {
       inputSchema: {
         points: z.array(z.object({ lat: z.number(), lng: z.number(), name: z.string().optional(), country: z.string().optional() })).min(2),
         mode: z.enum(TRAVEL_MODES).optional(),
-        time: z.string().optional().describe('transit: departure, ISO 8601 with the local offset, e.g. 2026-11-02T08:00+13:00'),
+        time: z.string().optional().describe('transit: departure, ISO 8601: local clock time where the ride starts (2026-11-02T08:00), or with an offset (2026-11-02T08:00+13:00)'),
       },
       annotations: { readOnlyHint: true },
     },

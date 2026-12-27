@@ -10,9 +10,9 @@ import { renderAll } from "../screens/top-bar.js";
 import { closePanel, openPanel } from "../screens/panel.js";
 import { curPlan } from "../plan/model.js";
 import { loadPlan, canPlan, pinComputer } from "../plan/store.js";
-import { checkDay } from "../daycheck.js";
+import { dayWarnings } from "../plan/facts.js";
 import {
-  tripNights, planDays, fmtDur, fmtDay, shownVariant, travelDay, dayPrefs, stopById, driveMin, busyMin,
+  tripNights, planDays, fmtDur, fmtDay, shownVariant, travelDay, stopById, driveMin, busyMin,
 } from "../plan/day.js";
 import { tripPlaces, tripDayCount, dayDate, stopForDay } from "../plan/day-brief.js";
 import { hasPt, routeLegs } from "../plan/route-draft.js";
@@ -194,7 +194,7 @@ export function dayBadge(n, date) {
 function dayState(plan, day) {
   const pr = plan.trip.prefs || {}, v = shownVariant(day);
   return { v, fork: day.variants.length > 1, travel: travelDay(v, pr),
-    warn: day.variants.some((x) => checkDay(x.items, x.travel, dayPrefs(x, pr)).length),
+    warn: day.variants.some((x) => dayWarnings(plan, x).length),
     look: day.variants.some((x) => x.recheck) };
 }
 // The strip of days under the head: one badge per day, dashed while open, a dot for warnings or a re-check.

@@ -19,7 +19,8 @@ export function normPlan(j) {
   const arr = (v) => { if (typeof v === "string") { try { v = JSON.parse(v); } catch { v = []; } } return Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []; };
   const t = j.trip;
   const pt0 = (p) => (p && typeof p === "object" && n(p.lat) != null && n(p.lng) != null ? { lat: n(p.lat), lng: n(p.lng) } : null);
-  const leg = (l) => (l && typeof l === "object" && n(l.minutes) != null ? { mode: str(l.mode) || "drive", minutes: Math.round(n(l.minutes)), km: n(l.km), est: l.est !== false, from_pt: pt0(l.from_pt), to_pt: pt0(l.to_pt) } : null);
+  const table = (l) => (["exact", "sample", "odd"].includes(l.timetable) ? { timetable: l.timetable } : {}); // what its time rests on (facts.js)
+  const leg = (l) => (l && typeof l === "object" && n(l.minutes) != null ? { mode: str(l.mode) || "drive", minutes: Math.round(n(l.minutes)), km: n(l.km), est: l.est !== false, from_pt: pt0(l.from_pt), to_pt: pt0(l.to_pt), ...table(l) } : null);
   const trip = { id: str(t.id), name: str(t.name) || "Trip", countries: Array.isArray(t.countries) ? t.countries.map((c) => String(c).toUpperCase()) : [],
     start_date: ymd(t.start_date), end_date: ymd(t.end_date), start_place: place(t.start_place), end_place: place(t.end_place),
     transport: str(t.transport), prefs: t.prefs && typeof t.prefs === "object" ? t.prefs : {}, phase: PHASES.includes(t.phase) ? t.phase : "frame", plan_rev: n(t.plan_rev) || 0, end_leg: leg(t.end_leg),
@@ -31,7 +32,7 @@ export function normPlan(j) {
     branch_label: str(d.branch_label), ...(d.travel_day === true ? { travel_day: true } : {}), tips: str(d.tips), rev: n(d.rev) || 0, recheck: str(d.recheck),
     travel: arr(d.travel).map((l) => ({ from: str(l.from), to: str(l.to), mode: str(l.mode) || "drive", minutes: n(l.minutes) || 0, km: n(l.km), depart: hhmm(l.depart), arrive: hhmm(l.arrive),
       line: str(l.line), cost: n(l.cost), currency: str(l.currency), book_ahead: l.book_ahead === true, book_note: str(l.book_note), booked: l.booked === true,
-      est: l.est === true, from_pt: pt(l.from_pt), to_pt: pt(l.to_pt) })),
+      est: l.est === true, from_pt: pt(l.from_pt), to_pt: pt(l.to_pt), ...table(l) })),
     items: arr(d.items).map((i) => ({ id: str(i.id), seq: n(i.seq) || 0, start_time: hhmm(i.start_time), minutes: n(i.minutes), kind: str(i.kind) || "activity", title: str(i.title) || "Untitled",
       pin_id: str(i.pin_id), source: ["reel", "claude", "manual"].includes(i.source) ? i.source : "claude", place_name: str(i.place_name), lat: n(i.lat), lng: n(i.lng),
       optional: i.optional === true, cost: n(i.cost), currency: str(i.currency), book_ahead: i.book_ahead === true, book_note: str(i.book_note), booked: i.booked === true,

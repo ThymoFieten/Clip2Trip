@@ -9,6 +9,7 @@ import { checkEstLegs, routedLeg, patchTrip, tripPlan, writeDay } from "./sync.j
 import { tripPlaces, dayDate } from "./day-brief.js";
 import { hasPt, samePt, MAX_STOP_NIGHTS, MAX_STOPS } from "./route-draft.js";
 import { stopsKey } from "./route-save.js";
+import { learnTripHours } from "./facts.js";
 import { samePlaceName } from "../plan-screens/timeline.js";
 import { renderAll } from "../screens/top-bar.js";
 
@@ -35,11 +36,11 @@ export async function checkRouteLegs(plan) {
   } catch (e) { console.warn("Checking the route's travel times failed", e); return 0; }
   finally { routeChecking = false; }
 }
-// Load the open trip's plan and show it; then time what is still an estimate, and show that too.
+// Load the open trip's plan and show it; then time what is still an estimate and look up opening days, and show that too.
 export async function openTripPlan() {
   await loadPlan(); renderAll();
-  const days = await checkEstLegs(curPlan()), route = await checkRouteLegs(curPlan());
-  if (days + route) renderAll();
+  const days = await checkEstLegs(curPlan()), route = await checkRouteLegs(curPlan()), hours = await learnTripHours(curPlan());
+  if (days + route + hours) renderAll();
 }
 // The board's working copy for the open trip (null while nothing is changed).
 export function routeEdit(plan) { const r = state.planUi && state.planUi.route; return r && r.tripId === plan.trip.id ? r : null; }
