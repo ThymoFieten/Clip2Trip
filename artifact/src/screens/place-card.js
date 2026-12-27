@@ -26,6 +26,9 @@ import { watchDays, forgetPinInPlans } from "../plan/sync.js";
 import { mapsLink, placeMapUrl } from "../plan/google-maps.js";
 import { busy, toast } from "./toast.js";
 import { redownloadBtn } from "./update.js";
+import { listen } from "../base/tell.js";
+
+listen("mapClick", (id) => { if (id) openCard(id, true); else if (state.panel === "card") closePanel(); });
 
 export function openCard(pinId, focus) {
   // A pin from someone else's list (inbox "Show guess", a fresh placement): switch to that person's list first.

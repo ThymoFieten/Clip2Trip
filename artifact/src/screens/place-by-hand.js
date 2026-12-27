@@ -13,6 +13,7 @@ import { renderBanner } from "./empty.js";
 import { closePanel } from "./panel.js";
 import { openCard, renderCard } from "./place-card.js";
 import { toast, busy } from "./toast.js";
+import { listen } from "../base/tell.js";
 
 // A reel without frames (brought back from Skipped: they were dropped) is downloaded again first, so Claude
 // gets the video and not only the text; Update then makes it `new` for Process. Returns true in that case.
@@ -30,7 +31,8 @@ export function startPlacing(reel) {
   state.moving = null; state.placing = { reel };
   setPlacingCursor(true); closePanel(); renderBanner();
 }
-export async function finishPlacing(lat, lng) {
+listen("placed", finishPlacing);
+async function finishPlacing(lat, lng) {
   const reel = state.placing.reel; state.placing = null; setPlacingCursor(false); renderBanner();
   const old = pinForReel(reel.id);
   const f = { place_name: old ? old.place_name : clip((reel.caption || reel.note || "Pinned place").split("\n")[0], 60), region: old ? old.region : null, lat, lng,

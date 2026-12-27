@@ -19,10 +19,10 @@ click changes `state` (after saving, if something has to be saved) and then call
 click → save (write / changeDoc) → change state → renderAll() or a smaller render…()
 ```
 
-**The logic doesn't know the screens.** Code in `plan/`, `reels/`, `store/` and `phone/` never imports from `screens/` or `plan-screens/` (`npm run lint` refuses it). It says what
-happened with `tell("plan")` or `tell("toast", "Saved.")`, and the screen that shows it says `listen("plan", renderPlan)`. All names are listed in
-[base/tell.js](../artifact/src/base/tell.js). So this code can be tested without screens, and a screen can change without touching it. The code in
-`map/` still calls screens directly; do it the new way when you change something there.
+**The logic doesn't know the screens.** Only `screens/`, `plan-screens/` and `boot.js` import from `screens/` or `plan-screens/`; `npm run lint` refuses it
+anywhere else. The logic says what happened with `tell("plan")` or `tell("toast", "Saved.")`, and the screen that shows it says
+`listen("plan", renderPlan)`. All names are listed in [base/tell.js](../artifact/src/base/tell.js). So the logic can be tested without screens, and a screen can
+change without touching it.
 
 **Elements** are made with `h("div", { class: "row", onclick: fn }, "text", child)` from [base/elements.js](../artifact/src/base/elements.js). Text never
 becomes HTML that way. Don't use `innerHTML` for anything that comes from a reel, a person or a model.

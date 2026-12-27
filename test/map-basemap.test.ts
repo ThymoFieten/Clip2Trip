@@ -7,7 +7,7 @@ import { loadSrc } from '../artifact/tools/load-src.mjs';
 function load(state: any, standIns = {}) {
   const doc = { documentElement: { dataset: {} as Record<string, string> }, getElementById: () => null };
   return loadSrc(['base/constants.js', 'map/', 'reels/retries.js'], {
-    state, document: doc, window: {}, toast: () => {}, toolValue: (v: unknown) => v, sleep: (ms: number) => new Promise((r) => setTimeout(r, ms / 50)), ...standIns,
+    state, document: doc, window: {}, tell: () => {}, toolValue: (v: unknown) => v, sleep: (ms: number) => new Promise((r) => setTimeout(r, ms / 50)), ...standIns,
   });
 }
 

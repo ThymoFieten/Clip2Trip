@@ -97,6 +97,7 @@ export function viewCategories() {
   return { list: CATS.filter((c) => count[c] || state.filt.cats.has(c)), count };
 }
 // The bar's buttons (the name stays: every filter change calls renderChips).
+listen("country", renderChips);
 export function renderChips() {
   const trip = curTrip(), cats = state.filt.cats, { codes } = viewCountries();
   const pb = $("placeBtn");
