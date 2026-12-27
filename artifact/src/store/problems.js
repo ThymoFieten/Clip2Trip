@@ -7,7 +7,7 @@ import { tell } from "../base/tell.js";
 // What went wrong since this page opened (Settings → Map status), newest last; the same problem in a row counts up.
 // Copy report puts these together with the server's own log (server_info) for an issue or a chat.
 export const API = 3; // the server this page was made for (lib/local/map-api.ts API)
-export const PAGE_BUILD = "2026-12-25.1"; // bump when publishing, so a report says which page it came from
+export const PAGE_BUILD = "2026-12-27.1"; // bump when publishing, so a report says which page it came from
 // Kept in this browser for a day, so a report made after the page reloaded still has what went wrong in the run.
 const LS_PROBLEMS = "clip2trip.problems";
 export const problems = (window.__clip2tripProblems = (() => {
