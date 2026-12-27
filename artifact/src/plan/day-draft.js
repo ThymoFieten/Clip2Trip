@@ -23,9 +23,8 @@ import { samePt, NULLISH, hasPt } from "./route-draft.js";
 import { rideKind, lookUpRide, applyRide, fixFlight, learnHours, keepHours, hoursIn, shutItems, shutOn } from "./facts.js";
 import { PLAN_STOP, noteClaudeError, daySnap, dayChanges } from "./undo-by-hand.js";
 import { renderRoute } from "./on-map.js";
-import { renderPlan } from "../plan-screens/overview.js";
-import { paintDraftRows } from "../plan-screens/day.js";
-import { placeKey, samePlaceName, isPlaceName } from "../plan-screens/timeline.js";
+import { tell } from "../base/tell.js";
+import { isPlaceName, placeKey, samePlaceName } from "./place-names.js";
 
 // Items in time order; an untimed item stays after the item it followed.
 function timeOrder(items) {
@@ -288,11 +287,11 @@ export async function draftDay(n, ask, keep) {
   const had = prev ? prev.asks : (current && current.asks) || []; // the wishes this day was planned with
   const d = ui.draft = { day: n, status: "thinking", text: "", started: Date.now(), ctl: new AbortController(), asks: (Array.isArray(ask) ? ask : had.concat(ask ? [ask] : [])).slice(-6), before: prev,
     base: prev ? prev.base : current ? clone(current) : null }; // the day as it was when drafting began (for "changed on your other device")
-  const show = () => { if (state.planUi === ui && ui.draft === d && state.panel === "plan" && ui.day === n) { renderPlan(); renderRoute(); renderPins(); } };
+  const show = () => { if (state.planUi === ui && ui.draft === d && state.panel === "plan" && ui.day === n) { tell("plan"); renderRoute(); renderPins(); } };
   show();
   try {
     const r = await runDraft(plan, n, { current, previous: prev ? prev.result.variant : null, asks: d.asks, signal: d.ctl.signal,
-      onText: (t) => { d.text = t; if (ui.draft === d && state.panel === "plan") paintDraftRows(d); } });
+      onText: (t) => { d.text = t; if (ui.draft === d && state.panel === "plan") tell("draftRows", d); } });
     if (ui.draft !== d) return;
     d.result = r; d.status = r.variant ? "ready" : "error"; d.error = r.variant ? null : { code: "plain", message: r.problems.join(" ") };
   } catch (e) {

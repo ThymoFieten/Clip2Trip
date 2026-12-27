@@ -5,7 +5,7 @@ import { state } from "../base/state.js";
 import { noteProblem } from "../store/problems.js";
 import { OSM_HOST, hasMap } from "./base.js";
 import { copiedTile } from "../phone/map-copy.js";
-import { toolValue } from "../screens/update.js";
+import { toolValue } from "../base/values.js";
 
 // --- map pieces (tiles, fonts, symbols) from the computer: gathered into few calls, kept in the browser ---
 // The desktop app rate-limits tool calls, so requests wait 60 ms and go out together (map_files, up to 40 paths),

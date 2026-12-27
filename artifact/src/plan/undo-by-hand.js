@@ -11,8 +11,8 @@ import { planDays, shownVariant, dayLegs, relinkDay, optionIndex } from "./day.j
 import { tripPlaces, stopForDay, dayDate } from "./day-brief.js";
 import { routeLegs, hasPt } from "./route-draft.js";
 import { routeNight } from "./route-save.js";
-import { placeKey } from "../plan-screens/timeline.js";
-import { bookOrder, bookingRows } from "../plan-screens/bookings.js";
+import { bookOrder, bookingRows } from "./bookings.js";
+import { placeKey } from "./place-names.js";
 
 // ---------- Planner states: undo, other devices, re-check, planning by hand ----------
 // Undo: a big save (Accept a day, Save route, Save area, taking an item out) can be taken back for UNDO_MS. Undo puts

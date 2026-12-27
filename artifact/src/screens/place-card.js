@@ -21,7 +21,6 @@ import { visiblePins, fitCountry, focusPoint, renderPins } from "../map/view.js"
 import { renderAll } from "./top-bar.js";
 import { openPanel, closePanel } from "./panel.js";
 import { startMove } from "./place-by-hand.js";
-import { backToPlan } from "../plan/model.js";
 import { canPlan } from "../plan/store.js";
 import { watchDays, forgetPinInPlans } from "../plan/sync.js";
 import { mapsLink, placeMapUrl } from "../plan/google-maps.js";
@@ -57,7 +56,7 @@ export function renderCard() {
   if (!pin) { closePanel(); return; }
   const reel = reelById(pin.reel_id) || null, ui = state.cardUi || (state.cardUi = {});
   $("panelEyebrow").textContent = isHint(pin) ? "Unconfirmed spot" : "Saved place";
-  if (state.cardFromPlan) body.append(h("div", { class: "daynav" }, h("button", { class: "btn small", type: "button", onclick: backToPlan }, "‹ Back to the plan")));
+  if (state.cardFromPlan) body.append(h("div", { class: "daynav" }, h("button", { class: "btn small", type: "button", onclick: () => openPanel("plan") }, "‹ Back to the plan")));
   const shown = new Set(visiblePins().map((p) => p.id)), trip = curTrip(), place = placeOf(pin.id);
   const group = trip && state.tripView ? state.tripView.get(place.lead) || null : null;
   const lead = state.pins.find((p) => p.id === place.lead) || pin;

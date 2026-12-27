@@ -1,7 +1,7 @@
 /** Update: fetching new messages through the server. */
 import { SERVER } from "../base/constants.js";
 import { $, sleep } from "../base/browser.js";
-import { clip } from "../base/values.js";
+import { clip, toolValue } from "../base/values.js";
 import { state, toProcess } from "../base/state.js";
 import { noteProblem, mcpCopy } from "../store/problems.js";
 import { lastWriteAt } from "../store/server.js";
@@ -14,22 +14,6 @@ import { changedPlans } from "../plan/copies.js";
 import { toast } from "./toast.js";
 
 // ---------- Update: pull new DMs through the local server ----------
-// A tool's JSON answer, whatever wrapper the runtime puts around it.
-export function toolValue(p, depth = 0) {
-  if (p == null || depth > 6) return null;
-  if (typeof p === "string") { try { return JSON.parse(p); } catch { return null; } }
-  if (Array.isArray(p)) {
-    const t = p.find((b) => b && b.type === "text" && typeof b.text === "string");
-    return t ? toolValue(t.text, depth + 1) : p;
-  }
-  if (typeof p === "object") {
-    if ("payload" in p) { const v = toolValue(p.payload, depth + 1); if (v != null) return v; }
-    if (p.structuredContent) return p.structuredContent;
-    if (Array.isArray(p.content)) return toolValue(p.content, depth + 1);
-    return p;
-  }
-  return null;
-}
 export function renderUpdate() {
   const b = $("updateBtn"); if (!b) return;
   b.hidden = state.mode !== "sql";

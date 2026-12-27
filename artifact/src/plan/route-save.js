@@ -10,9 +10,9 @@ import { routeLegs, hasPt, samePt, runRoute } from "./route-draft.js";
 import { routeEdit } from "./route-edit.js";
 import { daySnap, restoreTrip, restoreDay, noteClaudeError } from "./undo-by-hand.js";
 import { renderRoute } from "./on-map.js";
-import { renderPlan } from "../plan-screens/overview.js";
 import { timeRouteRides } from "./facts.js";
-import { samePlaceName } from "../plan-screens/timeline.js";
+import { tell } from "../base/tell.js";
+import { samePlaceName } from "./place-names.js";
 
 // Save the working copy: time the changed legs at the computer (estimates elsewhere), one write of the trip doc.
 // Refused (conflict) when the route changed on another device since editing began, unless force ("Save mine over it").
@@ -115,7 +115,7 @@ export async function draftRoute(ask, keep) {
   const prev = keep && ui.routeDraft && ui.routeDraft.result && ui.routeDraft.result.options.length ? ui.routeDraft : null;
   if (ui.routeDraft && ui.routeDraft.ctl) ui.routeDraft.ctl.abort();
   const d = ui.routeDraft = { status: "thinking", text: "", ctl: new AbortController(), asks: (prev ? prev.asks : []).concat(ask ? [ask] : []), before: prev, pick: 0 };
-  const show = () => { if (state.planUi === ui && ui.routeDraft === d && state.panel === "plan" && ui.view === "route" && ui.day == null) { renderPlan(); renderRoute(); } };
+  const show = () => { if (state.planUi === ui && ui.routeDraft === d && state.panel === "plan" && ui.view === "route" && ui.day == null) { tell("plan"); renderRoute(); } };
   show();
   try {
     const r = await runRoute(plan, { previous: prev ? prev.result.options : null, asks: d.asks, signal: d.ctl.signal,

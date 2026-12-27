@@ -1,14 +1,13 @@
 /** A text field that suggests places. */
 import { SERVER } from "../base/constants.js";
-import { clip } from "../base/values.js";
+import { clip, toolValue } from "../base/values.js";
 import { countryBox } from "../base/countries.js";
 import { h } from "../base/elements.js";
 import { state } from "../base/state.js";
 import { coreWords, kmBetween } from "../geomatch.js";
 import { tripPlaces } from "../plan/day-brief.js";
 import { hasPt } from "../plan/route-draft.js";
-import { samePlaceName } from "./timeline.js";
-import { toolValue } from "../screens/update.js";
+import { samePlaceName } from "../plan/place-names.js";
 
 // A place field that suggests while typing, like a maps app: the trip's saved places first, then OpenStreetMap (at the
 // computer: suggest_places, Photon). Arrow keys + Enter or a tap pick one; a picked place keeps its point, so saving

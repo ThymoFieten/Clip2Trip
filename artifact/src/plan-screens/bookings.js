@@ -4,42 +4,11 @@ import { h, icon } from "../base/elements.js";
 import { state } from "../base/state.js";
 import { aiName } from "../reels/ai-messages.js";
 import { canPlan } from "../plan/store.js";
-import { planDays, fmtDay, fmtMoney } from "../plan/day.js";
-import { setBooked, setPhase } from "../plan/bookings.js";
+import { fmtDay, fmtMoney } from "../plan/day.js";
+import { setBooked, setPhase, bookOrder, costTotals } from "../plan/bookings.js";
 import { emptyState, renderPlan } from "./overview.js";
 import { toast, busy } from "../screens/toast.js";
 
-// Everything with a price or "book ahead": items and scheduled travel, per day and option.
-export function bookingRows(plan) {
-  const out = [];
-  for (const day of planDays(plan)) for (const v of day.variants) {
-    const tag = day.variants.length > 1 ? ` (option ${v.branch})` : "";
-    v.items.forEach((it, i) => { if (it.book_ahead || it.cost != null) out.push({ day: day.day_no, date: day.date, title: it.title + tag, cost: it.cost, currency: it.currency, book: it.book_ahead, note: it.book_note, branch: v.branch,
-      kind: "item", i, raw: it.title, booked: it.booked === true, prio: 2 }); });
-    v.travel.forEach((l, i) => { if (l.book_ahead || l.cost != null) out.push({ day: day.day_no, date: day.date, title: `${l.line || l.mode}: ${l.from || "?"} → ${l.to || "?"}${l.depart ? " " + l.depart : ""}` + tag, cost: l.cost, currency: l.currency, book: l.book_ahead, note: l.book_note, branch: v.branch,
-      kind: "leg", i, booked: l.booked === true, prio: String(l.mode).toLowerCase() === "flight" ? 0 : 1 }); });
-  }
-  return out;
-}
-// Per-person totals by currency. A fork counts its dearer option (which one happens is decided on the day).
-export function costTotals(rows, defCur) {
-  const perDay = new Map(); // day -> branch -> {cur: sum}
-  for (const r of rows) {
-    if (r.cost == null) continue;
-    const cur = (r.currency || defCur || "").toUpperCase();
-    const m = perDay.get(r.day) || new Map(), b = m.get(r.branch || "") || {};
-    b[cur] = (b[cur] || 0) + r.cost; m.set(r.branch || "", b); perDay.set(r.day, m);
-  }
-  const tot = {};
-  for (const m of perDay.values()) {
-    const shared = m.get("") || {}, opts = [...m.entries()].filter(([k]) => k).map(([, b]) => b);
-    for (const c of new Set([...m.values()].flatMap((b) => Object.keys(b)))) tot[c] = (tot[c] || 0) + (shared[c] || 0) + (opts.length ? Math.max(...opts.map((b) => b[c] || 0)) : 0);
-  }
-  return tot;
-}
-// Book-ahead rows in the order to book them: open ones first (flights, then other scheduled transport, then tickets
-// and tours; each by day), booked ones after.
-export const bookOrder = (rows) => rows.filter((r) => r.book).sort((a, b) => a.booked - b.booked || a.prio - b.prio || a.day - b.day);
 // Bookings as a checklist: To book, then Booked (one row each, tick to move it), other costs and the total folded.
 export function renderPlanBookings(body, plan, rows) {
   const pr = plan.trip.prefs || {}, t = plan.trip, can = canPlan();

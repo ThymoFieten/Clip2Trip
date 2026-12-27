@@ -8,8 +8,7 @@ import { renderPins, focusPoint } from "../map/view.js";
 import { openActs } from "../screens/menus.js";
 import { curPlan } from "../plan/model.js";
 import { canPlan } from "../plan/store.js";
-import { writeDay } from "../plan/sync.js";
-import { tripNights, planDays, fmtDur, fmtDay, warnBox, optionIndex, dayLegs, swapTimes, relinkDay } from "../plan/day.js";
+import { tripNights, planDays, fmtDur, fmtDay, warnBox } from "../plan/day.js";
 import { tripPlaces } from "../plan/day-brief.js";
 import { routeLegs, MAX_STOP_NIGHTS, hasPt, routeWarnings } from "../plan/route-draft.js";
 import { routeEdit, boardStops, boardEndLeg, stepNights, moveStop, removeStop, addStop, editRoute } from "../plan/route-edit.js";
@@ -148,24 +147,6 @@ export function renderPlanRoute(body, plan) {
 }
 // Move a stop to another place in the route at once (a drag): the same as moving it step by step.
 function moveStopTo(plan, from, to) { editRoute(plan, (r) => { if (from === to || !r.stops[from] || to < 0 || to >= r.stops.length) return; const [s] = r.stops.splice(from, 1); r.stops.splice(to, 0, s); }); }
-// Move an item to another place in its day at once (a drag): one write, the same result as moving it step by step
-// (each step keeps the pair's time slot, see swapTimes).
-export async function moveItemTo(variant, from, to) {
-  const plan = curPlan(), n = variant.items.length;
-  if (!plan || from === to || from < 0 || to < 0 || from >= n || to >= n) return;
-  const k = optionIndex(plan, variant), seen = variant.items.map((i) => i.id || i.title).join();
-  await writeDay(plan, variant.day_no, (vs) => {
-    // Other items than on screen: the row that was grabbed may be another one now.
-    if (!vs[k] || vs[k].items.map((i) => i.id || i.title).join() !== seen) throw { code: "plain", message: "That day changed meanwhile. Showing the latest plan." };
-    const its = vs[k].items, dir = to > from ? 1 : -1, was = dayLegs(plan, vs[k]);
-    for (let i = from; i !== to; i += dir) {
-      const a = Math.min(i, i + dir), b = Math.max(i, i + dir), [tFirst, tSecond] = swapTimes(its[a], its[b]), x = its[a], y = its[b];
-      x.start_time = tFirst; y.start_time = tSecond; its[a] = y; its[b] = x;
-    }
-    its.forEach((it, i) => { it.seq = i; });
-    relinkDay(plan, vs[k], was);
-  });
-}
 const LEG_LABEL = { drive: "drive", transit: "public transport", bike: "bike", walk: "walk", flight: "flight" };
 // A leg of the route in words: how long and how, or what the model wrote about it, and what that rests on.
 function legText(x) {

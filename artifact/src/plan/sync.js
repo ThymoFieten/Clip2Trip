@@ -4,7 +4,6 @@ import { $ } from "../base/browser.js";
 import { state, curTrip } from "../base/state.js";
 import { distanceKm } from "../merge.js";
 import { renderPins } from "../map/view.js";
-import { renderAll } from "../screens/top-bar.js";
 import { normPlan, curPlan } from "./model.js";
 import {
   setTripDocs, planFromDocs, needPlanner, changeDoc, canPlan, dayPath, conflictErr, clone, loadPlan, dayBody,
@@ -15,8 +14,8 @@ import { dayDate } from "./day-brief.js";
 import { LEG_KMH } from "./route-draft.js";
 import { rideKind, lookUpRide, applyRide, learnTripHours } from "./facts.js";
 import { renderRoute } from "./on-map.js";
-import { renderPlan } from "../plan-screens/overview.js";
-import { toolValue } from "../screens/update.js";
+import { tell } from "../base/tell.js";
+import { toolValue } from "../base/values.js";
 
 // Live: the trip list always, the chosen trip's days while it is chosen. Snapshots only update the screen.
 let tripsWatch = null, daysWatch = { id: null, stop: null, docs: null };
@@ -43,7 +42,7 @@ export function watchTrips() {
   if (tripsWatch || !state.db) return;
   tripsWatch = state.db.collection("trips").onSnapshot((snap) => {
     setTripDocs(snap.docs.map((d) => d.data()));
-    rebuildPlan(); whenNotTyping(renderAll);
+    rebuildPlan(); whenNotTyping(() => tell("all"));
   }, (e) => { console.warn("The trip list stopped updating", e); tripsWatch = null; });
 }
 export function watchDays() {
@@ -56,7 +55,7 @@ export function watchDays() {
     if (daysWatch.id !== id) return;
     daysWatch.docs = snap.docs.map((d) => d.data());
     rebuildPlan();
-    whenNotTyping(() => { if (state.panel === "plan") renderPlan(); });
+    whenNotTyping(() => { if (state.panel === "plan") tell("plan"); });
     renderRoute(); renderPins();
   }, (e) => { console.warn("The plan stopped updating", e); if (daysWatch.id === id) daysWatch = { id: null, stop: null, docs: null }; });
 }
@@ -138,7 +137,7 @@ export async function timeNewLegs() {
   let n = 0;
   do { estAgain = false; n += await checkEstLegs(curPlan()) + await learnTripHours(curPlan()); } while (estAgain);
   // It can take seconds: by then another panel can be open, or the next item half typed.
-  if (n) { whenNotTyping(() => { if (state.panel === "plan") renderPlan(); }); renderRoute(); }
+  if (n) { whenNotTyping(() => { if (state.panel === "plan") tell("plan"); }); renderRoute(); }
 }
 export async function checkEstLegs(plan) {
   if (estChecking || state.mode !== "sql" || !state.mcp || !plan || !canPlan()) return 0;

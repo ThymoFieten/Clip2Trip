@@ -1,6 +1,6 @@
 /** The model drafts a route: legs, the question and the checks. */
 import { SERVER } from "../base/constants.js";
-import { clip, num } from "../base/values.js";
+import { clip, num, toolValue } from "../base/values.js";
 import { countryAt } from "../base/countries.js";
 import { uuid4 } from "../base/dates-ids.js";
 import { state } from "../base/state.js";
@@ -13,8 +13,7 @@ import { tripPlaces, tripTravellers } from "./day-brief.js";
 import { askJson } from "./day-draft.js";
 import { routeImpact } from "./route-save.js";
 import { timeRouteRides } from "./facts.js";
-import { samePlaceName, placeKey } from "../plan-screens/timeline.js";
-import { toolValue } from "../screens/update.js";
+import { placeKey, samePlaceName } from "./place-names.js";
 
 // ---------- Route board ----------
 // The route = stops in order (where the travellers sleep, nights each) between the trip's start and end. Each stop

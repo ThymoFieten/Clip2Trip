@@ -7,8 +7,8 @@ import { toMin, PACE_HOURS } from "../daycheck.js";
 import { tripNights, stopById, planDays, shownVariant, busyMin, driveMin, TRAVEL_DAY_MIN } from "./day.js";
 import { hasPt } from "./route-draft.js";
 import { routeNight } from "./route-save.js";
-import { bookingRows, costTotals } from "../plan-screens/bookings.js";
-import { samePlaceName } from "../plan-screens/timeline.js";
+import { bookingRows, costTotals } from "./bookings.js";
+import { samePlaceName } from "./place-names.js";
 
 // ---------- Day builder: Claude drafts one day, the planner tweaks and accepts ----------
 // Ask → Claude drafts in one question (the day's frame and the saved places nearby are in it) → the page checks the answer (answer checks + checkDay) → ghost timeline and line on the map →

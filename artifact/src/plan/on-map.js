@@ -11,9 +11,8 @@ import { stopById, openDayVariant } from "./day.js";
 import { startOfDay } from "./day-brief.js";
 import { routeLegs, hasPt } from "./route-draft.js";
 import { boardStops, routeEdit, boardEndLeg } from "./route-edit.js";
-import { wishEdit, placeAreas } from "./wishlist.js";
-import { wishRing } from "../plan-screens/places.js";
-import { toolValue } from "../screens/update.js";
+import { wishEdit, placeAreas, wishRing } from "./wishlist.js";
+import { toolValue } from "../base/values.js";
 
 // ---------- Plan on the map ----------
 // The stops on the map: Claude's picked option while it is on screen, else the board's working copy, else the route.

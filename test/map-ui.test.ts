@@ -84,10 +84,22 @@ test('booking note: "Booked" once, not "Book ahead: Booked: …"', () => {
   assert.deepEqual(bookFold(null, false), { pill: 'Book ahead' });
 });
 
+test('what the planner tells has one screen that listens, and none listens for nothing', () => {
+  const names = (word: string) => [...html.matchAll(new RegExp(`\\b${word}\\("(\\w+)"`, 'g'))].map((m) => m[1]!);
+  const told = [...new Set(names('tell'))].sort();
+  assert.ok(told.includes('plan'));
+  assert.deepEqual(names('listen').sort(), told);
+  const { tell, listen } = loadSrc(['base/tell.js']), got: unknown[] = [];
+  tell('toast', 'nobody listens yet');
+  listen('toast', (text: string) => got.push(text));
+  tell('toast', 'Saved');
+  assert.deepEqual(got, ['Saved']);
+});
+
 test('picking a person after a trip stops following the trip plan', () => {
   const calls: string[] = [];
   const state: any = { trip: 't1', person: null, panel: null, plan: { x: 1 }, planError: 'e', country: 'NZ' };
-  const { choosePerson: fn } = loadSrc(['screens/top-bar.js'], {
+  const { choosePerson: fn } = loadSrc(['base/tell.js', 'screens/top-bar.js'], {
     state, LS_TRIP: 'k', lsSet: () => {}, savePerson: () => calls.push('save'), watchDays: () => calls.push('watch'), closePanel: () => {}, renderAll: () => calls.push('render'),
     visiblePins: () => [{ country: 'NZ' }], setCountry: () => calls.push('country'), topCountry: () => 'NZ',
   });
@@ -100,7 +112,7 @@ test('picking a person after a trip stops following the trip plan', () => {
 });
 
 test('plan tab: trip dates in one line, and how high the phone sheet opens per screen', () => {
-  const { fmtRange, planSheet } = loadSrc(['plan-screens/overview.js'], { fmtDay: (d: string) => d });
+  const { fmtRange, planSheet } = loadSrc(['base/tell.js', 'plan-screens/overview.js'], { fmtDay: (d: string) => d });
   assert.equal(fmtRange('2026-11-01', '2026-11-08'), '1–8 Nov');
   assert.equal(fmtRange('2026-10-29', '2026-12-03'), '29 Oct – 3 Dec');
   assert.equal(fmtRange('2026-12-30', '2027-01-04'), '30 Dec 2026 – 4 Jan 2027');

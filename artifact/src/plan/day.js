@@ -5,12 +5,11 @@ import { state, curTrip } from "../base/state.js";
 import { distanceKm } from "../merge.js";
 import { loadTrip } from "../store/merged-places.js";
 import { curPlan } from "./model.js";
-import { ROUTED } from "./sync.js";
+import { ROUTED, writeDay } from "./sync.js";
 import { DRIVE_MODES, toMin, fmtMin } from "../daycheck.js";
 import { dayDate, startOfDay, tripTravellers } from "./day-brief.js";
 import { hasPt, samePt, estLeg, LEG_KMH, legMode } from "./route-draft.js";
-import { dayTimeline } from "../plan-screens/timeline.js";
-import { moveItemTo } from "../plan-screens/route.js";
+import { dayTimeline } from "./timeline.js";
 
 // A travel day: a long flight, night train, bus or ferry (one leg of 4 h or more that nobody drives), or a day Claude
 // marked so. The max-travel preference doesn't apply to it (driving limits still do); it shows as "Travel day".
@@ -141,6 +140,24 @@ export function relinkDay(plan, v, was) {
 export function optionIndex(plan, variant) {
   const own = plan.days.filter((d) => d.day_no === variant.day_no);
   return variant.id ? own.findIndex((d) => d.id === variant.id) : own.indexOf(variant);
+}
+// Move an item to another place in its day at once (a drag): one write, the same result as moving it step by step
+// (each step keeps the pair's time slot, see swapTimes).
+export async function moveItemTo(variant, from, to) {
+  const plan = curPlan(), n = variant.items.length;
+  if (!plan || from === to || from < 0 || to < 0 || from >= n || to >= n) return;
+  const k = optionIndex(plan, variant), seen = variant.items.map((i) => i.id || i.title).join();
+  await writeDay(plan, variant.day_no, (vs) => {
+    // Other items than on screen: the row that was grabbed may be another one now.
+    if (!vs[k] || vs[k].items.map((i) => i.id || i.title).join() !== seen) throw { code: "plain", message: "That day changed meanwhile. Showing the latest plan." };
+    const its = vs[k].items, dir = to > from ? 1 : -1, was = dayLegs(plan, vs[k]);
+    for (let i = from; i !== to; i += dir) {
+      const a = Math.min(i, i + dir), b = Math.max(i, i + dir), [tFirst, tSecond] = swapTimes(its[a], its[b]), x = its[a], y = its[b];
+      x.start_time = tFirst; y.start_time = tSecond; its[a] = y; its[b] = x;
+    }
+    its.forEach((it, i) => { it.seq = i; });
+    relinkDay(plan, vs[k], was);
+  });
 }
 export const moveItem = (variant, idx, dir) => moveItemTo(variant, idx, idx + dir);
 

@@ -107,6 +107,7 @@ try { const v = localStorage.getItem("clip2trip.look"); if (v === "light" || v =
 @include base/elements.js
 @include base/dates-ids.js
 @include base/state.js
+@include base/tell.js
 @include base/rows.js
 @include store/problems.js
 @include store/server.js
@@ -166,7 +167,9 @@ try { const v = localStorage.getItem("clip2trip.look"); if (v === "light" || v =
 // ---------- end day check ----------
 @include plan/hours.js
 @include plan/facts.js
+@include plan/place-names.js
 @include plan/day.js
+@include plan/timeline.js
 @include plan/day-brief.js
 @include plan/day-draft.js
 @include plan/route-draft.js

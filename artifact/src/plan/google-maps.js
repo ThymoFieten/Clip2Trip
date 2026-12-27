@@ -1,20 +1,20 @@
 /** Links to Google Maps for a place or a day. */
 import { clip } from "../base/values.js";
 import { countryName, countryAt } from "../base/countries.js";
-import { h, icon } from "../base/elements.js";
+import { h } from "../base/elements.js";
 import { state } from "../base/state.js";
 import { distanceKm } from "../merge.js";
-import { openActs } from "../screens/menus.js";
 import { legKind, dayLegs, WALK_KM, NO_LEG_KM, dayNodes } from "./day.js";
 import { hasPt, samePt, legMode } from "./route-draft.js";
-import { LEG_VERB } from "../plan-screens/timeline.js";
+import { LEG_VERB } from "./timeline.js";
 
 // ---------- Google Maps links ----------
 // Plain links: no key, and nothing is sent until one is opened. A route is written the way Google's own shared links are, each
 // stop with its name and its spot: the documented form (?api=1, developers.google.com/maps/documentation/urls) takes
 // one or the other, and a spot alone shows the address of the closest building, a name Google can't find breaks the route.
 // A link has one travel mode and takes 9 stops in between, 3 in a phone's browser, so a day can need several.
-const MAPS_URL = "https://www.google.com/maps/", MAPS_VIA = 9, MAPS_VIA_PHONE = 3, MAPS_MAX_URL = 2048;
+const MAPS_URL = "https://www.google.com/maps/", MAPS_MAX_URL = 2048;
+export const MAPS_VIA = 9, MAPS_VIA_PHONE = 3;
 const MAPS_MODE = { drive: "driving", taxi: "driving", walk: "walking", bike: "bicycling", transit: "transit" };
 const MAPS_CODE = { driving: 0, bicycling: 1, walking: 2, transit: 3 }; // in the links Google shares
 const MAPS_VERB = { driving: "Drive", walking: "Walk", bicycling: "Bike", transit: "Public transport" };
@@ -78,7 +78,7 @@ function dayRides(plan, v) {
 }
 // The links that open a day in Google Maps, in order: [{label, sub, url}]; url null = a flight or ferry, named so the day
 // is complete. A day that stays in one spot opens that place.
-function dayMapLinks(plan, v, via = MAPS_VIA) {
+export function dayMapLinks(plan, v, via = MAPS_VIA) {
   const parts = [];
   for (const x of dayRides(plan, v)) {
     const p = parts[parts.length - 1];
@@ -96,11 +96,3 @@ function dayMapLinks(plan, v, via = MAPS_VIA) {
   });
 }
 export const mapsLink = (url, ...inside) => h("a", { class: "btn", href: url, target: "_blank", rel: "noopener noreferrer" }, ...inside);
-export function dayMapsBtn(plan, v) {
-  const phone = !!window.matchMedia && matchMedia("(pointer: coarse)").matches, links = dayMapLinks(plan, v, phone ? MAPS_VIA_PHONE : MAPS_VIA);
-  if (!links.some((l) => l.url)) return null;
-  const inside = ["Open day in Google Maps", icon("external")];
-  return h("div", { class: "actions" }, links.length === 1 ? mapsLink(links[0].url, ...inside)
-    : h("button", { class: "btn", type: "button", "aria-haspopup": "dialog", onclick: (ev) => openActs(ev.currentTarget, "Open in Google Maps", links.map((l) => ({ label: l.label, sub: l.sub, icon: l.url ? "external" : null, href: l.url, off: !l.url }))) }, ...inside));
-}
-

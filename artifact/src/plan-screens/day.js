@@ -11,7 +11,7 @@ import { timeNewLegs } from "../plan/sync.js";
 import { PACE_HOURS } from "../daycheck.js";
 import { dayWarnings } from "../plan/facts.js";
 import {
-  openDayVariant, planDays, shownVariant, stopById, warnBox, tipsBox, driveMin, busyMin, fmtDur,
+  openDayVariant, planDays, shownVariant, stopById, warnBox, tipsBox, driveMin, busyMin, fmtDur, moveItemTo,
 } from "../plan/day.js";
 import {
   tripDayCount, dayDate, startOfDay, stopForDay, MAX_DRAFT_ITEMS, longDriveThin, placeRefs, placesAlong, STOPS_ASK,
@@ -19,12 +19,16 @@ import {
 import { draftDay, draftCopy, acceptDraft } from "../plan/day-draft.js";
 import { routeNight } from "../plan/route-save.js";
 import { claudeOn, restoreDay, addItemByHand, unlockForRedraft, clearRecheck } from "../plan/undo-by-hand.js";
-import { dayMapsBtn } from "../plan/google-maps.js";
 import { renderRoute, fitPlanPoints, dayLine, routePoints } from "../plan/on-map.js";
 import { renderPlan, dayStrip, dayBadge, claudeGate, emptyState } from "./overview.js";
-import { samePlaceName, dayTimeline, scheduleLeg, scheduleItem } from "./timeline.js";
-import { dragSort, moveItemTo, placeNames } from "./route.js";
+import { scheduleLeg, scheduleItem } from "./timeline.js";
+import { dragSort, placeNames } from "./route.js";
 import { busy, undoToast, toast } from "../screens/toast.js";
+import { listen } from "../base/tell.js";
+import { dayMapLinks, MAPS_VIA, MAPS_VIA_PHONE, mapsLink } from "../plan/google-maps.js";
+import { samePlaceName } from "../plan/place-names.js";
+import { dayTimeline } from "../plan/timeline.js";
+import { openActs } from "../screens/menus.js";
 
 export function openPlanDay(n) {
   const ui = state.planUi; ui.day = n; renderPlan(); $("panel").scrollTop = 0; renderRoute(); renderPins();
@@ -188,6 +192,7 @@ export function paintDraftRows(d) {
     if (el && state.planUi && state.planUi.draft === d) el.replaceChildren(...draftRowEls(d.text));
   }, 300);
 }
+listen("draftRows", paintDraftRows);
 // The model is busy with draft d: what it does, how long that takes, Stop.
 export const workingBox = (title, wait, d) => h("section", { class: "working", "aria-label": `${aiName()} is working` }, icon("spark"),
   h("span", { class: "k" }, h("b", { text: title }), h("small", { text: wait })),
@@ -264,3 +269,11 @@ function renderHandRow(body, plan, n, open) {
       known.length ? h("datalist", { id: "handPlaces" }, known.map((x) => h("option", { value: x }))) : null)));
 }
 function focusHand(n) { const el = document.querySelector(`[aria-label='Add to day ${n}']`); if (el) { el.scrollIntoView({ block: "center" }); el.focus(); } }
+// The day in Google Maps: a link, or a menu when it takes more than one.
+function dayMapsBtn(plan, v) {
+  const phone = !!window.matchMedia && matchMedia("(pointer: coarse)").matches, links = dayMapLinks(plan, v, phone ? MAPS_VIA_PHONE : MAPS_VIA);
+  if (!links.some((l) => l.url)) return null;
+  const inside = ["Open day in Google Maps", icon("external")];
+  return h("div", { class: "actions" }, links.length === 1 ? mapsLink(links[0].url, ...inside)
+    : h("button", { class: "btn", type: "button", "aria-haspopup": "dialog", onclick: (ev) => openActs(ev.currentTarget, "Open in Google Maps", links.map((l) => ({ label: l.label, sub: l.sub, icon: l.url ? "external" : null, href: l.url, off: !l.url }))) }, ...inside));
+}

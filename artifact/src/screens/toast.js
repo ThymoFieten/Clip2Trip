@@ -9,6 +9,7 @@ import { renderTop } from "./top-bar.js";
 import { UNDO_MS } from "../plan/undo-by-hand.js";
 import { renderRoute } from "../plan/on-map.js";
 import { renderPlan } from "../plan-screens/overview.js";
+import { listen } from "../base/tell.js";
 
 // ---------- Misc UI ----------
 let toastTimer;
@@ -16,6 +17,7 @@ export function toast(msg) {
   const t = $("toast"); t.textContent = msg; t.classList.remove("has-act"); t.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, Math.min(20000, Math.max(5000, msg.length * 60))); // long texts need reading time
 }
+listen("toast", toast);
 // A save that can be taken back: the toast carries "Undo" for UNDO_MS. run = the undo (refuses when the plan changed since).
 export function undoToast(msg, run) {
   const t = $("toast");
