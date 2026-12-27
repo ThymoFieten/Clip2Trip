@@ -1,7 +1,7 @@
 /**
  * geocode(q, cc) for the local app
  * (Nominatim, Photon as fallback, answers cached in geocode_cache, at most 1 request per second).
- * Returns up to 6 candidates: [{name, names[], display, lat, lng, type, cc, src}], or [].
+ * Returns up to 6 candidates: [{name, names[], display, lat, lng, type, cc, src, hours}], or [].
  */
 import { useOf, type UseStore } from './shared-store.js';
 import type { Store } from './store.js';
@@ -16,10 +16,14 @@ export interface Candidate {
   type: string;
   cc: string | null;
   src: 'nominatim' | 'photon';
+  /** OpenStreetMap's opening_hours, as written there (artifact/src/plan/hours.js reads it); null: not there. */
+  hours?: string | null;
 }
 
 /** Days an empty answer stays cached. */
 const EMPTY_TTL_DAYS = 30;
+/** Days opening hours stay cached. */
+const HOURS_TTL_DAYS = 60;
 const NAME_KEYS = new Set(['name', 'name:en', 'alt_name', 'official_name', 'old_name', 'short_name', 'loc_name']);
 
 /** Pure: Nominatim jsonv2 answer → candidates. */
@@ -33,6 +37,7 @@ export function fromNominatim(list: any[]): Candidate[] {
     type: `${e.category}/${e.type}`,
     cc: e.address?.country_code ? String(e.address.country_code).toUpperCase() : null,
     src: 'nominatim' as const,
+    hours: e.extratags?.opening_hours ? String(e.extratags.opening_hours).slice(0, 400) : null,
   }));
 }
 
@@ -51,12 +56,16 @@ export function fromPhoton(json: any, key: string): Candidate[] {
         type: `${p.osm_key}/${p.osm_value}`,
         cc: p.countrycode ? String(p.countrycode).toUpperCase() : null,
         src: 'photon' as const,
+        hours: null,
       };
     });
 }
 
-/** `db`: a Store, or a SharedStore's `use` (the database is not held during the OpenStreetMap calls). */
-export async function geocode(db: Store | UseStore, q: string, cc?: string | null, fetchImpl: FetchLike = fetch): Promise<Candidate[]> {
+/**
+ * `db`: a Store, or a SharedStore's `use` (the database is not held during the OpenStreetMap calls). `hours`: the opening hours matter,
+ * so an answer from before they were kept, or an old one, is asked again (and stays as it is when that fails).
+ */
+export async function geocode(db: Store | UseStore, q: string, cc?: string | null, fetchImpl: FetchLike = fetch, hours = false): Promise<Candidate[]> {
   const qn = String(q ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
   const key = String(cc ?? '').trim().toLowerCase();
   if (!qn) return [];
@@ -64,18 +73,24 @@ export async function geocode(db: Store | UseStore, q: string, cc?: string | nul
 
   // A found place is kept for good; "nothing found" only for EMPTY_TTL_DAYS (OpenStreetMap grows).
   const use = useOf(db);
-  const cached = await use((s) => s.db.query<{ results: Candidate[] }>(
-    `select results from geocode_cache where q = $1 and cc = $2
+  const cached = await use((s) => s.db.query<{ results: Candidate[]; stale: boolean }>(
+    `select results, (results->0->'hours') is null or fetched_at < now() - make_interval(days => ${HOURS_TTL_DAYS}) as stale from geocode_cache where q = $1 and cc = $2
        and (jsonb_array_length(results) > 0 or fetched_at > now() - make_interval(days => ${EMPTY_TTL_DAYS}))`,
     [qn.toLowerCase(), key],
   ));
-  if (cached.rows[0]) return cached.rows[0].results;
+  const had = cached.rows[0];
+  if (had && !(hours && had.stale && had.results.length)) return had.results;
 
-  const nom = new URL('https://nominatim.openstreetmap.org/search');
-  nom.search = new URLSearchParams({ format: 'jsonv2', limit: '6', addressdetails: '1', namedetails: '1', q: qn, ...(key ? { countrycodes: key } : {}) }).toString();
-  const r = await politeFetch(nom.toString(), fetchImpl, 10_000);
-  if (!r.ok) throw new Error(`nominatim HTTP ${r.status}`);
-  let hits = fromNominatim(await r.json());
+  let hits: Candidate[];
+  try {
+    const nom = new URL('https://nominatim.openstreetmap.org/search');
+    nom.search = new URLSearchParams({ format: 'jsonv2', limit: '6', addressdetails: '1', namedetails: '1', extratags: '1', q: qn, ...(key ? { countrycodes: key } : {}) }).toString();
+    const r = await politeFetch(nom.toString(), fetchImpl, 10_000);
+    if (!r.ok) throw new Error(`nominatim HTTP ${r.status}`);
+    hits = fromNominatim(await r.json());
+  } catch (e) { if (had) return had.results; throw e; }
+  // Asked for the hours only: a place that was found stays found.
+  if (had && !hits.length) hits = had.results;
 
   if (hits.length === 0) {
     const ph = await politeFetch(`https://photon.komoot.io/api/?limit=6&q=${encodeURIComponent(qn)}`, fetchImpl, 10_000);

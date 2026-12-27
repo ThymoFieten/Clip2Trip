@@ -17,6 +17,7 @@ import { loadFromCopy, queuePinCopy } from "../phone/pin-copy.js";
 import { loadMapCopy, copyMap } from "../phone/map-copy.js";
 import { mockDb } from "../plan/memory-db.js";
 import { checkRouteLegs } from "../plan/route-edit.js";
+import { learnTripHours } from "../plan/facts.js";
 import { decideMode } from "../boot.js";
 
 export async function loadData() {
@@ -71,7 +72,7 @@ function afterLoad() {
   if (!state.fitted && state.pins.length) { state.fitted = true; setCountry(tripStart(), false); }
   restoreView(); // once: the card / list / plan day open at the last visit
   watchTrips(); watchDays();
-  if (curTrip()) loadPlan().then(() => { renderAll(); return checkEstLegs(curPlan()).then(async (n) => n + await checkRouteLegs(curPlan())); }).then((n) => { if (n) renderAll(); });
+  if (curTrip()) loadPlan().then(() => { renderAll(); return checkEstLegs(curPlan()).then(async (n) => n + await checkRouteLegs(curPlan()) + await learnTripHours(curPlan())); }).then((n) => { if (n) renderAll(); });
   if (state.mode === "sql" && !state.loadError) { queuePinCopy(); setTimeout(copyMap, 8000); }
 }
 // Switch storage (the real one, or the in-memory sample copy): live listeners follow.

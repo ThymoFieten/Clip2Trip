@@ -14,6 +14,7 @@ import { tripPlaces } from "../plan/day-brief.js";
 import { routeLegs, MAX_STOP_NIGHTS, hasPt, routeWarnings } from "../plan/route-draft.js";
 import { routeEdit, boardStops, boardEndLeg, stepNights, moveStop, removeStop, addStop, editRoute } from "../plan/route-edit.js";
 import { saveRoute, undoRoute, useRouteOption } from "../plan/route-save.js";
+import { rideNote } from "../plan/facts.js";
 import { renderRoute } from "../plan/on-map.js";
 import { renderPlan } from "./overview.js";
 import { openPlanDay } from "./day.js";
@@ -93,7 +94,7 @@ export function renderPlanRoute(body, plan) {
   if (claude) body.append(h("p", { class: "help", text: `${edit.from} · ${stops.length} stop${stops.length === 1 ? "" : "s"} · not saved yet` }));
   const legs = routeLegs(t, stops, endLeg), legTo = (s) => legs.find((x) => (s ? x.stop === s : !x.stop));
   const legRow = (x) => x ? h("li", { class: "legline" + (x.leg.est ? " est" : "") }, icon(x.leg.mode === "flight" ? "plane" : x.leg.mode === "drive" ? "car" : "move"),
-    h("span", { text: x.by && x.leg.est ? x.by : `${x.leg.est ? "~" : ""}${fmtDur(x.leg.minutes)}${x.leg.km != null ? ` · ${x.leg.km} km` : ""}${x.leg.mode !== "drive" ? " · " + (LEG_LABEL[x.leg.mode] || x.leg.mode) : ""}` })) : null;
+    h("span", { text: legText(x) })) : null;
   const ol = h("ol", { class: "stops" + (claude ? " ghost" : "") });
   const end = (no, name, sub) => h("li", { class: "stoph" }, h("span", { class: "pinno", "aria-hidden": "true", text: no }), h("div", { class: "k" }, h("b", { text: name }), h("small", { text: sub })));
   if (t.start_place) ol.append(end("S", t.start_place.name || "Start", "Start" + (t.start_date ? " · " + fmtDay(t.start_date) : "")));
@@ -166,6 +167,12 @@ export async function moveItemTo(variant, from, to) {
     its.forEach((it, i) => { it.seq = i; });
     relinkDay(plan, vs[k], was);
   });
+}
+// A leg of the route in words: how long and how, or what the model wrote about it, and what that rests on.
+export function legText(x) {
+  const l = x.leg, note = rideNote(l);
+  if (x.by && l.est) return x.by + (note ? " · " + note : "");
+  return [(l.est ? "~" : "") + fmtDur(l.minutes), l.km != null ? `${l.km} km` : null, l.mode !== "drive" ? LEG_LABEL[l.mode] || l.mode : null, note].filter(Boolean).join(" · ");
 }
 export const LEG_LABEL = { drive: "drive", transit: "public transport", bike: "bike", walk: "walk", flight: "flight" };
 // The trip's saved place names for suggestions, each once, A-Z.

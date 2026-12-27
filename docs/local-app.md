@@ -22,7 +22,7 @@ are read when you press Update.
 
 **Why some reels wait.** The model has to show where it read a place's name: in the caption, the 📍 tag, the note, the voiceover or the
 text on screen. The map looks for those words in the reel's text, and for the name on OpenStreetMap. (Words on
-screen it can't look up, so check those pins yourself.) Only when both work out does the place get a normal pin.
+screen it can't look up. Those pins are dashed and say **check the name**: open one and press **Looks right**, or **Move pin**.) Only when both work out does the place get a normal pin.
 Everything else waits in the inbox under **Need a spot**, with the reason. For each one you can:
 
 - press **Looks right** if the guess is good;
@@ -106,7 +106,9 @@ Other things to know:
 - **Open day in Google Maps** opens the day's stops in order. Google Maps takes only a few stops at a time and one way of
   travelling, so some days get several links. Google sees those places only when you open a link.
 - **"~"** before a travel time means it is an estimate. The map gets real driving times when it is open on your computer.
-- Public transport times come from timetables that are free to use. Not every country has them, so check a train or ferry before you count on it.
+- **Trains, buses and ferries** get their times from timetables that are free to use, and say **by the timetable**. **Usual timetable** means that the one
+  for your date isn't out yet. Not every country has them, and flights never do: those stay an estimate, so check them before you count on them.
+- **Closing days** come from the opening hours on OpenStreetMap. Not every place has them, and holidays are often missing.
 
 **Together.** With Claude, everyone you share the map with sees the plan, also when your computer is off. Someone you invite as **Editor**
 can change it ([who can do what](publish-artifact.md)). With another model the plan is on your computer, and on

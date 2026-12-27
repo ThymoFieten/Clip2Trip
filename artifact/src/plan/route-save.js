@@ -12,6 +12,7 @@ import { routeEdit } from "./route-edit.js";
 import { daySnap, restoreTrip, restoreDay, noteClaudeError } from "./undo-by-hand.js";
 import { renderRoute } from "./on-map.js";
 import { renderPlan } from "../plan-screens/overview.js";
+import { timeRouteRides } from "./facts.js";
 import { samePlaceName } from "../plan-screens/timeline.js";
 import { toolValue } from "../screens/update.js";
 
@@ -35,6 +36,7 @@ export async function saveRoute(plan, force) {
       } catch (e) { console.warn("travel_time failed; the leg stays an estimate", e); }
     }
   }
+  await timeRouteRides(plan.trip, r.stops, legs);
   const stops = r.stops.map((s, i) => ({ ...s, seq: i + 1, leg: (legs.find((x) => x.stop && x.stop.id === s.id) || {}).leg || null }));
   const end = legs.find((x) => !x.stop), endLeg = end ? end.leg : null;
   const lost = [...new Set(plan.days.filter((d) => d.stop_id && !stops.some((s) => s.id === d.stop_id)).map((d) => d.day_no))];

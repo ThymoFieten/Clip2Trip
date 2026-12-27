@@ -11,7 +11,9 @@ import {
 } from "./store.js";
 import { checkDay } from "../daycheck.js";
 import { dayPrefs } from "./day.js";
+import { dayDate } from "./day-brief.js";
 import { LEG_KMH } from "./route-draft.js";
+import { rideKind, lookUpRide, applyRide, learnTripHours } from "./facts.js";
 import { renderRoute } from "./on-map.js";
 import { renderPlan } from "../plan-screens/overview.js";
 import { toolValue } from "../screens/update.js";
@@ -129,19 +131,20 @@ export async function routedLeg(l, mode) {
   return { minutes: Math.round(Number(leg.minutes)), km };
 }
 let estChecking = false, estAgain = false;
-const legId = (l) => JSON.stringify([l.mode, l.from_pt, l.to_pt]);
+const legId = (l) => JSON.stringify([l.mode, l.from_pt, l.to_pt, l.depart || null]);
 // After a change by hand: time the new legs, once more when the day changed again meanwhile.
 export async function timeNewLegs() {
   if (estChecking) { estAgain = true; return; }
   let n = 0;
-  do { estAgain = false; n += await checkEstLegs(curPlan()); } while (estAgain);
+  do { estAgain = false; n += await checkEstLegs(curPlan()) + await learnTripHours(curPlan()); } while (estAgain);
   // It can take seconds: by then another panel can be open, or the next item half typed.
   if (n) { whenNotTyping(() => { if (state.panel === "plan") renderPlan(); }); renderRoute(); }
 }
 export async function checkEstLegs(plan) {
   if (estChecking || state.mode !== "sql" || !state.mcp || !plan || !canPlan()) return 0;
   const ok = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng);
-  const open = (l) => l.est && ROUTED[String(l.mode).toLowerCase()] && ok(l.from_pt) && ok(l.to_pt);
+  const byTable = (l) => { const k = ROUTED[String(l.mode).toLowerCase()] ? null : rideKind(l.mode); return k === "flight" || l.booked ? null : k; };
+  const open = (l) => l.est && (ROUTED[String(l.mode).toLowerCase()] || byTable(l)) && ok(l.from_pt) && ok(l.to_pt);
   const byDay = new Map();
   for (const v of plan.days) if (v.travel.some(open)) byDay.set(v.day_no, true);
   if (!byDay.size) return 0;
@@ -153,7 +156,7 @@ export async function checkEstLegs(plan) {
       const vs = plan.days.filter((d) => d.day_no === dayNo);
       for (const [vi, v] of vs.entries()) for (const l of [...v.travel]) {
         if (!open(l)) continue;
-        const r = await routedLeg(l, ROUTED[String(l.mode).toLowerCase()]);
+        const kind = byTable(l), r = kind ? await lookUpRide(l, kind, dayDate(plan, dayNo)) : await routedLeg(l, ROUTED[String(l.mode).toLowerCase()]);
         if (r) found.set(vi + ":" + legId(l), r);
       }
       if (!found.size) continue;
@@ -161,12 +164,14 @@ export async function checkEstLegs(plan) {
       await writeDay(plan, dayNo, (copies) => {
         const was = copies.map((c) => checkDay(c.items, c.travel, dayPrefs(c, pr)));
         // By what the leg is, not by its place in the list: the day can have changed while the legs were timed.
+        const odd = copies.map(() => null);
         copies.forEach((c, vi) => c.travel.filter(open).forEach((l) => {
           const x = found.get(vi + ":" + legId(l));
-          if (x) { l.minutes = x.minutes; if (x.km != null) l.km = x.km; l.est = false; }
+          if (x && x.options) { const text = applyRide(l, x, true); if (text) { odd[vi] ||= text; l.est = false; } }
+          else if (x) { l.minutes = x.minutes; if (x.km != null) l.km = x.km; l.est = false; }
         }));
         // A day that fitted with the estimates but not with the real times gets the re-check badge.
-        copies.forEach((c, i) => { const now = checkDay(c.items, c.travel, dayPrefs(c, pr)).filter((w) => !was[i].includes(w)); if (now.length) c.recheck = "With real travel times: " + now[0]; });
+        copies.forEach((c, i) => { const now = checkDay(c.items, c.travel, dayPrefs(c, pr)).filter((w) => !was[i].includes(w)); if (odd[i] || now.length) c.recheck = odd[i] ? odd[i] + "." : "With real travel times: " + now[0]; });
       });
       n += found.size;
     }

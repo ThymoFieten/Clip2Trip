@@ -5,9 +5,10 @@
  * places are real (points: OpenStreetMap, 2026-12-25 and 26), except where the test is about an account nobody can know.
  * held: written with the others, never used to improve a prompt; the report says only whether they were right.
  */
+import { readFileSync } from 'node:fs';
 import type { Expect, KeyedReel } from './reels.js';
 
-interface Task { id: string; tests: string; caption?: string; note?: string; transcript?: string; pins?: Record<string, unknown>[]; expect: Expect; held?: boolean }
+interface Task { id: string; tests: string; caption?: string; note?: string; transcript?: string; pins?: Record<string, unknown>[]; expect: Expect; held?: boolean; /** A picture in bench/frames, drawn for the test. */ frame?: string }
 const pin = (o: object) => ({ id: 'p1', region: null, category: 'food', precision: 'exact', evidence: 'caption', ...o });
 
 const TASKS: Task[] = [
@@ -66,6 +67,8 @@ const TASKS: Task[] = [
   { id: 'from-city', tests: 'the city is where the trips start, the places come by message only',
     caption: 'Epic day trips from Auckland you can do in one day 🚗✨ Waterfalls, tunnel walks and lookouts!\n\nComment ‘TRIPS’ and I’ll send you all the locations 💛 #aucklandnz #daytrips',
     expect: { country: 'NZ', places: [], unplaced: true } },
+  { id: 'screen', tests: 'named only on screen: a pin, but one to check', caption: 'Go at low tide, thank me later 🌊', frame: 'screen.jpg',
+    expect: { country: 'NZ', places: [{ name: 'Cathedral Cove', aka: ['Mautohe Cathedral Cove'], lat: -36.8275, lng: 175.7894 }], check: ['Cathedral Cove'], all: true } },
 
   { id: 'held-1', held: true, tests: 'a city with a famous namesake',
     caption: 'Saturday morning at Covent Garden Market in London, Ontario 🧀🥯 Two floors of local food, free parking for two hours with a purchase.',
@@ -84,7 +87,9 @@ const TASKS: Task[] = [
     expect: { country: 'VN', places: [{ name: 'Tra Su Cajuput Forest', aka: ['Rừng tràm Trà Sư', 'Trà Sư', 'Tra Su Forest'], lat: 10.5859, lng: 105.0583, km: 5 }], also: ['An Giang', 'Mekong Delta'], all: true } },
   { id: 'held-7', held: true, tests: 'the caption says which place it is not', caption: 'No, this isn’t the Blue Spring in Putāruru 💙\n📍 Te Waikoropupū Springs, Golden Bay\nLook, but don’t touch the water: it is sacred.',
     expect: { country: 'NZ', places: [{ name: 'Te Waikoropupū Springs', aka: ['Pupu Springs', 'Waikoropupu Springs'], lat: -40.8479, lng: 172.7687 }], also: ['Golden Bay'], never: ['Blue Spring'], all: true } },
+  { id: 'held-8', held: true, tests: 'named only on screen, in another language', caption: 'I still can’t believe this is real 🍂', frame: 'held-8.jpg',
+    expect: { country: 'DE', places: [{ name: 'Rakotzbrücke', aka: ['Rakotz Bridge', 'Teufelsbrücke'], lat: 51.5363, lng: 14.6405 }], also: ['Kromlau'], check: ['Rakotzbrücke'], all: true } },
 ];
 
-export const REEL_TASKS: KeyedReel[] = TASKS.map((t) => ({ url: `https://www.instagram.com/reel/${t.id}/`, tests: t.tests, caption: t.caption ?? null, note: t.note ?? null, transcript: t.transcript ?? null, frames: [], via: 'text',
+export const REEL_TASKS: KeyedReel[] = TASKS.map((t) => ({ url: `https://www.instagram.com/reel/${t.id}/`, tests: t.tests, caption: t.caption ?? null, note: t.note ?? null, transcript: t.transcript ?? null, frames: t.frame ? [readFileSync(new URL(`frames/${t.frame}`, import.meta.url)).toString('base64')] : [], via: t.frame ? 'video' : 'text',
   expect: t.expect, ...(t.pins ? { pins: t.pins } : {}), ...(t.held ? { held: true } : {}) }));

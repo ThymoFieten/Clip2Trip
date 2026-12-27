@@ -10,9 +10,9 @@ import { state, userById, reelById, isHint, curTrip, pinsForReel, senderName } f
 import { platformName, reelNoun } from "../base/rows.js";
 import { mcpCopy } from "../store/problems.js";
 import { loadPreview } from "../store/load.js";
-import { opAcceptHint, opDeletePin, pinPlanUses, opEditPin } from "../store/pin-changes.js";
+import { opAcceptHint, opConfirmPin, opDeletePin, pinPlanUses, opEditPin } from "../store/pin-changes.js";
 import { excludePin } from "../store/people-trips.js";
-import { leadOf, placeOf } from "../store/merged-places.js";
+import { leadOf, placeOf, nameToCheck } from "../store/merged-places.js";
 import { aiName } from "../reels/ai-messages.js";
 import { evidenceText } from "../reels/locate.js";
 import { thinMedia, MEDIA_SEEN, thinMediaText, redownloadBtn, KEEP_FRAMES } from "../reels/media.js";
@@ -43,7 +43,7 @@ export function openCard(pinId, focus) {
   if (focus && p) requestAnimationFrame(() => focusPoint([p.lng, p.lat], isOutline() ? 1 : 3));
 }
 function locationText(pin) {
-  if (pin.manual) return "Placed by hand";
+  if (pin.manual) return "Placed or confirmed by hand";
   const ev = evidenceText(pin), sure = ev ? `; ${ev}` : "";
   if (pin.geo_source === "osm") return (pin.precision === "exact" ? "OpenStreetMap" : "OpenStreetMap, town or area only") + sure;
   if (pin.geo_source === "manual") return "Same spot as an earlier hand-placed pin" + sure;
@@ -95,6 +95,13 @@ export function renderCard() {
       reel && reel.error ? h("p", { text: reel.error }) : null,
       sibs.length > 1 ? h("p", { text: `"Looks right" confirms all ${sibs.length} guesses. Delete wrong ones first.` }) : null,
       state.mode === "cloud" ? h("p", { text: state.guest ? "Only the map's owner can confirm or move it." : "Confirm or move it on your computer." }) : h("div", { class: "actions" }, h("button", { class: "btn primary small", type: "button", onclick: (ev) => busy(ev.currentTarget, async () => { await opAcceptHint(pin); toast("Marked as right."); renderAll(); }) }, "Looks right"),
+        h("button", { class: "btn small", type: "button", onclick: () => startMove(pin) }, "Move pin"))));
+  }
+  if (!isHint(pin) && nameToCheck(pin.id)) {
+    body.append(h("div", { class: "note-box warn" }, h("b", { text: "Is this the place in the video?" }),
+      h("p", { text: `${aiName()} read the name${pin.evidence_quote ? ` “${clip(pin.evidence_quote, 80)}”` : ""} in the pictures. It is in no caption, note or voiceover, so the map can't check it.` }),
+      state.mode === "cloud" ? h("p", { text: state.guest ? "Only the map's owner can confirm or move it." : "Confirm or move it on your computer." }) : h("div", { class: "actions" },
+        h("button", { class: "btn primary small", type: "button", onclick: (ev) => busy(ev.currentTarget, async () => { await opConfirmPin(pin); toast("Marked as right."); renderAll(); }) }, "Looks right"),
         h("button", { class: "btn small", type: "button", onclick: () => startMove(pin) }, "Move pin"))));
   }
   if (thinMedia(reel) && reel.status !== "processing") {
