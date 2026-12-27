@@ -4,7 +4,7 @@ import { state, reelById } from "../base/state.js";
 import { normPin } from "../base/rows.js";
 import { noteProblem } from "./problems.js";
 import { write } from "./server.js";
-import { renderAll } from "../screens/top-bar.js";
+import { tell } from "../base/tell.js";
 import { dbTry } from "../plan/store.js";
 
 // ---------- Writes (fixed kinds of change, see write(); the server builds the SQL) ----------
@@ -71,6 +71,6 @@ export async function sendOutbox() {
   if (state.mode !== "sql") return;
   const box = outboxTake();
   if (!box.length) return;
-  try { await write(box.map((x) => x.change), { box: false }); outboxSent(box); renderAll(); }
+  try { await write(box.map((x) => x.change), { box: false }); outboxSent(box); tell("all"); }
   catch (e) { outboxReturn(box); if (!(e && e.code === "needs_click")) noteProblem("save", e); }
 }

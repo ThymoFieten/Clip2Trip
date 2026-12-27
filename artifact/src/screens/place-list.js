@@ -4,11 +4,11 @@ import { $ } from "../base/browser.js";
 import { clip } from "../base/values.js";
 import { countryName } from "../base/countries.js";
 import { h, catSw } from "../base/elements.js";
-import { state, curTrip, isHint, userById } from "../base/state.js";
+import { state, curTrip, isHint, isApprox, userById } from "../base/state.js";
 import { loadList, viewGroups, nameToCheck } from "../store/merged-places.js";
 import { fold } from "../geomatch.js";
 import { visiblePins } from "../map/view.js";
-import { openCard, isApprox } from "./place-card.js";
+import { openCard } from "./place-card.js";
 
 // The places on the map as a list: the keyboard and screen-reader way to every pin, and easier than tapping a crowd.
 // With a search (state.q) it lists the matches in every country of the view, best first.

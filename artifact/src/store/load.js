@@ -8,15 +8,14 @@ import { loadRows, checkApi, noHost, noHostEver, awaitHost, call } from "./serve
 import { loadOutbox, applyOutbox } from "./outbox.js";
 import { applyBaseStyle } from "../map/styles.js";
 import { setCountry, tripStart } from "../map/view.js";
-import { renderAll } from "../screens/top-bar.js";
-import { restoreView } from "../screens/panel.js";
+import { tell } from "../base/tell.js";
 import { loadTripsFromDb } from "../plan/store.js";
 import { watchTrips, watchDays, stopWatches } from "../plan/sync.js";
 import { loadFromCopy, queuePinCopy } from "../phone/pin-copy.js";
 import { loadMapCopy, copyMap } from "../phone/map-copy.js";
 import { mockDb } from "../plan/memory-db.js";
 import { openTripPlan } from "../plan/route-edit.js";
-import { decideMode } from "../boot.js";
+import { decideMode } from "./mode.js";
 
 export async function loadData() {
   state.loadError = null;
@@ -30,13 +29,13 @@ export async function loadData() {
   }
   if (state.mode === "cloud") { // a phone or any view without the computer: the copy in storage
     useDb(state.realDb);
-    state.loading = true; renderAll();
+    state.loading = true; tell("all");
     try { await Promise.all([loadFromCopy(), loadMapCopy()]); applyBaseStyle(); await loadTripsFromDb(); } catch (e) { state.loadError = e; noteProblem("load", e); } finally { state.loading = false; }
     afterLoad(); return;
   }
-  if (state.mode !== "sql") { state.reels = []; state.pins = []; state.loading = false; renderAll(); return; }
+  if (state.mode !== "sql") { state.reels = []; state.pins = []; state.loading = false; tell("all"); return; }
   useDb(state.realDb);
-  state.loading = true; renderAll();
+  state.loading = true; tell("all");
   try {
     const { reels, pins, meta: j, reqs, bots, botReady, api, plans } = await loadRows();
     checkApi(api); state.planCopies = plans;
@@ -66,9 +65,9 @@ function afterLoad() {
   const everyone = !state.person && lsGet(LS_PERSON) === EVERYONE;
   if (!everyone && !userById(state.person)) state.person = state.users.length ? state.users[0].id : null;
   lsSet(LS_TRIP, state.trip); savePerson();
-  renderAll();
+  tell("all");
   if (!state.fitted && state.pins.length) { state.fitted = true; setCountry(tripStart(), false); }
-  restoreView(); // once: the card / list / plan day open at the last visit
+  tell("loaded");
   watchTrips(); watchDays();
   if (curTrip()) openTripPlan();
   if (state.mode === "sql" && !state.loadError) { queuePinCopy(); setTimeout(copyMap, 8000); }

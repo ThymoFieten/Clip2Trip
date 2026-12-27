@@ -8,6 +8,7 @@ import { curPlan } from "../plan/model.js";
 import { loadPlan } from "../plan/store.js";
 import { renderRoute } from "../plan/on-map.js";
 import { clearSearch } from "../boot.js";
+import { listen } from "../base/tell.js";
 
 // ---------- Panel ----------
 // Focus moves into the panel when it opens (a new kind) and back to what opened it when it closes.
@@ -41,7 +42,8 @@ export function saveView() {
     : state.panel === "list" ? { panel: "list" } : null;
   lsSet(LS_VIEW, v ? JSON.stringify(v) : null);
 }
-export function restoreView() {
+// Once, after the first load: the card / list / plan day open at the last visit.
+function restoreView() {
   if (viewRestored || state.loading) return;
   viewRestored = true;
   let v = null; try { v = JSON.parse(lsGet(LS_VIEW) || "null"); } catch { v = null; }
@@ -53,3 +55,4 @@ export function restoreView() {
     if (v.day != null) loadPlan().then(() => { if (state.panel === "plan" && curPlan()) { state.planUi.day = v.day; renderAll(); } });
   }
 }
+listen("loaded", restoreView);

@@ -115,11 +115,11 @@ The map's source, `artifact/src/`:
 | `css/` | the styles |
 | `merge.js`, `geomatch.js`, `evidence.js`, `daycheck.js` | the rules: what is one place, which spot is it, is the quote real, does a day fit |
 | `base/` | map data, constants, countries, the shared `state`, small helpers |
-| `store/` | calls to the server, loading and saving |
+| `store/` | where the data comes from, calls to the server, loading and saving |
 | `reels/` | reading a reel: the question, the answer and its checks |
 | `map/` | the street map, and the pins and routes on it |
 | `screens/` | the bar, menus, list, place card, inbox and settings |
-| `plan/` | the trip planner; it knows nothing of the screens |
+| `plan/` | the trip planner; it knows nothing of the screens, and neither do `store/`, `reels/` and `phone/` |
 | `plan-screens/` | the planner's screens |
 | `phone/` | the copies of pins and map that a phone reads |
 | `boot.js` | starts it all |

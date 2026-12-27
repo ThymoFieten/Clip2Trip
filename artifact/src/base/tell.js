@@ -2,6 +2,9 @@
 
 // What there is to tell:
 //   "all"                something changed that can show anywhere: draw everything again
+//   "mode"               state.mode was decided again (store/mode.js)
+//   "loaded"             everything was loaded and drawn
+//   "settings"           something that Settings shows changed: a problem, the copy for phones
 //   "plan"               the open trip's plan changed: draw the Plan tab again
 //   "job"                reading the reels got a step further
 //   "draftRows", draft   more of the model's answer for a day came in

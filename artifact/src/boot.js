@@ -1,11 +1,11 @@
 /** Starting the page: what each button does, and the first load. */
-import { LS_MOCK, MOCK } from "./base/constants.js";
-import { lsGet, $ } from "./base/browser.js";
+import { $ } from "./base/browser.js";
 import { state } from "./base/state.js";
+import { listen } from "./base/tell.js";
+import { decideMode } from "./store/mode.js";
 import { loadData } from "./store/load.js";
 import { patientMcp } from "./reels/retries.js";
 import { topInset } from "./map/base.js";
-import { applyBaseStyle } from "./map/styles.js";
 import { zoomBy, zoomFit, setPlacingCursor, initMap } from "./map/view.js";
 import { renderAll } from "./screens/top-bar.js";
 import { openMenu, closeMenu, menu, placeMenu } from "./screens/menus.js";
@@ -19,17 +19,11 @@ import { renderRoute } from "./plan/on-map.js";
 import { renderUpdate } from "./screens/update.js";
 
 // ---------- Boot ----------
-export function decideMode() {
-  const pref = lsGet(LS_MOCK); // "1" = force sample data, "0" = off, null = default
-  if (MOCK && pref === "1") state.mode = "mock";
-  else if (state.mcp && (!state.host || state.host === "up" || (state.host === "late" && !state.realDb))) state.mode = "sql";
-  else if (MOCK && pref !== "0") state.mode = "mock";
-  else if (state.realDb) state.mode = "cloud"; // a phone: pins from the computer's copy, plans in storage
-  else state.mode = state.capsResolved ? "none" : "pending";
-  applyBaseStyle(); renderUpdate();
+listen("mode", () => {
+  renderUpdate();
   // On a phone pins are read-only, so there is nothing to do in the inbox (it would only offer buttons that can't work).
   $("inboxBtn").hidden = state.mode === "cloud" && state.host !== "late";
-}
+});
 $("inboxBtn").addEventListener("click", () => (state.panel === "inbox" ? closePanel() : openPanel("inbox")));
 $("settingsBtn").addEventListener("click", () => (state.panel === "settings" ? closePanel() : openPanel("settings")));
 $("panelClose").addEventListener("click", closePanel);

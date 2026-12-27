@@ -96,6 +96,24 @@ test('what the logic tells has one screen that listens, and none listens for not
   assert.deepEqual(got, ['Saved']);
 });
 
+test('where the data comes from: the computer, the copy in storage, or nothing yet', () => {
+  const mode = (state: any, MOCK: unknown = null, pref: string | null = null) => {
+    const told: string[] = [];
+    loadSrc(['store/mode.js'], { state, MOCK, LS_MOCK: 'k', lsGet: () => pref, applyBaseStyle: () => {}, tell: (what: string) => told.push(what) }).decideMode();
+    assert.deepEqual(told, ['mode']);
+    return state.mode;
+  };
+  const mcp = {}, realDb = {};
+  assert.equal(mode({}), 'pending');
+  assert.equal(mode({ capsResolved: true }), 'none');
+  assert.equal(mode({ mcp, realDb }), 'sql');
+  assert.equal(mode({ mcp, realDb, host: 'up' }), 'sql');
+  assert.equal(mode({ mcp, realDb, host: 'late' }), 'cloud', 'the copy, until the computer answers');
+  assert.equal(mode({ mcp, host: 'late' }), 'sql', 'no copy to show: keep to the computer');
+  assert.equal(mode({ mcp, realDb, host: 'none' }), 'cloud');
+  assert.deepEqual([mode({}, {}), mode({ mcp }, {}), mode({ mcp }, {}, '1'), mode({ realDb }, {}, '0')], ['mock', 'sql', 'mock', 'cloud'], 'sample data');
+});
+
 test('picking a person after a trip stops following the trip plan', () => {
   const calls: string[] = [];
   const state: any = { trip: 't1', person: null, panel: null, plan: { x: 1 }, planError: 'e', country: 'NZ' };

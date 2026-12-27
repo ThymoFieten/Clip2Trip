@@ -28,8 +28,8 @@
       }
     },
     {
-      // The planner and the code that reads reels don't know the screens: they say what happened with tell() (base/tell.js), and they listen.
-      "files": ["artifact/src/plan/**/*.js", "artifact/src/reels/**/*.js"],
+      // The logic doesn't know the screens: it says what happened with tell() (base/tell.js), and they listen.
+      "files": ["artifact/src/plan/**/*.js", "artifact/src/reels/**/*.js", "artifact/src/store/**/*.js", "artifact/src/phone/**/*.js"],
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [{ "group": ["**/screens/*", "**/plan-screens/*", "**/boot.js"], "message": "Use tell() from base/tell.js instead." }] }]
       }

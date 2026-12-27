@@ -9,8 +9,8 @@ import { loadData } from "./load.js";
 import { outboxTake, outboxSent, outboxReturn } from "./outbox.js";
 import { clickGated } from "../reels/process.js";
 import { queuePinCopy } from "../phone/pin-copy.js";
-import { toast } from "../screens/toast.js";
-import { decideMode } from "../boot.js";
+import { decideMode } from "./mode.js";
+import { tell } from "../base/tell.js";
 
 // The server's tools for the map's data (lib/local/map-api.ts): load_map and reel_frames are read-only (the app runs
 // them without asking); save_changes takes a list of fixed kinds of change, never SQL. A server without these tools
@@ -78,7 +78,7 @@ export async function loadRows() {
 export function checkApi(api) {
   const first = state.api !== api; state.api = api;
   if (!first || api === API) return;
-  const m = apiText(); noteProblem("version", { message: m }); toast(m);
+  const m = apiText(); noteProblem("version", { message: m }); tell("toast", m);
 }
 export const apiText = () => (state.api < API
   ? "The Clip2Trip app on your computer is older than this map, so some things are off. Install the new clip2trip extension (or pull the repo), then quit and reopen the Claude app."
@@ -91,8 +91,8 @@ let hostTries = 0;
 // While the copy is on screen: ask the server again by itself a few times, and go over to it once it answers.
 export function awaitHost() {
   if (state.host !== "late") return;
-  if (hostTries >= 4) { if (state.realDb) toast(mcpCopy({ code: "server_not_connected" }) + (state.pins.length ? " Showing the saved copy." : "")); return; }
-  if (!hostTries && state.realDb) toast("Your computer's Clip2Trip server isn't connected yet. Showing the saved copy until it is.");
+  if (hostTries >= 4) { if (state.realDb) tell("toast", mcpCopy({ code: "server_not_connected" }) + (state.pins.length ? " Showing the saved copy." : "")); return; }
+  if (!hostTries && state.realDb) tell("toast", "Your computer's Clip2Trip server isn't connected yet. Showing the saved copy until it is.");
   setTimeout(tryHost, 4000 * ++hostTries);
 }
 export async function tryHost() {
