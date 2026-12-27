@@ -1,10 +1,9 @@
 /** Saving a route, and what that does to the days already planned. */
-import { SERVER } from "../base/constants.js";
 import { state } from "../base/state.js";
 import { distanceKm } from "../merge.js";
 import { normPlan, PHASES, curPlan } from "./model.js";
 import { conflictErr, clone, canPlan } from "./store.js";
-import { patchTrip, tripPlan, writeDay } from "./sync.js";
+import { patchTrip, routedLeg, tripPlan, writeDay } from "./sync.js";
 import { planDays, tripNights } from "./day.js";
 import { tripPlaces } from "./day-brief.js";
 import { routeLegs, hasPt, samePt, runRoute } from "./route-draft.js";
@@ -13,7 +12,6 @@ import { daySnap, restoreTrip, restoreDay, noteClaudeError } from "./undo-by-han
 import { renderRoute } from "./on-map.js";
 import { renderPlan } from "../plan-screens/overview.js";
 import { samePlaceName } from "../plan-screens/timeline.js";
-import { toolValue } from "../screens/update.js";
 
 // Save the working copy: time the changed legs at the computer (estimates elsewhere), one write of the trip doc.
 // Refused (conflict) when the route changed on another device since editing began, unless force ("Save mine over it").
@@ -29,9 +27,8 @@ export async function saveRoute(plan, force) {
   if (open.length && state.mode === "sql" && state.mcp) {
     for (const x of open) {
       try {
-        const res = toolValue(await state.mcp.callTool(SERVER, "travel_time", { points: [x.leg.from_pt, x.leg.to_pt], mode: "drive" }, { cache: false })) || {};
-        const l = Array.isArray(res.legs) ? res.legs[0] : null;
-        if (l && Number.isFinite(Number(l.minutes))) x.leg = { ...x.leg, minutes: Math.round(Number(l.minutes)), km: Number.isFinite(Number(l.km)) ? Math.round(Number(l.km)) : x.leg.km, est: false };
+        const l = await routedLeg(x.leg, "drive");
+        if (l) x.leg = { ...x.leg, minutes: l.minutes, km: l.km == null ? x.leg.km : Math.round(l.km), est: false };
       } catch (e) { console.warn("travel_time failed; the leg stays an estimate", e); }
     }
   }

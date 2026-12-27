@@ -108,9 +108,9 @@ export function tripTravellers() {
 export function tripPlaces(plan) {
   const trip = curTrip(); if (!trip) return [];
   const view = state.tripView || loadTrip(trip), wish = plan.wish || {};
-  const out = [];
+  const out = [], byId = new Map(state.pins.map((p) => [p.id, p]));
   for (const [id, g] of view) {
-    const p = state.pins.find((x) => x.id === id); if (!p) continue;
+    const p = byId.get(id); if (!p) continue;
     out.push({ id, pinIds: g.pinIds, p, verdict: g.pinIds.map((x) => wish[x]).find(Boolean) || null, savedBy: g.savedBy });
   }
   return out;

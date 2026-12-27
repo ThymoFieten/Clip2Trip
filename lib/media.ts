@@ -1,9 +1,9 @@
-import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ffmpegStatic from 'ffmpeg-static';
+import { runProgram } from './run.js';
 
 const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 60_000;
@@ -189,40 +189,8 @@ export async function removeFile(path: string): Promise<void> {
   await rm(path, { force: true }).catch(() => {});
 }
 
-interface RunResult {
-  code: number | null;
-  stdout: Buffer;
-  stderr: string;
-}
-
-/** Spawn ffmpeg, collect stdout (binary) and stderr (text), kill on timeout. */
-export function runFfmpeg(args: string[], timeoutMs = FFMPEG_TIMEOUT_MS): Promise<RunResult> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(ffmpegBin(), ['-hide_banner', '-nostdin', ...args], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    const out: Buffer[] = [];
-    let err = '';
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill('SIGKILL');
-    }, timeoutMs);
-    child.stdout.on('data', (c: Buffer) => out.push(c));
-    child.stderr.on('data', (c: Buffer) => {
-      if (err.length < 64_000) err += c.toString();
-    });
-    child.on('error', (e) => {
-      clearTimeout(timer);
-      reject(e);
-    });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      if (timedOut) return reject(new Error(`ffmpeg timed out after ${timeoutMs}ms`));
-      resolve({ code, stdout: Buffer.concat(out), stderr: err });
-    });
-  });
-}
+/** Run ffmpeg: stdout (binary) and stderr (text). */
+export const runFfmpeg = (args: string[], timeoutMs = FFMPEG_TIMEOUT_MS) => runProgram('ffmpeg', ffmpegBin(), ['-hide_banner', '-nostdin', ...args], timeoutMs);
 
 interface ProbeInfo {
   durationSec: number | null;

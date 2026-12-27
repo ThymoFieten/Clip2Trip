@@ -137,9 +137,11 @@ export function renderPins() {
   map.once("idle", renderTowns);
   mapEl().setAttribute("aria-label", `Map with ${data.length} saved place${data.length === 1 ? "" : "s"}`);
 }
+// The world repeats sideways: a longitude back between -180 and 180.
+const wrapLng = (lng) => ((((lng + 180) % 360) + 360) % 360) - 180;
 const onEarth = (lng, lat) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 85 && Math.abs(lng) <= 180;
 function movePinTo(pin, ll) {
-  const lng = ((((ll.lng + 180) % 360) + 360) % 360) - 180, lat = ll.lat;
+  const lng = wrapLng(ll.lng), lat = ll.lat;
   if (!onEarth(lng, lat)) return;
   pin.lat = lat; pin.lng = lng;
   renderPins();
@@ -147,7 +149,7 @@ function movePinTo(pin, ll) {
 function onMapClick(e) {
   if (!mapReady()) return;
   if (state.placing) {
-    const lng = ((((e.lngLat.lng + 180) % 360) + 360) % 360) - 180, lat = e.lngLat.lat;
+    const lng = wrapLng(e.lngLat.lng), lat = e.lngLat.lat;
     if (!onEarth(lng, lat)) { toast("That spot is off the map. Tap on the land."); return; }
     finishPlacing(lat, lng); return;
   }

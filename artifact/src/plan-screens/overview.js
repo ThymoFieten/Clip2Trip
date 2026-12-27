@@ -23,7 +23,7 @@ import { friendChips, estTravelMin } from "../plan/undo-by-hand.js";
 import { renderRoute, routePoints, fitPlanPoints } from "../plan/on-map.js";
 import { openDays, buildDays } from "../plan/build-days.js";
 import { renderPlanDay, openPlanDay } from "./day.js";
-import { renderPlanRoute, LEG_LABEL } from "./route.js";
+import { renderPlanRoute, legLine } from "./route.js";
 import { flushSaves } from "./autosave.js";
 import { renderFrameRows } from "./trip-form.js";
 import { showWishArea, renderPlanWish } from "./places.js";
@@ -228,17 +228,15 @@ function renderPlanDays(body, plan, days, nights) {
   if (nx) body.append(nx);
   if (nights == null && !days.length) body.append(h("p", { class: "help", text: "Set the trip's dates (Details) to get its days." }));
   const legs = routeLegs(t, plan.stops, t.end_leg), legTo = (s) => legs.find((x) => (s ? x.stop === s : !x.stop));
-  const legLine = (x) => (x ? h("div", { class: "legline" + (x.leg.est ? " est" : "") }, icon(x.leg.mode === "flight" ? "plane" : x.leg.mode === "drive" ? "car" : "move"),
-    h("span", { text: x.by && x.leg.est ? x.by : `${x.leg.est ? "~" : ""}${fmtDur(x.leg.minutes)}${x.leg.km != null ? ` · ${x.leg.km} km` : ""}${x.leg.mode !== "drive" ? " · " + (LEG_LABEL[x.leg.mode] || x.leg.mode) : ""}` })) : null);
   const head = (no, ring, name, sub, onclick) => h("div", { class: "stoph" }, h("span", { class: "pinno" + (ring ? " ring" : ""), "aria-hidden": "true", text: no }),
     h("button", { class: "k", type: "button", onclick }, h("b", { text: name }), sub ? h("small", { text: sub }) : null));
   const list = h("div", { class: "itin" });
   if (t.start_place) list.append(head("S", false, t.start_place.name || "Start", "Start" + (t.start_date ? " · " + fmtDay(t.start_date) : ""), () => { if (hasPt(t.start_place)) focusPoint([t.start_place.lng, t.start_place.lat], 3); }));
   for (const g of itineraryGroups(plan)) {
     const s = g.stop, i = s ? plan.stops.indexOf(s) : -1;
-    if (s) addTo(list, legLine(legTo(s)),
+    if (s) addTo(list, legLine("div", legTo(s)),
       head(String(i + 1), true, s.place_name, [s.nights ? `${s.nights} night${s.nights === 1 ? "" : "s"}` : "day stop", s.sleep || null].filter(Boolean).join(" · "), () => { if (hasPt(s)) focusPoint([s.lng, s.lat], 3); }));
-    else if (g.days.length && plan.stops.length) addTo(list, legLine(legTo(null)), head("E", false, (t.end_place || {}).name || "After the route", t.end_date ? "End · " + fmtDay(t.end_date) : "No stop for the night", () => { if (hasPt(t.end_place)) focusPoint([t.end_place.lng, t.end_place.lat], 3); }));
+    else if (g.days.length && plan.stops.length) addTo(list, legLine("div", legTo(null)), head("E", false, (t.end_place || {}).name || "After the route", t.end_date ? "End · " + fmtDay(t.end_date) : "No stop for the night", () => { if (hasPt(t.end_place)) focusPoint([t.end_place.lng, t.end_place.lat], 3); }));
     for (const n of g.days) list.append(dayRow(plan, n, days.find((d) => d.day_no === n)));
   }
   body.append(list);

@@ -114,4 +114,4 @@ The map's source, `artifact/src/`. Edit it there and run `npm run build-page`, n
 | `phone/` | the copies of pins and map that a phone reads |
 | `boot.js` | starts it all |
 
-Want to change something? Go on with [CONTRIBUTING.md](../CONTRIBUTING.md).
+Want to change something? [development.md](development.md) has the steps for each kind of change, and [CONTRIBUTING.md](../CONTRIBUTING.md) how to set up and test.

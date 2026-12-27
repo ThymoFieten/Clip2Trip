@@ -10,13 +10,12 @@ import { applyBaseStyle } from "../map/styles.js";
 import { setCountry, tripStart } from "../map/view.js";
 import { renderAll } from "../screens/top-bar.js";
 import { restoreView } from "../screens/panel.js";
-import { curPlan } from "../plan/model.js";
-import { loadTripsFromDb, loadPlan } from "../plan/store.js";
-import { watchTrips, watchDays, checkEstLegs, stopWatches } from "../plan/sync.js";
+import { loadTripsFromDb } from "../plan/store.js";
+import { watchTrips, watchDays, stopWatches } from "../plan/sync.js";
 import { loadFromCopy, queuePinCopy } from "../phone/pin-copy.js";
 import { loadMapCopy, copyMap } from "../phone/map-copy.js";
 import { mockDb } from "../plan/memory-db.js";
-import { checkRouteLegs } from "../plan/route-edit.js";
+import { openTripPlan } from "../plan/route-edit.js";
 import { decideMode } from "../boot.js";
 
 export async function loadData() {
@@ -71,7 +70,7 @@ function afterLoad() {
   if (!state.fitted && state.pins.length) { state.fitted = true; setCountry(tripStart(), false); }
   restoreView(); // once: the card / list / plan day open at the last visit
   watchTrips(); watchDays();
-  if (curTrip()) loadPlan().then(() => { renderAll(); return checkEstLegs(curPlan()).then(async (n) => n + await checkRouteLegs(curPlan())); }).then((n) => { if (n) renderAll(); });
+  if (curTrip()) openTripPlan();
   if (state.mode === "sql" && !state.loadError) { queuePinCopy(); setTimeout(copyMap, 8000); }
 }
 // Switch storage (the real one, or the in-memory sample copy): live listeners follow.

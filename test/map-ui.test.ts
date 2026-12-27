@@ -26,7 +26,7 @@ test('search: name matches first, then region/country, one row per place; matche
   ];
   const state: any = { q: 'beach', country: null, person: 1, pins, filt: { cats: new Set() } };
   const { listPins, otherMatches } = loadSrc(['screens/place-list.js'], {
-    state, fold: (s: string) => String(s ?? '').toLowerCase(), visiblePins: () => pins.filter((p) => p.user_id === state.person), leadOf: (id: string) => (id === 'a2' ? 'a' : id),
+    state, fold: (s: string) => String(s ?? '').toLowerCase(), visiblePins: () => pins.filter((p) => p.user_id === state.person && p.id !== 'a2'), // one pin per place, like the real one
     countryName: () => 'New Zealand', CAT_LABEL: { beach: 'Beach', food: 'Food', hike: 'Hike', viewpoint: 'Viewpoint' }, CATS: ['hike', 'viewpoint', 'beach', 'food'],
     curTrip: () => null, loadList: () => new Map(pins.map((p) => [p.id, {}])), isHint: (p: any) => !!p.hint,
   });
@@ -37,6 +37,24 @@ test('search: name matches first, then region/country, one row per place; matche
   assert.deepEqual(ids(listPins()), ['c']);
   state.person = null; state.q = 'beach';
   assert.deepEqual(otherMatches(), [], 'everyone: nothing is in another list');
+});
+
+test('search shows a place saved twice once, on the merged places themselves', () => {
+  const at = { user_id: 1, country: 'NZ', region: 'Coromandel', category: 'beach', lng: 175.8, geo_source: 'osm' };
+  const pins = [
+    { ...at, id: 'a', reel_id: 'r1', place_name: 'Hot Water Beach', lat: -36.88, confidence: 0.6 },
+    { ...at, id: 'a2', reel_id: 'r2', place_name: 'Hot Water Beach', lat: -36.881, confidence: 0.9 },
+    { ...at, id: 'far', reel_id: 'r3', place_name: 'Hot Water Beach', lat: -38, confidence: 0.9 },
+    { ...at, id: 'guess', reel_id: 'r4', place_name: 'Hot Water Beach', lat: -36.88, confidence: 0.9 },
+  ];
+  const state: any = { q: 'hot water', country: null, person: null, trip: null, trips: [], pins, filt: { cats: new Set() },
+    reels: ['r1', 'r2', 'r3', 'r4'].map((id) => ({ id, status: id === 'r4' ? 'unplaced' : 'placed' })) };
+  const { listPins, reelById } = loadSrc(['base/state.js', 'merge.js', 'geomatch.js', 'store/merged-places.js', 'map/view.js', 'screens/place-card.js', 'screens/place-list.js'], {
+    state, countryName: () => 'New Zealand', CAT_LABEL: { beach: 'Beach' }, CATS: ['beach'], COUNTRIES: {}, lsGet: () => null, LS_PERSON: 'person', LS_TRIP: 'trip', EVERYONE: '*',
+  });
+  assert.deepEqual(listPins().map((p: any) => p.id).sort(), ['a2', 'far', 'guess'], 'the best-known pin of the two, a namesake far away, and a guess apart');
+  state.reels = [{ id: 'r9', status: 'new' }]; // a new list is a new index
+  assert.deepEqual([reelById('r9').status, reelById('r1')], ['new', undefined]);
 });
 
 test('a server older than the page (no load_map / save_changes) gets a clear message; failed calls are noted', async () => {

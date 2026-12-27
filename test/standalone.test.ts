@@ -115,6 +115,11 @@ test('phones: shut until switched on, then only with the key, only the map\'s to
     const phone = { cookie, 'x-clip2trip-token': token };
     const tool = (name: string, headers: Record<string, string> = phone) => ask(door + 'api/tool', { method: 'POST', headers, body: JSON.stringify({ tool: name, args: {} }) });
     assert.equal((await tool('load_map')).status, 200);
+    const packed = await ask(door, { headers: { cookie } });
+    assert.equal(packed.headers.get('content-encoding'), 'gzip', 'the page goes over Wi-Fi compressed');
+    assert.ok((await packed.text()).includes(token), 'and arrives whole');
+    assert.equal((await ask(door, { headers: { cookie, 'accept-encoding': 'identity' } })).headers.get('content-encoding'), null);
+    assert.equal((await ask(home.url)).headers.get('content-encoding'), null, 'on the computer itself that would only cost time');
     assert.equal((await tool('execute_sql')).status, 403, 'raw SQL never');
     assert.equal((await tool('load_map', { 'x-clip2trip-token': token })).status, 403, 'no cookie');
     assert.equal((await tool('load_map', { ...phone, origin: 'http://evil.test' })).status, 403);

@@ -13,10 +13,8 @@ import { renderList } from "./place-list.js";
 import { renderCard } from "./place-card.js";
 import { renderInbox } from "./inbox.js";
 import { renderNewTrip, renderTripPanel } from "./trip.js";
-import { curPlan } from "../plan/model.js";
-import { loadPlan } from "../plan/store.js";
-import { watchDays, checkEstLegs } from "../plan/sync.js";
-import { checkRouteLegs } from "../plan/route-edit.js";
+import { watchDays } from "../plan/sync.js";
+import { openTripPlan } from "../plan/route-edit.js";
 import { renderRoute } from "../plan/on-map.js";
 import { renderPlan } from "../plan-screens/overview.js";
 import { renderSettings } from "./settings.js";
@@ -83,7 +81,7 @@ export function chooseTrip(id) {
   state.plan = null; state.planError = null;
   watchDays();
   renderAll(); setCountry(tripStart());
-  loadPlan().then(() => { renderAll(); return checkEstLegs(curPlan()).then(async (n) => n + await checkRouteLegs(curPlan())); }).then((n) => { if (n) renderAll(); });
+  openTripPlan();
 }
 // Countries of the current view, most places first (a trip: its own countries).
 export function viewCountries() {
