@@ -56,7 +56,7 @@ test("a day that can't work is a hard fault: the drive doesn't fit the gap, or i
 });
 
 // readReel (artifact/src/reels/read.js): the quick model, the bigger one when nothing is proved, once more for missing places.
-const reader = () => loadSrc([...BASICS, 'merge.js', ...ANSWER, 'reels/read.js'], { ...IN_NZ, ...CLAUDE, state: { sampleLimits: {} }, renderJob: () => {} });
+const reader = () => loadSrc([...BASICS, 'merge.js', ...ANSWER, 'reels/read.js'], { ...IN_NZ, ...CLAUDE, state: { sampleLimits: {} }, tell: () => {} });
 const place = (name: string, quote = name) => ({ place_name: name, country: 'NZ', lat: -44, lng: 169, category: 'town', source: 'tag', quote });
 
 test('a caption that promises five places gets one more question for the ones missing; a failing one keeps the first answer', async () => {

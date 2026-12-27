@@ -3,7 +3,7 @@ import { sleep } from "../base/browser.js";
 import { aiName } from "./ai-messages.js";
 import { askClaude } from "./read.js";
 import { rateLimited } from "../map/pieces.js";
-import { renderJob } from "../screens/toast.js";
+import { tell } from "../base/tell.js";
 
 // A short hiccup must not end a run: wait and try again a few times.
 const RATE_WAITS = [20000, 60000];
@@ -13,7 +13,7 @@ export async function askPatiently(reel, frames, job, tier, extra) {
     try { return await askClaude(reel, frames, job, tier, extra); }
     catch (e) {
       if (!e || e.code !== "rate_limited" || e.waited || e.reason === "usage_limit" || i >= RATE_WAITS.length || job.cancelled) throw e;
-      job.text = `${aiName()} is busy. Trying again in ${RATE_WAITS[i] / 1000} s…`; renderJob();
+      job.text = `${aiName()} is busy. Trying again in ${RATE_WAITS[i] / 1000} s…`; tell("job");
       for (let t = 0; t < RATE_WAITS[i] && !job.cancelled; t += 500) await sleep(500);
       if (job.cancelled) throw e;
       job.text = "";

@@ -15,7 +15,7 @@ import { excludePin } from "../store/people-trips.js";
 import { leadOf, placeOf, nameToCheck } from "../store/merged-places.js";
 import { aiName } from "../reels/ai-messages.js";
 import { evidenceText } from "../reels/locate.js";
-import { thinMedia, MEDIA_SEEN, thinMediaText, redownloadBtn, KEEP_FRAMES } from "../reels/media.js";
+import { thinMedia, MEDIA_SEEN, thinMediaText, KEEP_FRAMES } from "../reels/media.js";
 import { isOutline } from "../map/styles.js";
 import { visiblePins, fitCountry, focusPoint, renderPins } from "../map/view.js";
 import { renderAll } from "./top-bar.js";
@@ -25,6 +25,7 @@ import { canPlan } from "../plan/store.js";
 import { watchDays, forgetPinInPlans } from "../plan/sync.js";
 import { mapsLink, placeMapUrl } from "../plan/google-maps.js";
 import { busy, toast } from "./toast.js";
+import { redownloadBtn } from "./update.js";
 
 export function openCard(pinId, focus) {
   // A pin from someone else's list (inbox "Show guess", a fresh placement): switch to that person's list first.
