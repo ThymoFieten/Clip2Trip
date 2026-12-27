@@ -69,15 +69,20 @@ export function demoPage(map = buildPage()) {
 #inboxBtn,#settingsBtn{display:none!important}#modeBadge.modebadge{bottom:calc(80px + env(safe-area-inset-bottom,0px))}</style>
 </head><body>
 <script>
-// Every visit starts the same: everyone's places on the world map, the trip's roads known.
+// Every visit starts the same: the trip with its plan open, its roads known. Everyone's places are one click away.
 try {
   for (const k of Object.keys(localStorage)) if (k.startsWith("clip2trip.")) localStorage.removeItem(k);
   localStorage.setItem("clip2trip.person", "all");
+  localStorage.setItem("clip2trip.trip", ${js(mock.trips[0].id)});
+  localStorage.setItem("clip2trip.view", '{"panel":"plan"}');
   localStorage.setItem("clip2trip.lines", ${js(readFileSync(ROADS, "utf8").trim())});
 } catch { /* storage blocked: the route is drawn straight */ }
 </script>
 ${map}
-<script>setCountry(null, false);</script>
+<script>
+// The whole route beside the plan: fitted once the plan is in the panel, because the panel's size counts.
+(function fit(tries) { if (state.panel === "plan" && curPlan()) requestAnimationFrame(() => setCountry(tripStart(), false)); else if (tries) requestAnimationFrame(() => fit(tries - 1)); })(600);
+</script>
 </body></html>
 `;
 }

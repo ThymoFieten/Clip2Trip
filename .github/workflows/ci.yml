@@ -35,10 +35,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         node: [22, lts/*]
-        part: [1/2, 2/2]
-        include:
-          # Mac minutes are scarce, so one job there.
-          - { os: macos-latest, node: lts/*, part: 1/1 }
+        part: [1/2, 2/2] # macOS has its own workflow: mac.yml
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
